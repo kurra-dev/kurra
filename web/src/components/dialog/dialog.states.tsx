@@ -34,8 +34,6 @@ import {
 // DialogSurface, DialogHeader, DialogBody and DialogFooter are drawn inside it. Fields and the inline alert
 // are stand-ins (`field`, `form-layout` and `inline-alert` are not composed here).
 
-// Glyph interiors: the specimen draws its own sprite, so lucide glyphs are masked (sanctioned).
-const MASK = ["svg.lucide"];
 const AUTO = [360, 840, 1280];
 // Fixed frames and static dialogs are wider than 480 in the specimen; a 328px stage would clamp them into a sheet.
 const WIDE = [840, 1280];
@@ -301,7 +299,7 @@ const sizes: { size: DialogSize; title: string; body: ReactNode }[] = [
         </div>
         <div
           data-secret
-          className="overflow-auto rounded-control bg-bg-inset p-3 text-mono whitespace-pre text-fg-default"
+          className="rounded-control bg-bg-inset p-3 text-mono text-fg-default [overflow-wrap:anywhere]"
         >
           //registry.example/:_authToken=kt_3f9a…
         </div>
@@ -316,7 +314,6 @@ export const states = defineStates([
     label:
       "default, md, auto: reflows with the viewport simulator (sheet under 480 wide, fills when also short)",
     widths: AUTO,
-    mask: MASK,
     render: () => (
       <Frame>
         <AddUpstream className={dialogPlacement} />
@@ -327,7 +324,6 @@ export const states = defineStates([
     id: "sizes",
     label: "sizes: sm 400, md 480, lg 640",
     widths: WIDE,
-    mask: MASK,
     render: () => (
       <div className={row2}>
         {sizes.map((s) => (
@@ -361,7 +357,6 @@ export const states = defineStates([
     id: "wide-640-x-420",
     label: "wide 640 x 420: centered dialog",
     widths: WIDE,
-    mask: MASK,
     render: () => (
       <Frame w={640} h={420}>
         <AddUpstream className={dialogPlacement} />
@@ -372,7 +367,6 @@ export const states = defineStates([
     id: "phone-360-x-520",
     label: "phone 360 x 520: bottom sheet, footer stacked, safe area",
     widths: WIDE,
-    mask: MASK,
     render: () => (
       <Frame w={360} h={520} safe="24px">
         <AddUpstream className={dialogPlacement} />
@@ -383,7 +377,6 @@ export const states = defineStates([
     id: "phone-360-x-340-short",
     label: "phone 360 x 340: short, fills the viewport, only the body scrolls",
     widths: WIDE,
-    mask: MASK,
     render: () => (
       <Frame w={360} h={340} rows={false} short>
         <AddUpstream className={dialogPlacement} />
@@ -395,7 +388,6 @@ export const states = defineStates([
     label:
       "landscape 640 x 300: width above 480 keeps a centered dialog, body scrolls",
     widths: WIDE,
-    mask: MASK,
     render: () => (
       <Frame w={640} h={300}>
         {/* The specimen's .is-land caps the height at 100% - 2 x space-4, not the contract's 2 x space-8 (spec feedback). */}
@@ -409,7 +401,6 @@ export const states = defineStates([
     id: "focus-visible-and-hover",
     label: "states: focus-visible and hover",
     widths: WIDE,
-    mask: MASK,
     interaction: "hover",
     render: () => <FocusHover />,
   },
@@ -417,7 +408,6 @@ export const states = defineStates([
     id: "busy-and-error",
     label: "busy (submitting) and error",
     widths: WIDE,
-    mask: MASK,
     render: () => (
       <div className={row2}>
         <Settled>
@@ -439,7 +429,6 @@ export const states = defineStates([
     id: "dirty",
     label: "dirty",
     widths: WIDE,
-    mask: MASK,
     render: () => (
       <div className={row2}>
         <AddUpstream

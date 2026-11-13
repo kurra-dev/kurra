@@ -5,8 +5,6 @@ import { defineStates } from "@/gallery/types";
 import { Timeline, TimelineSkeletonRow, type TimelineEvent } from "./index";
 
 const WIDTHS = [360, 840, 1280];
-// Glyph interiors: the specimen sprite is a stand-in for lucide (sanctioned mask).
-const MASK = ["svg.lucide"];
 
 // Fixed clock so "12m ago", "Today" and "Yesterday" never depend on when the suite runs.
 export const NOW = Date.parse("2026-09-29T11:14:00Z");
@@ -127,7 +125,6 @@ export const states = defineStates([
     id: "default-expanded-new-focus",
     label: "default, expanded, new, focus",
     widths: WIDTHS,
-    mask: MASK,
     interaction: "hover",
     render: () => (
       <Panel title="Activity for lodash-es">

@@ -15,7 +15,7 @@
   --verdict-quarantine:#8A5200; --verdict-quarantine-bg:#EFE7DB;
   --verdict-block:#B42323;      --verdict-block-bg:#F8E9E9;
   --verdict-scan:#3F495A;       --verdict-scan-bg:#E9ECF1;
-  /* advisory severity (AMENDMENT: a scale of its own, never the verdict hues; see the handoff notes). Text 4.5:1 on its own tint, border 3:1 on the surface. */
+  /* advisory severity (a scale of its own, never the verdict hues). Text 4.5:1 on its own tint, border 3:1 on the surface. */
   --severity-info:#4F5A6C; --severity-info-bg:#EEF0F4; --severity-info-bd:#8791A3;
   --severity-low:#1B5AC0; --severity-low-bg:#E6EEFB; --severity-low-bd:#3F78D6;
   --severity-moderate:#665100; --severity-moderate-bg:#F4EFC8; --severity-moderate-bd:#A88A00;
@@ -37,8 +37,8 @@
   --tooltip-bg:#1B212C; --tooltip-fg:#F6F7F9;
   --skeleton-base:#EEF0F4; --skeleton-shine:#E1E5EC;
   --syn-keyword:#7A3AB8; --syn-string:#9A4A00; --syn-number:#1D5FD1; --syn-comment:#59657A; --syn-func:#245F8F; --syn-default:#14171F;
-  --shadow-menu:0 8px 24px rgba(11,14,20,.12);
-  --shadow-dialog:0 16px 48px rgba(11,14,20,.20);
+  --shadow-menu:0 1px 2px rgba(11,14,20,.06), 0 4px 12px rgba(11,14,20,.08);
+  --shadow-dialog:0 2px 4px rgba(11,14,20,.06), 0 12px 32px rgba(11,14,20,.14);
   --match-bg:#FCEFC0;              /* search-match highlight; text stays --fg-default (15.57:1 light, 8.67:1 dark) */
   --border-control:var(--border-strong);
   --border-strong-subtle:#7A8497;   /* control edge on --bg-subtle or --bg-inset: 3.30 / 3.18 */
@@ -74,8 +74,8 @@
     --tooltip-bg:#E7EAF0; --tooltip-fg:#0B0E14;
     --skeleton-base:#1B212C; --skeleton-shine:#262D3A;
     --syn-keyword:#C5A2F5; --syn-string:#F0A868; --syn-number:#78A9FF; --syn-comment:#7B8598; --syn-func:#7FB8E6; --syn-default:#E7EAF0;
-    --shadow-menu:0 8px 24px rgba(0,0,0,.5);
-    --shadow-dialog:0 16px 48px rgba(0,0,0,.6);
+    --shadow-menu:0 1px 2px rgba(0,0,0,.4), 0 4px 12px rgba(0,0,0,.35);
+    --shadow-dialog:0 2px 4px rgba(0,0,0,.4), 0 12px 32px rgba(0,0,0,.5);
     --match-bg:#4A3F12;
     --border-control:var(--border-strong);
     --border-strong-subtle:#66718A;
@@ -111,8 +111,8 @@
   --tooltip-bg:#E7EAF0; --tooltip-fg:#0B0E14;
   --skeleton-base:#1B212C; --skeleton-shine:#262D3A;
   --syn-keyword:#C5A2F5; --syn-string:#F0A868; --syn-number:#78A9FF; --syn-comment:#7B8598; --syn-func:#7FB8E6; --syn-default:#E7EAF0;
-  --shadow-menu:0 8px 24px rgba(0,0,0,.5);
-  --shadow-dialog:0 16px 48px rgba(0,0,0,.6);
+  --shadow-menu:0 1px 2px rgba(0,0,0,.4), 0 4px 12px rgba(0,0,0,.35);
+  --shadow-dialog:0 2px 4px rgba(0,0,0,.4), 0 12px 32px rgba(0,0,0,.5);
   --match-bg:#4A3F12;
   --border-control:var(--border-strong);
   --border-strong-subtle:#66718A;
@@ -127,16 +127,17 @@
   --font-sans:"Geist",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   --font-mono:"Geist Mono",ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
   /* type scale */
-  --t-page:600 24px/32px var(--font-sans);   --t-section:600 18px/26px var(--font-sans);
+  --t-page:600 28px/32px var(--font-sans);   --t-section:600 18px/26px var(--font-sans);
   --t-sub:600 16px/24px var(--font-sans);    --t-body:400 14px/20px var(--font-sans);
   --t-body-strong:600 14px/20px var(--font-sans); --t-small:400 12px/16px var(--font-sans);
   --t-overline:600 11px/16px var(--font-sans); --t-mono:400 13px/20px var(--font-mono); --t-mono-small:400 12px/16px var(--font-mono);
-  /* space (4px base) */
+  /* space (4px base); --spacing is also read at runtime by the tw-animate-css slide utilities */
+  --spacing:4px;
   --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px; --space-5:20px; --space-6:24px; --space-8:32px; --space-10:40px; --space-12:48px; --space-16:64px;
   /* shape */
-  --radius-control:6px; --radius-panel:8px; --radius-dialog:12px; --radius-pill:9999px; --radius-sm:4px;
+  --radius-control:4px; --radius-panel:6px; --radius-dialog:8px; --radius-pill:9999px; --radius-sm:2px;
   /* density: comfortable is the product default; compact is opted into per data surface */
-  --control-h:32px; --row-h:44px; --row-h2:64px; --pad-x:12px;
+  --control-h:32px; --row-h:40px; --row-h2:60px; --pad-x:12px;
   /* sizes */
   --topbar-h:48px; --rail-w:56px; --menu-w:212px; --flyout-w:224px; --drawer-w:480px; --drawer-w-sm:360px;
   --dialog-sm:400px; --dialog-md:480px; --dialog-lg:640px; --form-max:640px; --content-max:1600px; --toast-w:360px; --popover-max:360px;
@@ -150,8 +151,9 @@
   /* ADOPTED from component groups */
   --link-ul-w:1px; --link-ul-w-hover:2px; --btn-min-w:64px;
   --tooltip-max:280px; --meter-h:6px;
+  --bulk-bar-h:44px;   /* the compact toolbar band it replaces: 28px row + 2 x 8px */
   --menu-drawer-w:280px; --tabbar-h:40px; --rail-item-w:40px; --rail-item-h:36px; --dur-collapse:160ms; --stepper-node:24px; --anchor-w:200px;
-  --radius-sheet:16px;
+  --radius-sheet:12px;
   --detail-gap:24px; --detail-sidebar-max:420px; --detail-split:7fr 3fr; --sticky-cap:40; --master-w:360px; --split-min:1280px;
   /* log viewer: dark inset in both themes (G-09) */
   --log-bg:#070A0F; --log-fg:#E7EAF0; --log-ts:#909AAD; --log-info:#7FB8E6; --log-warn:#F5B944; --log-err:#FF7B72; --log-ok:#3DD68C;
@@ -195,7 +197,7 @@
   --stepper-w:120px;                                  /* numeric stepper total, gaps excluded from the input, D-61 */
 }
 [data-density="comfortable"] {
-  --control-h:32px; --row-h:44px; --row-h2:64px; --pad-x:12px;
+  --control-h:32px; --row-h:40px; --row-h2:60px; --pad-x:12px;
   --head-h:36px; --panel-header-h:48px; --panel-footer-h:44px; --card-min-h:72px; --row-desc-h:48px; --dropzone-h:120px;
   --switch-w:32px; --switch-h:20px; --switch-thumb:14px; --slider-track-h:6px; --slider-thumb:16px;
   --stepper-w:136px;

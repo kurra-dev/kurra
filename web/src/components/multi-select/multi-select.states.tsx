@@ -6,8 +6,6 @@ import { defineStates } from "@/gallery/types";
 
 import { MultiSelect, type MultiSelectOption } from "./index";
 
-// mask: the specimen draws chevron, remove and warning glyphs with its stand-in sprite; production uses lucide.
-const MASK = ["svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 
 const SCOPES: MultiSelectOption[] = [
@@ -200,7 +198,6 @@ export const states = defineStates([
     id: "empty",
     label: "empty",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Wrap>
         <MultiSelect
@@ -215,18 +212,6 @@ export const states = defineStates([
     id: "with-chips-and-overflow",
     label: "with chips and overflow",
     widths: WIDTHS,
-    mask: MASK,
-    knownSpecDefect: {
-      pixels: 20675,
-      pixelsByCase: {
-        light: { 360: 3393, 840: 14876, 1280: 20675 },
-        dark: { 360: 3392, 840: 14847, 1280: 20661 },
-      },
-      allowSizeMismatch: true,
-      specSelector: ".x-select-mt-trig",
-      reason:
-        "The specimen draws 4 chips wide and 2 narrow keyed on vp and wraps the box to 98 to 164 px, with +3 next to 4 chips; MSL-03 and G-83 say 3 chips (2 under 480) decided by the component's own container and a stable height.",
-    },
     render: () => (
       <Wrap>
         <MultiSelect
@@ -242,14 +227,7 @@ export const states = defineStates([
     id: "chip-focus",
     label: "chip focus",
     widths: WIDTHS,
-    mask: MASK,
     interaction: "focus-visible",
-    knownSpecDefect: {
-      pixels: 410,
-      reason:
-        "The specimen draws a 20px remove control (its focus ring is 20px); the contract requires a 24px remove target (MSL-04, G-21) and the real Tag draws it, so the ring is 4px larger. The count varies by 192 to 372 px because the icon button's hidden spinner slot rotates under the glyph mask.",
-      specSelector: ".x-select-chip button",
-    },
     render: () => (
       <Wrap>
         <FirstRemoveTarget>
@@ -267,7 +245,6 @@ export const states = defineStates([
     id: "error",
     label: "error",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Wrap>
         <MultiSelect
@@ -284,14 +261,6 @@ export const states = defineStates([
     id: "disabled",
     label: "disabled",
     widths: WIDTHS,
-    mask: MASK,
-    knownSpecDefect: {
-      pixels: 707,
-      pixelsByTheme: { dark: 658 },
-      reason:
-        "The specimen's disabled trigger puts the placeholder text straight in the box (x 9) while its default, focus and error triggers wrap it in a span with 4px inline padding (x 13). The component keeps one placeholder position.",
-      specSelector: ".x-select-mt-trig",
-    },
     render: () => (
       <Wrap>
         <MultiSelect

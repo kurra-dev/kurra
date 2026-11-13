@@ -6,9 +6,6 @@ import { defineStates } from "@/gallery/types";
 
 import { Switch } from "./index";
 
-// mask: the specimen draws check and spinner with its stand-in sprite; production uses lucide (see icon.states.tsx).
-const MASK = ["svg.lucide"];
-
 // Scaffolding: the specimen wraps every switch in a full-width block.
 function Full({ children }: { children: ReactNode }) {
   return <div className="w-full">{children}</div>;
@@ -35,7 +32,7 @@ function RowAlert() {
 }
 
 // Scaffolding: the spinner is hidden for its first 300 ms (SWT-05), so readiness waits for it, and the
-// rotation is frozen so mask boxes are measured unrotated.
+// rotation is frozen.
 function Settled({ children }: { children: ReactNode }) {
   useEffect(() => {
     const w = window as { __KURRA_READY__?: boolean };
@@ -76,24 +73,21 @@ const sw = (props: Partial<Parameters<typeof Switch>[0]> = {}) => (
 );
 
 export const states = defineStates([
-  { id: "off", label: "off", mask: MASK, render: () => sw() },
+  { id: "off", label: "off", render: () => sw() },
   {
     id: "on",
     label: "on",
-    mask: MASK,
     render: () => sw({ defaultChecked: true }),
   },
   {
     id: "hover-off",
     label: "hover (off)",
-    mask: MASK,
     interaction: "hover",
     render: () => sw({ "data-visual-target": true } as object),
   },
   {
     id: "hover-on",
     label: "hover (on)",
-    mask: MASK,
     interaction: "hover",
     render: () =>
       sw({ defaultChecked: true, "data-visual-target": true } as object),
@@ -101,33 +95,24 @@ export const states = defineStates([
   {
     id: "focus-visible",
     label: "focus-visible",
-    mask: MASK,
     interaction: "focus-visible",
     render: () =>
       sw({ defaultChecked: true, "data-visual-target": true } as object),
   },
   {
     id: "pending",
-    knownSpecDefect: {
-      pixels: 17,
-      reason:
-        "The specimen pending thumb is a 14px ring with a 2px stroke; the Spinner and icon scale has only 12, 16 and 20, so the 12px ring leaves its outermost pixel row outside the glyph mask.",
-    },
     label: "pending",
-    mask: MASK,
     render: () => <Settled>{sw({ loading: true })}</Settled>,
   },
   {
     id: "disabled",
     label: "disabled",
-    mask: MASK,
     render: () => sw({ disabled: true }),
   },
   {
     id: "permission-denied",
     label: "permission denied",
-    mask: MASK,
-    // The specimen draws the open tip in flow; a live tip portals out of the cell (see tooltip the handoff notes).
+    // The specimen draws the open tip in flow; a live tip portals out of the cell.
     render: () => (
       <>
         {sw({ unavailable: { reason: "Requires settings:write" } })}
@@ -138,7 +123,6 @@ export const states = defineStates([
   {
     id: "error-after-toggle",
     label: "error after toggle",
-    mask: MASK,
     render: () => (
       <>
         {sw()}

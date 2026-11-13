@@ -1,7 +1,7 @@
 import { cva, type VariantProps } from "class-variance-authority";
 
 // The 16px box (CHK-01, CHK-05): the size and the 1px edge never change with state. Class names are
-// written out in full so Tailwind can see them. Off-scale 2px values use arbitrary properties (the handoff notes).
+// written out in full so Tailwind can see them. Off-scale 2px values use arbitrary properties.
 const boxBase = [
   "relative m-0 box-border block size-4 shrink-0 appearance-none rounded-sm border p-0",
   "border-border-control bg-bg-surface text-on-brand",

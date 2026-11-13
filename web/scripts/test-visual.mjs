@@ -1,7 +1,6 @@
 // npm run test:visual -- <slug> [slug...] [playwright args]
-// 1. rebuild the state manifest, 2. capture missing or stale references from the specimen,
-// 3. run e2e/components/<slug>.spec.ts. With no slug, runs every component spec.
-// --update-reference recaptures the references for the given slugs; other flags go to Playwright.
+// 1. rebuild the state manifest, 2. run e2e/components/<slug>.spec.ts. With no slug, runs every component spec.
+// Other flags go to Playwright.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -12,10 +11,7 @@ const slugs = args.filter(
     !a.startsWith("-") &&
     fs.existsSync(path.join("e2e", "components", `${a}.spec.ts`)),
 );
-const update = args.includes("--update-reference");
-const rest = args.filter(
-  (a) => !slugs.includes(a) && a !== "--update-reference",
-);
+const rest = args.filter((a) => !slugs.includes(a));
 const unknown = rest.filter(
   (a) =>
     !a.startsWith("-") &&
@@ -35,12 +31,6 @@ const run = (cmd, argv) => {
 };
 
 run("npx", ["tsx", "scripts/build-manifest.ts", ...slugs]);
-run("npx", [
-  "tsx",
-  "scripts/spec-reference.ts",
-  ...slugs,
-  ...(update ? ["--force"] : []),
-]);
 const specs = slugs.map((s) => `e2e/components/${s}.spec.ts`);
 run("npx", [
   "playwright",

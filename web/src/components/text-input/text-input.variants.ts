@@ -7,7 +7,7 @@ export const textInputVariants = cva([
   "surface-subtle:border-border-strong-subtle surface-inset:border-border-strong-subtle",
   "transition-colors duration-fast ease-std",
   "has-[input:read-write]:hover:border-fg-muted",
-  "has-[input:focus-visible]:border-brand focus-ring-within has-[input:focus-visible]:outline-offset-1!",
+  "focus-ring-within has-[input:focus-visible]:outline-offset-1!",
   "has-[input[readonly]]:border-border-default has-[input[readonly]]:bg-bg-subtle",
   "has-[input:disabled]:cursor-not-allowed has-[input:disabled]:border-dashed has-[input:disabled]:border-border-disabled has-[input:disabled]:bg-bg-disabled has-[input:disabled]:text-fg-disabled",
   "has-[input[aria-invalid=true]]:border-verdict-block",

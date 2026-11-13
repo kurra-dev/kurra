@@ -94,7 +94,7 @@ test.describe("switch browser behavior", () => {
         density === "compact" ? [10, 10] : [14, 14],
       );
       const row = await box(page.locator('[data-slot="switch-row"]'));
-      expect(row.height).toBe(density === "compact" ? 36 : 44);
+      expect(row.height).toBe(density === "compact" ? 36 : 40);
     });
   }
 
@@ -303,7 +303,7 @@ test.describe("switch browser behavior", () => {
     await openState(page, { slug: SLUG, stateId: "live-matrix" });
     const rows = await page.locator('[data-slot="switch-row"]').all();
     expect(rows).toHaveLength(5);
-    for (const r of rows) expect((await box(r)).height).toBe(44);
+    for (const r of rows) expect((await box(r)).height).toBe(40);
     for (const t of await track(page).all()) {
       const b = await box(t);
       expect([b.width, b.height]).toEqual([32, 20]);

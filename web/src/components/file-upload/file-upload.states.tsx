@@ -11,8 +11,6 @@ import {
 const PACKAGE_TYPES = [".tgz", ".whl", ".nupkg", ".crate", ".jar"] as const;
 const LIMIT = 200_000_000;
 const WIDTHS = [360, 840, 1280];
-// The specimen's glyphs are a stand-in sprite for lucide (sanctioned mask).
-const MASK = ["svg.lucide"];
 
 /** A File with a chosen size, without allocating it. */
 export function fakeFile(name: string, size: number): File {
@@ -101,11 +99,10 @@ export const states = defineStates([
     id: "idle",
     label: "idle",
     widths: WIDTHS,
-    mask: MASK,
     render: () => <FileUpload accept={PACKAGE_TYPES} maxSize={LIMIT} />,
   },
   // The four zone states below are not pixel-compared: the specimen cells omit the constraint text (and, disabled,
-  // the Browse affordance), which the contract requires in every state (UPL-02, 5.2). See the handoff notes, Spec feedback.
+  // the Browse affordance), which the contract requires in every state (UPL-02, 5.2).
   {
     id: "hover",
     label: "hover",
@@ -145,7 +142,6 @@ export const states = defineStates([
     id: "file-rows",
     label: "file rows: selected, uploading, done, error",
     widths: WIDTHS,
-    mask: MASK,
     // The specimen cell shows the rows alone: the zone above them is hidden by scaffolding.
     render: () => (
       <Picks files={OVERSIZE}>

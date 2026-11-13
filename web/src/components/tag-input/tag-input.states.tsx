@@ -5,8 +5,6 @@ import { defineStates } from "@/gallery/types";
 
 import { TAG_INPUT_MAX_ENTRIES, TagInput } from "./index";
 
-// mask: the specimen draws glyphs with its stand-in sprite; production uses lucide.
-const MASK = ["svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 // At 1280 the specimen cell is 300px wide and keeps the input on the chip row (its rule is a viewport
 // one); the contract puts the input on its own row under 360px of field width (TGI section 11).
@@ -89,7 +87,6 @@ export const states = defineStates([
   {
     id: "default",
     label: "default (interactive)",
-    mask: MASK,
     widths: NARROW_OR_MID,
     render: () => (
       <div className={fld}>
@@ -108,13 +105,6 @@ export const states = defineStates([
   {
     id: "chip-remove-focus-visible",
     label: "chip remove focus-visible",
-    knownSpecDefect: {
-      pixels: 158,
-      reason:
-        "The specimen draws the chip remove as a 20px square with a 20px ring (spec-text .x-text-rm); TGI-02 and TAG-02 need a 24px target and the real Tag draws its 24px remove button with a 24px ring.",
-      specSelector: ".x-text-rm",
-    },
-    mask: MASK,
     widths: NARROW_OR_MID,
     interaction: "focus-visible",
     render: () => (
@@ -137,7 +127,6 @@ export const states = defineStates([
   {
     id: "duplicate",
     label: "duplicate (input kept)",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <div className={fld}>
@@ -159,7 +148,6 @@ export const states = defineStates([
   {
     id: "long-entry-wraps",
     label: "long entry wraps",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <div className={fld}>
@@ -194,13 +182,6 @@ export const states = defineStates([
   {
     id: "permission-locked",
     label: "permission-locked",
-    knownSpecDefect: {
-      pixels: 3654,
-      reason:
-        "The specimen draws a plain chip with a lock glyph in place of the x (spec-text .x-text-rm with #i-lock); the real Tag in unavailable draws the dashed disabled edge, fill and an x with an unavailable tooltip (TAG unavailable, CC-27).",
-      specSelector: '.x-text-tags [aria-disabled="true"]',
-    },
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <div className={fld}>

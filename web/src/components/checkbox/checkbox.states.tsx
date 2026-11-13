@@ -12,9 +12,6 @@ import {
   getGroupCheckedState,
 } from "./index";
 
-// mask: the specimen draws check and dash with a mask image; production uses the lucide glyphs (see icon.states.tsx).
-const MASK = ["svg.lucide"];
-
 // Scaffolding: the specimen cell holds the message or the open tip beside the box; both belong to
 // other components (inline-validation, tooltip).
 const perm = "grid justify-items-start gap-1";
@@ -129,14 +126,12 @@ export const states = defineStates([
   {
     id: "default",
     label: "default",
-    mask: MASK,
     render: () => <Checkbox>Notify on new advisories</Checkbox>,
   },
   {
     id: "hover",
     label: "hover",
     interaction: "hover",
-    mask: MASK,
     render: () => (
       <Checkbox data-visual-target>Notify on new advisories</Checkbox>
     ),
@@ -145,7 +140,6 @@ export const states = defineStates([
     id: "focus-visible",
     label: "focus-visible",
     interaction: "focus-visible",
-    mask: MASK,
     render: () => (
       <Checkbox data-visual-target>Notify on new advisories</Checkbox>
     ),
@@ -154,7 +148,6 @@ export const states = defineStates([
     id: "active",
     label: "active (pressed)",
     interaction: "active",
-    mask: MASK,
     render: () => (
       <Checkbox data-visual-target>Notify on new advisories</Checkbox>
     ),
@@ -162,14 +155,12 @@ export const states = defineStates([
   {
     id: "checked",
     label: "checked",
-    mask: MASK,
     render: () => <Checkbox defaultChecked>Notify on new advisories</Checkbox>,
   },
   {
     id: "checked-hover",
     label: "checked + hover",
     interaction: "hover",
-    mask: MASK,
     render: () => (
       <Checkbox defaultChecked data-visual-target>
         Notify on new advisories
@@ -179,7 +170,6 @@ export const states = defineStates([
   {
     id: "indeterminate",
     label: "indeterminate (dash)",
-    mask: MASK,
     render: () => (
       <Checkbox checked="indeterminate">Registry permissions</Checkbox>
     ),
@@ -187,7 +177,6 @@ export const states = defineStates([
   {
     id: "error",
     label: "error (unchecked)",
-    mask: MASK,
     render: () => (
       <div className={perm}>
         <Checkbox invalid aria-describedby="x-cb-err">
@@ -201,7 +190,6 @@ export const states = defineStates([
   {
     id: "disabled",
     label: "disabled (unchecked, checked)",
-    mask: MASK,
     render: () => (
       <>
         <Checkbox disabled>Notify on new advisories</Checkbox>
@@ -214,8 +202,7 @@ export const states = defineStates([
   {
     id: "permission-disabled",
     label: "permission-disabled (aria-disabled, focusable)",
-    mask: MASK,
-    // The specimen draws the open tip in flow; a live tip portals out of the cell (see tooltip the handoff notes).
+    // The specimen draws the open tip in flow; a live tip portals out of the cell.
     render: () => (
       <div className={perm}>
         <Checkbox unavailable={{ reason: "Requires upstreams:write" }}>
@@ -228,7 +215,6 @@ export const states = defineStates([
   {
     id: "read-only",
     label: "read-only (aria-readonly)",
-    mask: MASK,
     render: () => (
       <Checkbox readOnly defaultChecked>
         Managed by the organization

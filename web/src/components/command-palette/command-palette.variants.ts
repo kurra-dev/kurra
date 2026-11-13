@@ -14,10 +14,10 @@ export const panelMotion =
   "motion-reduce:transition-none motion-reduce:starting:translate-y-0 motion-reduce:starting:opacity-100";
 
 export const inputRow =
-  "flex h-12 shrink-0 items-center gap-3 border-b border-border-default px-4 text-fg-muted @max-cq-sm/vp:h-14";
+  "flex h-12 shrink-0 items-center gap-3 border-b border-border-default px-4 text-fg-muted @max-cq-sm/vp:h-14 has-[input:focus-visible]:shadow-[inset_0_-2px_0_var(--brand)] forced-colors:has-[input:focus-visible]:border-b-[Highlight]";
 
 export const inputClass =
-  "min-w-0 flex-1 appearance-none border-0 bg-transparent p-0 text-input-lg text-fg-default outline-none placeholder:text-fg-subtle focus-ring-inset";
+  "min-w-0 flex-1 appearance-none border-0 bg-transparent p-0 text-input-lg text-fg-default outline-none placeholder:text-fg-subtle";
 
 export const listScroller =
   "min-h-0 max-h-[60dvh] flex-1 overflow-y-auto p-2 outline-none focus-ring-inset @max-cq-sm/vp:[[data-short]_&]:max-h-none";
@@ -27,7 +27,7 @@ export const groupClass =
 
 export const itemClass =
   "group/item flex min-h-9 min-w-0 cursor-pointer items-center gap-3 rounded-control border-l-2 border-transparent px-2 text-body text-fg-muted pointer-coarse:min-h-row " +
-  "not-aria-selected:hover:bg-bg-subtle aria-selected:border-brand aria-selected:bg-brand-tint " +
+  "not-aria-selected:hover:bg-bg-subtle aria-selected:border-brand aria-selected:bg-brand-row " +
   "aria-disabled:cursor-not-allowed aria-disabled:text-fg-disabled " +
   "contrast-more:aria-selected:outline contrast-more:aria-selected:outline-1 contrast-more:aria-selected:outline-brand " +
   "forced-colors:aria-selected:outline forced-colors:aria-selected:outline-2 forced-colors:aria-selected:outline-[Highlight]";

@@ -190,15 +190,35 @@ test.describe("table", () => {
     await mockActivity(page, { events: [] });
     await page.goto(BASE);
     await expect(
-      page.getByText("No activity in the last 24 hours"),
+      page.getByText("No events in the last 24 hours"),
     ).toBeVisible();
   });
 
-  test("shows an error with Retry, and Retry recovers", async ({ page }) => {
-    await mockActivity(page, { failures: 2 });
+  test("shows an error with Try again, and Try again recovers", async ({
+    page,
+  }) => {
+    await mockActivity(page);
+    // The feed fails, through the app's own automatic retry, until the person asks again.
+    let fail = true;
+    await page.route(
+      (url) => url.pathname.endsWith("/organizations/o1/activity"),
+      (route) =>
+        fail
+          ? route.fulfill({
+              status: 500,
+              json: {
+                error: { code: "internal_error", message: "database down" },
+              },
+            })
+          : route.fallback(),
+    );
     await page.goto(BASE);
-    await expect(page.getByText(/Could not load activity/)).toBeVisible();
-    await page.getByRole("button", { name: "Retry" }).click();
+    await expect(page.getByText("Couldn't load activity")).toBeVisible();
+    await expect(
+      page.getByText("Something went wrong on the server. Try again."),
+    ).toBeVisible();
+    fail = false;
+    await page.getByRole("button", { name: "Try again" }).click();
     await expect(rows(page).first()).toBeVisible();
   });
 
@@ -208,7 +228,7 @@ test.describe("table", () => {
     await mockActivity(page, { status: 403 });
     await page.goto(BASE);
     await expect(
-      page.getByText("Activity is limited to organization owners"),
+      page.getByText("You need access to view activity"),
     ).toBeVisible();
     await expect(page.getByRole("button", { name: "Export" })).toHaveCount(0);
   });
@@ -299,7 +319,7 @@ test.describe("filters", () => {
       await expect(rows(page).first()).toBeVisible();
       for (const [name, text] of [
         ["Tenant", "3 selected"],
-        ["User", "2 selected"],
+        ["Member", "2 selected"],
         ["Action", "5 selected"],
       ] as const) {
         const trigger = page.getByRole("combobox", { name, exact: true });
@@ -307,7 +327,7 @@ test.describe("filters", () => {
         expect((await box(name)).height).toBe(emptyHeight);
       }
       // The toolbar's controls: pairwise disjoint, on one row.
-      const toolbar = page.getByRole("group", { name: "Filter activity" });
+      const toolbar = page.getByRole("group", { name: "Activity filters" });
       const slots = await toolbar
         .locator(
           "[data-slot=activity-filter], [data-slot=datetime-picker-trigger], button:visible",
@@ -350,7 +370,7 @@ test.describe("filters", () => {
       // The full list stays reachable: the trigger's title and the checked options.
       await expect(
         page.getByRole("combobox", { name: "Action", exact: true }),
-      ).toHaveAttribute("title", /Organization update.*Upstream create/);
+      ).toHaveAttribute("title", /Organization updated.*Registry created/);
     }
   });
 
@@ -385,7 +405,7 @@ test.describe("filters", () => {
     await page.goto(BASE);
     await expect(rows(page).first()).toBeVisible();
     await pick(page, "Action", "Token create");
-    await pick(page, "User", "ada@acme.test");
+    await pick(page, "Member", "ada@acme.test");
     await expect(page).toHaveURL(/action=token\.create/);
     await expect(page).toHaveURL(/actor=ua1/);
     await expect
@@ -404,7 +424,10 @@ test.describe("filters", () => {
     await expect(chip(page, "Tenant: platform-team")).toBeVisible();
     await expect(chip(page, "Action: Token create")).toBeVisible();
     expect(rec.activity.at(0)?.get("tenant_id")).toBe("t1");
-    await page.getByRole("button", { name: "Clear all" }).click();
+    await page
+      .getByRole("group", { name: "Activity filters" })
+      .getByRole("button", { name: "Clear filters" })
+      .click();
     await expect(page).not.toHaveURL(/tenant=|action=/);
     await expect(chip(page, "Tenant: platform-team")).toHaveCount(0);
   });
@@ -414,9 +437,7 @@ test.describe("filters", () => {
   }) => {
     await mockActivity(page);
     await page.goto(`${BASE}?from=2030-01-01T00:00:00.000Z`);
-    await expect(
-      page.getByText("No activity matches these filters"),
-    ).toBeVisible();
+    await expect(page.getByText("No events match your filters")).toBeVisible();
     await page
       .locator("[data-slot=table]")
       .getByRole("button", { name: "Clear filters" })
@@ -678,8 +699,9 @@ test.describe("export", () => {
     await expect(rows(page).first()).toBeVisible();
     const dialog = await openExport(page);
     await dialog.getByRole("button", { name: "Download" }).click();
+    await expect(dialog.getByText("Couldn't export activity")).toBeVisible();
     await expect(
-      dialog.getByText(/Could not export activity. disk full/),
+      dialog.getByText("Something went wrong on the server. Try again."),
     ).toBeVisible();
     await expect(
       dialog.getByRole("button", { name: "Download" }),
@@ -697,7 +719,9 @@ test.describe("export", () => {
     const button = page.getByRole("button", { name: "Export" });
     await expect(button).toHaveAttribute("aria-disabled", "true");
     await button.hover();
-    await expect(page.getByRole("tooltip")).toContainText("enterprise feature");
+    await expect(page.getByRole("tooltip")).toContainText(
+      "Exporting activity needs the Enterprise plan.",
+    );
     await button.click({ force: true });
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
@@ -759,12 +783,12 @@ for (const mode of ["light", "dark"] as const) {
       await mockActivity(page, { events: [] });
       await page.goto(BASE);
       await expect(
-        page.getByText("No activity in the last 24 hours"),
+        page.getByText("No events in the last 24 hours"),
       ).toBeVisible();
       await expectNoAxeViolations(page);
       await page.goto(`${BASE}?tenant=t1`);
       await expect(
-        page.getByText("No activity matches these filters"),
+        page.getByText("No events match your filters"),
       ).toBeVisible();
       await expectNoAxeViolations(page);
     });
@@ -774,7 +798,7 @@ for (const mode of ["light", "dark"] as const) {
       await mockActivity(page, { status: 403 });
       await page.goto(BASE);
       await expect(
-        page.getByText("Activity is limited to organization owners"),
+        page.getByText("You need access to view activity"),
       ).toBeVisible();
       await expectNoAxeViolations(page);
     });

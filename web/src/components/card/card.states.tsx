@@ -7,9 +7,6 @@ import { defineStates } from "@/gallery/types";
 
 import { Card, CardGroup, CardSkeleton } from "./index";
 
-// mask: the specimen draws the tile glyph and the check with its stand-in sprite; production uses lucide
-// for the check. Ecosystem glyphs are exact. Only lucide interiors are blanked.
-const MASK = ["svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 
 const tile = (ecosystem: Ecosystem) => (
@@ -107,7 +104,6 @@ export const states = defineStates([
     id: "rest",
     label: "rest",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Card
         href="#c-card"
@@ -121,7 +117,6 @@ export const states = defineStates([
     id: "hover",
     label: "hover",
     widths: WIDTHS,
-    mask: MASK,
     interaction: "hover",
     render: () => (
       <Card
@@ -137,7 +132,6 @@ export const states = defineStates([
     id: "focus-visible",
     label: "focus-visible",
     widths: WIDTHS,
-    mask: MASK,
     interaction: "focus-visible",
     render: () => (
       <Card
@@ -153,7 +147,6 @@ export const states = defineStates([
     id: "active",
     label: "active",
     widths: WIDTHS,
-    mask: MASK,
     interaction: "active",
     render: () => (
       <Card
@@ -169,7 +162,6 @@ export const states = defineStates([
     id: "selected",
     label: "selected (glyph and border)",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <CardGroup
         variant="choice"
@@ -192,7 +184,6 @@ export const states = defineStates([
     id: "disabled",
     label: "disabled (permission)",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Card
         href="#c-card"
@@ -207,7 +198,6 @@ export const states = defineStates([
     id: "locked",
     label: "locked (enterprise)",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Card
         href="#c-card"
@@ -219,13 +209,6 @@ export const states = defineStates([
   },
   {
     id: "loading",
-    knownSpecDefect: {
-      pixels: 1087,
-      pixelsByTheme: { light: 783, dark: 1087 },
-      reason:
-        "The specimen paints a shimmer gradient over every skeleton bar (.x-data1-sk::after, linear-gradient with --skeleton-shine at opacity .6), against SKL-04 (static fill, no shimmer, G-33) and the skeleton specimen. The real static Skeleton is rendered.",
-      specSelector: ".x-data1-sk::after",
-    },
     label: "loading",
     widths: WIDTHS,
     render: () => <CardSkeleton />,

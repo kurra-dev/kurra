@@ -72,7 +72,7 @@ const resolved = (page: Page, property: string, token: string) =>
 
 test.describe("panel browser behavior", () => {
   for (const theme of ["light", "dark"] as const) {
-    test(`P1 PNL-01 [visual][lint]: 1px border, 8px radius, no shadow, no stripe, surface body and subtle strip (${theme})`, async ({
+    test(`P1 PNL-01 [visual][lint]: 1px border, 6px radius, no shadow, no stripe, surface body and subtle strip (${theme})`, async ({
       page,
     }) => {
       await open(page, "live-wide", { theme });
@@ -104,7 +104,7 @@ test.describe("panel browser behavior", () => {
         await resolved(page, "border-color", "--border-default"),
       );
       expect(styles.styles).toBe("solid");
-      expect(styles.radius).toBe("8px");
+      expect(styles.radius).toBe("6px");
       expect(styles.shadow).toBe("none");
       expect(styles.fill).toBe(
         await resolved(page, "background-color", "--bg-surface"),
@@ -256,7 +256,8 @@ test.describe("panel browser behavior", () => {
       expect(t.overflow, `title not clipped at ${vp}`).toBe(true);
       expect(t.ellipsis).not.toBe("ellipsis");
       expect(t.nowrap).not.toBe("nowrap");
-      if (vp < 720)
+      // The title (about 520px on one line) fits at 719/720, where the actions wrap below it; it wraps once narrower.
+      if (vp <= 480)
         expect(t.height, `title wraps at ${vp}`).toBeGreaterThan(24);
       // no page-level overflow
       const overflow = await page.evaluate(
@@ -266,7 +267,7 @@ test.describe("panel browser behavior", () => {
     }
   });
 
-  test("P5 entry 11 [viewport]: under 480 a flush panel's rows go edge to edge and keep the 8px radius", async ({
+  test("P5 entry 11 [viewport]: under 480 a flush panel's rows go edge to edge and keep the 6px radius", async ({
     page,
   }) => {
     await open(page, "live-wide", { vp: 479 });
@@ -278,7 +279,7 @@ test.describe("panel browser behavior", () => {
       await page
         .locator(ROOT)
         .evaluate((el) => getComputedStyle(el).borderTopLeftRadius),
-    ).toBe("8px");
+    ).toBe("6px");
   });
 
   test("P5 [viewport]: a panel is never narrower than 280", async ({

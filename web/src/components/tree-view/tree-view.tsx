@@ -119,7 +119,7 @@ function Trailing({ row }: { row: ItemRow }) {
         <VerdictPill verdict={t.verdict} />
       ) : (
         <>
-          <CountBadge count={t.count} className={countClass} />
+          <CountBadge count={t.count} className={countClass} />{" "}
           <span className={unitClass}>{pluralUnit(t.count, t.unit)}</span>
         </>
       )}
@@ -306,13 +306,13 @@ function TreeItemView({ row, style, index }: ItemViewProps) {
         className={rowClass}
       >
         {row.level >= 7 ? (
+          // Drawn as generated content so the decorative marker is not part of the row's visible label (WCAG 2.5.3).
           <span
             aria-hidden="true"
             data-slot="tree-item-depth"
+            data-depth={ctx.messages.depthMarker(row.level)}
             className={markerClass(row.level)}
-          >
-            {ctx.messages.depthMarker(row.level)}
-          </span>
+          />
         ) : null}
         <span
           aria-hidden="true"
@@ -335,7 +335,7 @@ function TreeItemView({ row, style, index }: ItemViewProps) {
         <TreeLabel
           label={node.label}
           {...(node.version ? { version: node.version } : {})}
-        />
+        />{" "}
         <Trailing row={row} />
         {reason ? (
           <span id={reasonId} className="sr-only">

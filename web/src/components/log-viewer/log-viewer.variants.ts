@@ -54,7 +54,7 @@ export const maskedClass = "text-log-ts";
 export const chipWrapClass =
   "pointer-events-none absolute inset-x-0 bottom-2 flex justify-end pr-3";
 export const chipClass =
-  "pointer-events-auto h-control gap-1 rounded-pill [&>[data-slot=button-label]]:inline-flex [&>[data-slot=button-label]]:items-center [&>[data-slot=button-label]]:gap-1 border-log-accent bg-log-line-sel px-3 text-log-fg text-small-strong not-aria-disabled:not-disabled:hover:bg-log-line-sel focus-visible:outline-log-accent";
+  "pointer-events-auto h-control gap-1 rounded-control [&>[data-slot=button-label]]:inline-flex [&>[data-slot=button-label]]:items-center [&>[data-slot=button-label]]:gap-1 border-log-accent bg-log-line-sel px-3 text-log-fg text-small-strong not-aria-disabled:not-disabled:hover:bg-log-line-sel focus-visible:outline-log-accent";
 
 // Under 480: Follow, Wrap and Download move into the overflow menu.
 export const narrowHiddenClass = "@max-[480px]/x-log-viewer:hidden";

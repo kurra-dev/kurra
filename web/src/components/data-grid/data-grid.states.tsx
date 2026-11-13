@@ -16,11 +16,8 @@ import {
 } from "./data-grid.demo";
 import { DataGridColumnList } from "./data-grid-chooser";
 import type { GridColumn } from "./data-grid.types";
-import { DEFECTS } from "./data-grid.defects";
 import { DataGrid } from "./index";
 
-// mask: the specimen draws its check and verdict glyphs with a stand-in sprite; production uses lucide.
-const MASK = ["svg.lucide"];
 const WIDTHS = [840, 1280];
 
 // The specimen's caption under each grid (.x-data1-gstat) is annotation, not a part; drawn here as scaffolding.
@@ -64,7 +61,7 @@ function ChooserBox() {
       role="dialog"
       aria-label="Choose columns"
       className={cn(
-        "flex w-[min(100%,240px)] flex-col overflow-hidden rounded-dialog border border-border-default bg-bg-raised text-small text-fg-default shadow-menu",
+        "flex w-[min(100%,240px)] flex-col overflow-hidden rounded-panel border border-border-default bg-bg-raised text-small text-fg-default shadow-menu",
         popoverContentVariants(),
       )}
     >
@@ -74,7 +71,7 @@ function ChooserBox() {
   );
 }
 
-// `part` narrows the state for the `-wide` comparisons: the grid alone, or the chooser box alone.
+// `part` narrows the state: the grid alone, or the chooser box alone.
 function Selection({ part = "all" }: { part?: "all" | "grid" | "chooser" }) {
   const root = useRef<HTMLDivElement>(null);
   // Mark the Timestamp separator for the pointer-down that shows the resize line.
@@ -142,7 +139,7 @@ function Editing() {
   );
 }
 
-// Browser cases (e2e/components/data-grid.spec.ts): no specimen cell, opened with openState.
+// Browser cases (e2e/components/data-grid.spec.ts), opened with openState.
 const many = manyActivity(8);
 const label = (r: { action: string }) => r.action;
 
@@ -239,35 +236,24 @@ const frozen: GridColumn<(typeof many)[number]>[] = Array.from(
   }),
 );
 
-// The specimen draws its grids in ~400px cells, where GRD-07 requires the table form. The `-wide` states render the
-// same content at a container of 720 or more; e2e/components/data-grid.spec.ts recaptures the specimen in one column
-// to compare them (visual: false, so the standard suite skips them).
+// The `-wide` states render the same content at a container of 720 or more, where GRD-07 allows the grid form.
 export const states = defineStates([
   {
     id: "matrix-grid",
     label: "matrix grid: arrow keys move, Space toggles (script-driven)",
     widths: WIDTHS,
-    mask: MASK,
-
-    knownSpecDefect: DEFECTS["matrix-grid"],
     render: () => <Matrix />,
   },
   {
     id: "selection-grid",
     label: "selection grid: range, resize, chooser",
     widths: WIDTHS,
-    mask: MASK,
-
-    knownSpecDefect: DEFECTS["selection-grid"],
     render: () => <Selection />,
   },
   {
     id: "editing-cell",
     label: "editing cell",
     widths: WIDTHS,
-    mask: MASK,
-
-    knownSpecDefect: DEFECTS["editing-cell"],
     render: () => <Editing />,
   },
   {
@@ -275,7 +261,6 @@ export const states = defineStates([
     label: "matrix grid, container 720 and wider",
     visual: false,
     widths: WIDTHS,
-    knownSpecDefect: DEFECTS["matrix-grid-wide"],
     render: () => <Matrix />,
   },
   {
@@ -284,7 +269,6 @@ export const states = defineStates([
     visual: false,
     widths: WIDTHS,
     interaction: "active",
-    knownSpecDefect: DEFECTS["selection-grid-wide"],
     render: () => <Selection />,
   },
   {
@@ -293,7 +277,6 @@ export const states = defineStates([
     visual: false,
     widths: WIDTHS,
     interaction: "active",
-    knownSpecDefect: DEFECTS["selection-grid-only-wide"],
     render: () => <Selection part="grid" />,
   },
   {
@@ -301,7 +284,6 @@ export const states = defineStates([
     label: "chooser box alone, container 720 and wider",
     visual: false,
     widths: WIDTHS,
-    knownSpecDefect: DEFECTS["chooser-wide"],
     render: () => <Selection part="chooser" />,
   },
   {
@@ -309,7 +291,6 @@ export const states = defineStates([
     label: "editing cell, container 720 and wider",
     visual: false,
     widths: WIDTHS,
-    knownSpecDefect: DEFECTS["editing-cell-wide"],
     render: () => <Editing />,
   },
   {

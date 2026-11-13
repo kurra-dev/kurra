@@ -176,7 +176,9 @@ test.describe("first-run-empty accessibility modes", () => {
     expect(s[2]).toMatchObject({ check: false, style: "dashed" });
     expect(s[0]!.color).not.toBe("rgba(0, 0, 0, 0)");
     await expect(stepsOf(page).first()).toContainText("Done");
-    await expect(stepsOf(page).nth(2)).toContainText("Needs a token.");
+    await expect(stepsOf(page).nth(2)).toContainText(
+      "Create a service principal first.",
+    );
     await context.close();
   });
 
@@ -246,8 +248,8 @@ test.describe("first-run-empty accessibility modes", () => {
       expect(info.outline !== "none" || info.shadow !== "none").toBe(true);
     }
     expect(seen.slice(0, 4)).toEqual([
-      "Add upstream",
-      "Create token",
+      "Create mirror",
+      "Create service principal",
       "npm",
       "More",
     ]);
@@ -415,29 +417,33 @@ test.describe("first-run-empty flow", () => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     const page = await context.newPage();
     await open(page, "flow");
-    await expect(page.getByText("0 of 3 done")).toBeVisible();
+    // The polite live region repeats the progress text; read the visible one.
+    const progress = page.locator('[data-slot="first-run-progress"]');
+    await expect(progress).toHaveText("0 of 3 steps done");
     const primary = page.locator('button[data-variant="primary"]');
     await expect(primary).toHaveCount(1);
-    await expect(primary).toHaveText("Add upstream");
-    const create = page.getByRole("button", { name: "Create token" });
+    await expect(primary).toHaveText("Create mirror");
+    const create = page.getByRole("button", {
+      name: "Create service principal",
+    });
     await create.focus();
     await expect(create).toBeFocused();
     await expect(create).toHaveAttribute("aria-disabled", "true");
     await create.click({ force: true });
-    await expect(page.getByText("0 of 3 done")).toBeVisible();
-    await expect(page.getByText("Needs an upstream.")).toBeVisible();
+    await expect(progress).toHaveText("0 of 3 steps done");
+    await expect(page.getByText("Create a mirror first.")).toBeVisible();
 
     await primary.click();
-    await expect(page.getByText("1 of 3 done")).toBeVisible();
-    await expect(primary).toHaveText("Create token");
+    await expect(progress).toHaveText("1 of 3 steps done");
+    await expect(primary).toHaveText("Create service principal");
     await expect(page.getByRole("tab")).toHaveCount(2);
     await expect(page.getByRole("tab", { name: "npm" })).toBeVisible();
     await expect(page.getByRole("tab", { name: "PyPI" })).toBeVisible();
 
     await primary.click();
-    await expect(page.getByText("2 of 3 done")).toBeVisible();
+    await expect(progress).toHaveText("2 of 3 steps done");
     await expect(
-      page.getByRole("heading", { name: "Point your client" }),
+      page.getByRole("heading", { name: "Connect your client" }),
     ).toBeFocused();
     await expect(primary).toHaveCount(0);
 
@@ -462,14 +468,16 @@ test.describe("first-run-empty flow", () => {
     page,
   }) => {
     await open(page, "denied-add-upstream");
-    const add = page.getByRole("button", { name: "Add upstream" });
+    const add = page.getByRole("button", { name: "Create mirror" });
     await expect(add).toHaveAttribute("aria-disabled", "true");
     await page.keyboard.press("Tab");
     await expect(add).toBeFocused();
     await expect(page.getByRole("tooltip")).toContainText(
-      "Requires upstreams:write",
+      "Needs the upstreams:write permission.",
     );
-    await expect(page.getByText("Ask an organization admin")).toBeVisible();
+    await expect(
+      page.getByText("Ask an admin to grant the permission."),
+    ).toBeVisible();
     await expect(stepsOf(page)).toHaveCount(3);
   });
 

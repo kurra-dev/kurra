@@ -113,7 +113,7 @@ test.describe("page", () => {
     );
     await page.goto(`${BASE}?form=token`);
     await expect(
-      page.getByText("You can’t create personal tokens"),
+      page.getByText("You can’t create personal tokens", { exact: true }),
     ).toBeVisible();
     await expect(page.getByRole("textbox", { name: /^Name/ })).toHaveCount(0);
     await page.getByRole("button", { name: "Back to account" }).click();

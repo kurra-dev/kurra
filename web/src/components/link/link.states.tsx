@@ -2,8 +2,6 @@ import { defineStates } from "@/gallery/types";
 
 import { Link } from "./index";
 
-// mask: the external glyph is the specimen's stand-in sprite; production uses lucide (see icon.states.tsx).
-const MASK = ["svg.lucide"];
 const HREF = "#c-link";
 
 // Scaffolding for the tooltip the specimen draws statically (.x-actions-tipbox, .x-actions-tip).
@@ -50,7 +48,6 @@ export const states = defineStates([
   {
     id: "external",
     label: "external",
-    mask: MASK,
     render: () => (
       <Link href={HREF} external>
         GHSA advisory

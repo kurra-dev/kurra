@@ -115,7 +115,7 @@ export function AdvisoryDetail({ advisory: a }: { advisory: RowAdvisory }) {
             <span className="text-fg-muted">{t.cvssScoreLabel}</span>
             <span
               data-slot="cvss-score"
-              className="font-mono text-page tabular-nums"
+              className="text-page-mono"
               aria-label={t.cvssScoreOutOf(score.toFixed(1))}
             >
               {score.toFixed(1)}

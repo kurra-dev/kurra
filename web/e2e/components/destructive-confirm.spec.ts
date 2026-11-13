@@ -210,7 +210,9 @@ test.describe("destructive-confirm browser behavior", () => {
     const on = await edge();
     expect(on.slice(0, 2)).toEqual(["1px", "solid"]);
     expect(on[2]).not.toBe("rgba(0, 0, 0, 0)");
-    await expect(panel(page).getByText("Name matches")).toBeVisible();
+    await expect(
+      panel(page).getByText("Matches", { exact: true }),
+    ).toBeVisible();
     await page.keyboard.press("Escape");
     await page.emulateMedia({ forcedColors: "none", contrast: "more" });
     await reopen(page);
@@ -401,9 +403,13 @@ test.describe("destructive-confirm browser behavior", () => {
     await expect(cancel(page)).toBeFocused();
     await field(page).fill("npm");
     await expect(confirm(page)).toHaveAttribute("aria-disabled", "true");
-    await expect(panel(page).getByText("Name matches")).toHaveCount(0);
+    await expect(panel(page).getByText("Matches", { exact: true })).toHaveCount(
+      0,
+    );
     await field(page).fill("npmjs");
-    await expect(panel(page).getByText("Name matches")).toBeVisible();
+    await expect(
+      panel(page).getByText("Matches", { exact: true }),
+    ).toBeVisible();
     await expect(confirm(page)).not.toHaveAttribute("aria-disabled", "true");
     await page.keyboard.press("Enter");
     await expect(page.getByRole("alertdialog")).toHaveCount(0);

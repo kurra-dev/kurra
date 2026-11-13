@@ -122,8 +122,9 @@ test.describe("section", () => {
     ).toHaveCount(0);
   });
 
+  // Connections are editable in the console only on SaaS; elsewhere the server's config file owns them.
   test("is read-only for an auditor", async ({ page }) => {
-    await mockSso(page, newSsoWorld(), { me: ssoAuditorMe });
+    await mockSso(page, newSsoWorld({ edition: "saas" }), { me: ssoAuditorMe });
     await page.goto(`${BASE}?sso=c1`);
     await expect(drawer(page, "Okta")).toBeVisible();
     await expect(
@@ -132,6 +133,23 @@ test.describe("section", () => {
     await expect(
       drawer(page, "Okta").getByRole("button", { name: "Edit" }),
     ).toHaveAttribute("aria-disabled", "true");
+  });
+
+  test("outside SaaS the config file owns the connections: no add or change controls", async ({
+    page,
+  }) => {
+    await mockSso(page, newSsoWorld({ edition: "enterprise" }));
+    await page.goto(`${BASE}?sso=c1`);
+    await expect(drawer(page, "Okta")).toBeVisible();
+    await expect(
+      page.getByText("Single sign-on is set in the server's config file"),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Add OpenID Connect" }),
+    ).toHaveCount(0);
+    await expect(
+      drawer(page, "Okta").getByRole("button", { name: "Delete" }),
+    ).toHaveCount(0);
   });
 });
 
@@ -185,7 +203,7 @@ test.describe("inspector", () => {
 
 test.describe("connections", () => {
   test("adds an OpenID Connect connection and opens it", async ({ page }) => {
-    const world = newSsoWorld();
+    const world = newSsoWorld({ edition: "saas" });
     await mockSso(page, world);
     await page.goto(BASE);
     await page.getByRole("button", { name: "Add OpenID Connect" }).click();
@@ -216,7 +234,7 @@ test.describe("connections", () => {
   });
 
   test("deletes a connection after its name is typed", async ({ page }) => {
-    const world = newSsoWorld();
+    const world = newSsoWorld({ edition: "saas" });
     await mockSso(page, world);
     await page.goto(`${BASE}?sso=c2`);
     await drawer(page, "Entra").getByRole("button", { name: "Delete" }).click();
@@ -231,7 +249,7 @@ test.describe("connections", () => {
   });
 
   test("enables a disabled connection", async ({ page }) => {
-    const world = newSsoWorld();
+    const world = newSsoWorld({ edition: "saas" });
     await mockSso(page, world);
     await page.goto(`${BASE}?sso=c2`);
     await drawer(page, "Entra").getByRole("button", { name: "Enable" }).click();

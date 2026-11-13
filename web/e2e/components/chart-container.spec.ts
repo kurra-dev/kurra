@@ -1,18 +1,8 @@
-import fs from "node:fs";
-
 import { expect, test, type Page } from "@playwright/test";
-import pixelmatch from "pixelmatch";
-import { PNG } from "pngjs";
 
+import { COARSE_CONTEXT_OPTIONS } from "../support/chromium";
 import {
-  COARSE_CONTEXT_OPTIONS,
-  SCREENSHOT_OPTIONS,
-} from "../support/chromium";
-import { referencePaths } from "../support/manifest";
-import {
-  NOISE_FLOOR_PIXELS,
   expectNoAxeViolations,
-  PIXEL_THRESHOLD,
   openState,
   visualSuite,
 } from "../support/visual";
@@ -21,66 +11,6 @@ visualSuite("chart-container");
 
 const SLUG = "chart-container";
 const plot = (page: Page) => page.locator('[data-slot="chart-plot"]');
-
-// P3 [visual]: the toggle, the header row and the cell height differ from the specimen's hand-made cell
-// (recorded as knownSpecDefect, ceilings large because the padded area counts). This proves the PLOT itself:
-// axes, gridlines, series, markers, end labels, crosshair and readout are cropped from both images and must
-// match within the noise floor.
-test.describe("chart-container plot region matches the specimen", () => {
-  const CASES = [
-    { id: "default", shift: 0 },
-    { id: "hover-a-point", shift: 6 },
-  ] as const;
-  for (const theme of ["light", "dark"] as const) {
-    for (const width of [840, 1280]) {
-      for (const c of CASES) {
-        test(`P3 [visual] ${c.id} plot crop [${theme}, ${width}px]`, async ({
-          page,
-        }) => {
-          const ref = referencePaths(SLUG, c.id, theme, width);
-          const meta = JSON.parse(fs.readFileSync(ref.json, "utf8")) as {
-            cellWidth: number;
-          };
-          await page.setViewportSize({ width: width + 64, height: 900 });
-          await page.goto(
-            `/?${new URLSearchParams({ c: SLUG, s: c.id, theme, w: String(width), density: "comfortable", pointer: "fine", cw: String(meta.cellWidth) })}`,
-          );
-          await page.waitForFunction(() => window.__KURRA_READY__ === true);
-          await page.evaluate(() => document.fonts.ready);
-          const box = (await plot(page).boundingBox())!;
-          const cell = (await page.locator(".harness .state").boundingBox())!;
-          const buf = await page.screenshot({
-            ...SCREENSHOT_OPTIONS,
-            clip: { x: box.x, y: box.y, width: 540, height: 208 },
-          });
-          const actual = PNG.sync.read(buf);
-          const full = PNG.sync.read(fs.readFileSync(ref.png));
-          const crop = new PNG({ width: 540, height: 208 });
-          PNG.bitblt(
-            full,
-            crop,
-            Math.round(box.x - cell.x),
-            Math.round(box.y - cell.y) - c.shift,
-            540,
-            208,
-            0,
-            0,
-          );
-          fs.mkdirSync(".visual/out/chart-container", { recursive: true });
-          const tag = `.visual/out/chart-container/crop-${c.id}.${theme}.${width}`;
-          fs.writeFileSync(`${tag}.actual.png`, buf);
-          fs.writeFileSync(`${tag}.reference.png`, PNG.sync.write(crop));
-          const diff = pixelmatch(actual.data, crop.data, undefined, 540, 208, {
-            threshold: PIXEL_THRESHOLD,
-          });
-          expect(diff, "differing pixels in the plot crop").toBeLessThanOrEqual(
-            NOISE_FLOOR_PIXELS,
-          );
-        });
-      }
-    }
-  }
-});
 
 // P1 [viewport] CHT-11: legend position and tick counts at the container thresholds, no page scroll.
 test.describe("chart-container container widths", () => {

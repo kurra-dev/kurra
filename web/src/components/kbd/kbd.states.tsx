@@ -6,10 +6,6 @@ import { defineStates } from "@/gallery/types";
 import { Kbd, KbdProvider } from "./index";
 import { createStaticKbdRegistry, specimenBindings } from "./kbd.fixtures";
 
-// mask: the specimen draws the arrow chevrons with its 16-unit stand-in sprite; production uses lucide.
-// See icon.states.tsx. Only glyph interiors are blanked; the chips around them are compared.
-const MASK = ["svg.lucide"];
-
 // The specimen's platform toggle defaults to Windows: platform="other".
 function Fixture({ children }: { children: ReactNode }) {
   const [registry] = useState(() => createStaticKbdRegistry(specimenBindings));
@@ -102,7 +98,6 @@ export const states = defineStates([
   },
   {
     id: "arrow-keys",
-    mask: MASK,
     label: "arrow keys",
     render: () => (
       <Fixture>
@@ -163,7 +158,6 @@ export const states = defineStates([
   },
   {
     id: "menu-search-trigger",
-    mask: MASK,
     label: "menu Search trigger (240px)",
     render: () => (
       <Fixture>
@@ -196,7 +190,6 @@ export const states = defineStates([
   },
   {
     id: "host-widths",
-    mask: MASK,
     label:
       "Toolbar search at three host widths (chip hidden under 240px, coarse pointer hides all)",
     render: () => (

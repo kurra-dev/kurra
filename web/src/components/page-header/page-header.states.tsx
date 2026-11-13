@@ -25,8 +25,6 @@ import {
 } from "./index";
 
 const WIDTHS = [360, 840, 1280];
-// mask: the specimen draws glyphs with its 16-unit stand-in sprite (see icon.states.tsx).
-const MASK = ["svg.lucide"];
 
 const registry: BreadcrumbItemData = {
   id: "registry",
@@ -189,7 +187,6 @@ export const states = defineStates([
     id: "reflow",
     label: "reflow: narrow, mid, wide (object variant)",
     widths: WIDTHS,
-    mask: MASK,
     // Three copies of the same header side by side: the repeated breadcrumb landmark is the specimen's, not a defect.
     axeDisable: ["landmark-unique"],
     render: () => (
@@ -216,7 +213,6 @@ export const states = defineStates([
     id: "condensed",
     label: "condensed (sticky, height 640px or more)",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Panel>
         <CondensedBar
@@ -231,15 +227,8 @@ export const states = defineStates([
   },
   {
     id: "loading",
-    knownSpecDefect: {
-      pixels: 761,
-      pixelsByWidth: { 840: 651, 1280: 651 },
-      reason:
-        "The specimen loading header draws the trail in plain regular weight and muted colour, but its own ready states (and the breadcrumbs contract, BRC) give the current crumb weight 600 in the default colour. The real trail is rendered in every state; an earlier trail mask hid this.",
-    },
     label: "loading (skeleton, same size)",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Panel>
         <PageHeader status="loading" routeKey="registry/upstreams/npmjs">
@@ -258,7 +247,6 @@ export const states = defineStates([
     id: "permission-limited",
     label: "permission-limited",
     widths: WIDTHS,
-    mask: MASK,
     // The tooltip is drawn in flow, as in the specimen (the real one is portaled on hover or focus).
     render: () => (
       <Panel>
@@ -287,13 +275,12 @@ export const states = defineStates([
     id: "overflow-menu-open",
     label: "overflow menu open",
     widths: WIDTHS,
-    mask: MASK,
     // The specimen draws the open menu statically in flow (portaled in practice), with its own item skin.
     render: () => (
       <div
         role="menu"
         aria-label="More actions"
-        className="grid max-w-full min-w-[min(220px,100%)] rounded-dialog border border-border-default bg-bg-raised p-1 shadow-menu"
+        className="grid max-w-full min-w-[min(220px,100%)] rounded-panel border border-border-default bg-bg-raised p-1 shadow-menu"
       >
         {["Test connection", "Edit upstream", "Export list"].map((name) => (
           <div
@@ -319,7 +306,6 @@ export const states = defineStates([
     id: "list-mono-title",
     label: "list variant, mono title (package)",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Panel>
         <MonoHeader />

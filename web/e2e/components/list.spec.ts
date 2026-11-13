@@ -47,7 +47,7 @@ test.describe("list browser behavior", () => {
     expect(act!.x + act!.width).toBeGreaterThan(row!.x + row!.width - 24);
   });
 
-  test("P2 LST-04 [viewport]: under 360 the second line is one fact plus +N, at 359 and 360", async ({
+  test("P2 LST-04 [viewport]: under 360 the second line is one fact plus N more, at 359 and 360", async ({
     page,
   }) => {
     await openState(page, { slug: "list", stateId: "facts", width: 840 });
@@ -61,7 +61,7 @@ test.describe("list browser behavior", () => {
     await expect(more).toBeHidden();
     await setContent(359);
     await expect(more).toBeVisible();
-    await expect(more).toHaveText("+2");
+    await expect(more).toHaveText("2 more");
     await setContent(361);
     await expect(more).toBeHidden();
   });
@@ -244,11 +244,11 @@ test.describe("list browser behavior", () => {
     await ctx.close();
   });
 
-  test("P8 G-20 [viewport]: comfortable rows are 44 and 64, compact rows 36 and 52", async ({
+  test("P8 G-20 [viewport]: comfortable rows are 40 and 60, compact rows 36 and 52", async ({
     page,
   }) => {
     for (const [density, single, two] of [
-      ["comfortable", 44, 64],
+      ["comfortable", 40, 60],
       ["compact", 36, 52],
     ] as const) {
       await openState(page, {

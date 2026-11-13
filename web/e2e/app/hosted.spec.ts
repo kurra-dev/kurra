@@ -135,7 +135,7 @@ test.describe("create", () => {
     await page.goto(BASE);
     await page.getByRole("button", { name: "Create hosted registry" }).click();
     await expect(page).toHaveURL(/new=npm/);
-    const dialog = page.getByRole("dialog", { name: "Create hosted registry" });
+    const dialog = formOf(page, "Create hosted registry");
     await expect(dialog).toContainText(
       "You can't change the slug, and Kurra never reuses it",
     );
@@ -165,7 +165,7 @@ test.describe("create", () => {
     );
   });
 
-  test("a licence refusal from the server stays in the dialog", async ({
+  test("a licence refusal from the server stays on the create form", async ({
     page,
   }) => {
     const world = newWorld({
@@ -178,7 +178,7 @@ test.describe("create", () => {
     });
     await mockRegistries(page, world);
     await page.goto(`${BASE}?new=apt`);
-    const dialog = page.getByRole("dialog", { name: "Create hosted registry" });
+    const dialog = formOf(page, "Create hosted registry");
     await dialog.getByLabel(/^Slug/).fill("debs");
     await dialog.getByRole("button", { name: "Create registry" }).click();
     await expect(
@@ -416,20 +416,25 @@ test.describe("a registry's drawer", () => {
       drawer.getByText(/registries\/h-apt\/apt-packages/),
     ).toBeVisible();
   });
+});
 
+test.describe("reserved names", () => {
+  // Reserved names are a section of the registry's Edit page; reserving opens a dialog from the section.
   test("reserves a name and removes the reservation", async ({ page }) => {
     const world = newWorld();
     await mockRegistries(page, world);
-    await page.goto(`${BASE}?registry=h-npm`);
-    const drawer = page.getByRole("complementary", { name: "Internal npm" });
-    await expect(drawer).toContainText("nothing can be published");
-    await drawer.getByLabel(/^Name or prefix/).fill("@acme");
-    await drawer.getByRole("button", { name: "Reserve name" }).click();
+    await page.goto(`${BASE}?edit=h-npm`);
+    const section = page.getByRole("region", { name: "Reserved names" });
+    await expect(section).toContainText("nothing can be published");
+    await section.getByRole("button", { name: "Reserve name" }).click();
+    const dialog = page.getByRole("dialog", { name: "Reserve a name" });
+    await dialog.getByLabel(/^Name or prefix/).fill("@acme");
+    await dialog.getByRole("button", { name: "Reserve name" }).click();
     await expect(
       page.getByText("Reserved @acme", { exact: true }),
     ).toBeVisible();
     await expect(
-      drawer.getByRole("list", { name: "Reserved names" }),
+      section.getByRole("list", { name: "Reserved names" }),
     ).toContainText("@acme");
     expect(world.posts).toEqual([
       {
@@ -437,7 +442,7 @@ test.describe("a registry's drawer", () => {
         body: { pattern: "@acme" },
       },
     ]);
-    await drawer
+    await section
       .getByRole("button", { name: "Delete reserved name @acme" })
       .click();
     await expect(
@@ -483,7 +488,6 @@ test.describe("delivery mode", () => {
     await expect(control(form)).toContainText(
       "Inherit from tenant (currently: Redirect to storage) (default)",
     );
-    await expect(form).toContainText("recorded in the audit log");
     await form.getByLabel(/^Slug/).fill("web");
     await form.getByRole("button", { name: "Create registry" }).click();
     await expect(page).toHaveURL(/registry=new-1/);

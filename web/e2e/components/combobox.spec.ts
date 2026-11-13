@@ -201,8 +201,8 @@ test.describe("combobox browser behavior", () => {
     const row = page.locator('[data-slot="combobox-error"]');
     await expect(row).toBeVisible({ timeout: 3000 });
     await expect(row).toContainText("Could not load tenants.");
-    await expect(row.getByRole("button", { name: "Retry" })).toBeVisible();
-    await row.getByRole("button", { name: "Retry" }).click();
+    await expect(row.getByRole("button", { name: "Try again" })).toBeVisible();
+    await row.getByRole("button", { name: "Try again" }).click();
     await expect(
       page
         .locator('[data-slot="combobox-loading"], [data-slot="combobox-error"]')

@@ -117,7 +117,12 @@ test.describe("toggle-button browser behavior", () => {
     const off = await colors(page);
     expect(pressed.bg).not.toBe(off.bg);
     expect(pressed.border).not.toBe(off.border);
-    expect(pressed.color).not.toBe(off.color);
+    // The label keeps its color; the third cue is the check glyph.
+    expect(pressed.color).toBe(off.color);
+    await openState(page, { slug: SLUG, stateId: "pressed" });
+    await expect(
+      page.locator(btn).first().locator('[data-slot="toggle-button-glyph"]'),
+    ).toBeVisible();
   });
 
   test("P4 G-07 G-08 [visual]: forced colors keep the border and the check glyph; contrast more widens the ring", async ({
@@ -295,16 +300,28 @@ test.describe("toggle-button browser behavior", () => {
         d.remove();
         return c;
       };
+      const fill = (v: string) => {
+        const d = document.createElement("span");
+        d.style.backgroundColor = `var(${v})`;
+        document.body.append(d);
+        const c = getComputedStyle(d).backgroundColor;
+        d.remove();
+        return c;
+      };
       const c = getComputedStyle(el);
       return {
         border: c.borderTopColor,
         color: c.color,
+        bg: c.backgroundColor,
         brand: probe("--brand"),
+        fg: probe("--fg-default"),
+        row: fill("--brand-row"),
         block: probe("--verdict-block"),
       };
     });
     expect(r.border).toBe(r.brand);
-    expect(r.color).toBe(r.brand);
+    expect(r.bg).toBe(r.row);
+    expect(r.color).toBe(r.fg);
     expect(r.border).not.toBe(r.block);
   });
 });

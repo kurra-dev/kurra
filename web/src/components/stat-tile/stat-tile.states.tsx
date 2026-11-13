@@ -7,8 +7,6 @@ import { SparkStandIn } from "./stat-tile.spark";
 
 const WIDTHS = [360, 840, 1280];
 const P = "vs previous 7 days";
-// Glyph interiors: the specimen sprite is a stand-in for lucide (sanctioned mask).
-const MASK = ["svg.lucide"];
 
 const staleAt = () => new Date(Date.now() - (4 * 60 + 5) * 1000).toISOString();
 
@@ -86,7 +84,6 @@ export const states = defineStates([
     id: "error",
     widths: WIDTHS,
     label: "error",
-    mask: MASK,
     render: () => (
       <StatTile
         label="Requests"

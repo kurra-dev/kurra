@@ -6,7 +6,7 @@ import type { HarnessParams } from "./params";
 import { loadStates } from "./registry";
 import type { StateDef } from "./types";
 
-/** Applied before first paint, on the same elements the specimen page uses: theme on <html>, density on <body>. */
+/** Applied before first paint: theme and pointer on <html>, density on <body>. */
 export function applyEnvironment(
   p: Pick<HarnessParams, "theme" | "density" | "pointer">,
 ) {
@@ -15,7 +15,7 @@ export function applyEnvironment(
   document.documentElement.setAttribute("data-pointer", p.pointer);
 }
 
-/** The specimen cell: .stage-wrap > .scaler > .stage (container vp) > .state-grid > .state. */
+/** The harness cell: .stage-wrap > .scaler > .stage (container vp) > .state-grid > .state. */
 export function Cell({
   state,
   width,
@@ -31,7 +31,7 @@ export function Cell({
 }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const cellRef = useRef<HTMLDivElement>(null);
-  // Mirror the reference capture: put the cell on whole pixels (scripts/spec-reference.ts alignTarget).
+  // Put the cell on whole pixels so text does not render on a half pixel.
   useLayoutEffect(() => {
     const wrap = wrapRef.current;
     const el = cellRef.current;

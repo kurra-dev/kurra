@@ -9,8 +9,6 @@ import {
   type AvatarStackPerson,
 } from "./index";
 
-// The specimen's glyphs are a hand-drawn sprite; production uses lucide, so glyph interiors are masked.
-const MASK = ["svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 
 const SIZES: readonly (readonly [AvatarSize, string])[] = [
@@ -40,7 +38,6 @@ export const states = defineStates([
     id: "sizes",
     label: "sizes 16, 20 (default), 24, 32: human then machine",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <div className={ruler}>
         {SIZES.map(([size, px]) => (
@@ -78,7 +75,6 @@ export const states = defineStates([
     id: "actor-machine",
     label: "actor cell, CI identity (name in mono)",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <span className={actor}>
         <Avatar variant="machine" name="github-actions" paired />
@@ -90,7 +86,6 @@ export const states = defineStates([
     id: "removed",
     label: "removed member",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <span className={actor}>
         <Avatar variant="removed" paired />
@@ -101,7 +96,6 @@ export const states = defineStates([
   {
     id: "stack",
     label: "stack: 3 plus +N",
-    mask: MASK,
     render: () => <AvatarStack aria-label="5 reviewers" people={reviewers} />,
   },
   {

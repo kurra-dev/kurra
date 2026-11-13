@@ -34,7 +34,7 @@ export const segmentClass = [
   "first:border-s-0 text-body-medium text-fg-muted whitespace-nowrap cursor-pointer",
   "transition-colors duration-fast motion-reduce:transition-none focus-ring-inset",
   "enabled:not-aria-checked:not-aria-disabled:hover:bg-bg-subtle enabled:not-aria-checked:not-aria-disabled:hover:text-fg-default",
-  "aria-checked:bg-brand-tint aria-checked:text-fg-default aria-checked:text-body-strong aria-checked:shadow-[inset_0_0_0_1px_var(--brand)]",
+  "aria-checked:bg-brand-row aria-checked:text-fg-default aria-checked:text-body-strong aria-checked:shadow-[inset_0_0_0_1px_var(--brand)]",
   "disabled:bg-bg-disabled disabled:text-fg-disabled disabled:cursor-not-allowed",
   "aria-disabled:bg-bg-disabled aria-disabled:text-fg-disabled aria-disabled:cursor-not-allowed",
   "forced-colors:aria-checked:bg-[Highlight] forced-colors:aria-checked:text-[HighlightText] forced-colors:aria-checked:shadow-none",

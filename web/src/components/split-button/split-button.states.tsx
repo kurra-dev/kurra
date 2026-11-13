@@ -17,9 +17,6 @@ import {
   type SplitButtonProps,
 } from "./index";
 
-// mask: the specimen draws glyphs with its stand-in sprite; production uses lucide (see icon.states.tsx).
-// Glyphs inside an invisible wrapper (the idle spinner slot) are not painted, so they stay unmasked.
-const MASK = [":not(.invisible) > svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 
 // Scaffolding for the specimen's .x-actions-panel and .x-actions-menubox (a secondary sits on a surface, BTN-04).
@@ -94,7 +91,6 @@ export const states = defineStates([
   {
     id: "primary-default",
     label: "primary default",
-    mask: MASK,
     widths: WIDTHS,
     render: () => <Approve variant="primary" />,
   },
@@ -102,7 +98,6 @@ export const states = defineStates([
     id: "hover-main-segment",
     label: "hover (main segment)",
     interaction: "hover",
-    mask: MASK,
     widths: WIDTHS,
     render: () => <Approve variant="primary" target="main" />,
   },
@@ -110,7 +105,6 @@ export const states = defineStates([
     id: "focus-visible-chevron",
     label: "focus-visible (chevron)",
     interaction: "focus-visible",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <MarkChevron>
@@ -121,7 +115,6 @@ export const states = defineStates([
   {
     id: "loading",
     label: "loading",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Settled>
@@ -132,7 +125,6 @@ export const states = defineStates([
   {
     id: "disabled",
     label: "disabled",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <div className={`${panel} p-3`}>
@@ -142,14 +134,7 @@ export const states = defineStates([
   },
   {
     id: "open",
-    knownSpecDefect: {
-      pixels: 742,
-      reason:
-        "The specimen menu is its own drawing (radius-dialog, no accent bar on the highlighted item) and its open chevron is a 42px segment with a rounded left corner and a full border (the menu span is the last child, so .k-btn:last-child misses it), against the 32px square chevron of contract 5.2 and the dropdown-menu contract (rounded-panel, 2px brand bar).",
-      specSelector: ".x-actions-spb .k-btn:last-child",
-    },
     label: "open (secondary, rendered inside a bounded box)",
-    mask: MASK,
     widths: WIDTHS,
     // The real menu is portaled and positioned over the box; aria-controls points outside the cell.
     axeDisable: ["aria-valid-attr-value"],

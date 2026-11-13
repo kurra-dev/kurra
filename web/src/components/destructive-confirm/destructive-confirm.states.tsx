@@ -19,7 +19,6 @@ import type { DestructiveConfirmProps } from "./destructive-confirm.types";
 // draws the real pattern: the trigger is the real `DestructiveConfirmTrigger`, the dialogs are the real panel
 // that `DestructiveConfirm` mounts (same derived props, drawn in flow like `confirm-dialog`'s states), the toast
 // is the real region view. The `.lbl` captions, the page strip and the audit list are scaffolds.
-const MASK = ["svg.lucide"];
 const WIDE = [840, 1280];
 const noop = () => undefined;
 
@@ -148,7 +147,6 @@ export const states = defineStates([
     id: "trigger",
     label: "1. trigger (danger outlined, page)",
     widths: WIDE,
-    mask: MASK,
     render: () => (
       <>
         <div className={strip}>
@@ -172,36 +170,12 @@ export const states = defineStates([
     id: "typed-name",
     label: "2. dialog, typed name (type npmjs to try)",
     widths: WIDE,
-    mask: MASK,
-    knownSpecDefect: {
-      pixels: 54670,
-      pixelsByCase: {
-        light: { 840: 44150, 1280: 44929 },
-        dark: { 840: 53825, 1280: 54670 },
-      },
-      allowSizeMismatch: true,
-      reason:
-        "the specimen `.x-composite-dlg` is a hand-drawn dialog with a 16px header without the warning glyph or the Close button and 16px paddings; the real `confirm-dialog` (which DCF must use, contract 1) has both and 24px paddings, so the boxes differ in size",
-      specSelector: ".x-composite-dlg .x-composite-dh",
-    },
     render: () => <Static />,
   },
   {
     id: "one-click",
     label: "2b. one-click variant (single unused credential)",
     widths: WIDE,
-    mask: MASK,
-    knownSpecDefect: {
-      pixels: 37095,
-      pixelsByCase: {
-        light: { 840: 33162, 1280: 33489 },
-        dark: { 840: 36534, 1280: 37095 },
-      },
-      allowSizeMismatch: true,
-      reason:
-        "same hand-drawn dialog as 2 (`.x-composite-dlg`): no header glyph, no Close, 16px paddings, list without the real dialog spacing",
-      specSelector: ".x-composite-dlg .x-composite-dh",
-    },
     render: () => (
       <Static
         props={{
@@ -226,18 +200,6 @@ export const states = defineStates([
     id: "failed",
     label: "failed: dialog stays, input kept",
     widths: WIDE,
-    mask: MASK,
-    knownSpecDefect: {
-      pixels: 159481,
-      pixelsByCase: {
-        light: { 840: 149139, 1280: 152328 },
-        dark: { 840: 155690, 1280: 159481 },
-      },
-      allowSizeMismatch: true,
-      reason:
-        "the specimen failed dialog omits the required scope chip (DCF-07), description and effect list (DCF-02) and draws a hand-made alert (`.x-composite-alert--err`) and header without glyph or Close; the real dialog carries all of them",
-      specSelector: ".x-composite-alert--err",
-    },
     render: () => (
       <Static
         typed="npmjs"
@@ -254,26 +216,17 @@ export const states = defineStates([
     id: "result",
     label: "3. result toast and 4. audit entry",
     widths: WIDE,
-    mask: MASK,
-    knownSpecDefect: {
-      pixels: 39702,
-      pixelsByCase: {
-        light: { 840: 38624, 1280: 39702 },
-        dark: { 840: 35555, 1280: 36412 },
-      },
-      allowSizeMismatch: true,
-      reason:
-        "the specimen toast is a hand-drawn `.x-composite-toast` with a text link and no dismiss button; the real toast has a Dismiss button and a `Button` action (a link navigates, an action runs, toast LNK-02) so the box is taller",
-      specSelector: ".x-composite-toast",
-    },
     render: () => (
       <>
         <ResultToast />
-        <dl className="m-0 grid w-full grid-cols-[auto_1fr] gap-x-3 gap-y-1 overflow-auto rounded-control bg-bg-inset p-3 text-mono-small text-fg-muted">
+        {/* Long values wrap: a scrolling box here would need its own tab stop. */}
+        <dl className="m-0 grid w-full grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-control bg-bg-inset p-3 text-mono-small text-fg-muted">
           {auditRows.map(([term, value]) => (
             <div key={term} className="contents">
               <dt className="text-fg-subtle">{term}</dt>
-              <dd className="m-0 whitespace-nowrap text-fg-default">{value}</dd>
+              <dd className="m-0 text-fg-default [overflow-wrap:anywhere]">
+                {value}
+              </dd>
             </div>
           ))}
         </dl>

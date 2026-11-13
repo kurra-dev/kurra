@@ -177,7 +177,7 @@ test.describe("datetime-picker browser behavior", () => {
         // The label box does not clip its text: the whole summary fits (owner decision, DTP-12).
         expect(s.labelScroll, at).toBeLessThanOrEqual(s.labelClient);
         if (state === "live-range" && Number(w) < 240) {
-          expect(s.text, at).toBe("09-22 to 09-29UTC");
+          expect(s.text, at).toBe("09-22 to 09-29 UTC");
           expect(s.chevron, at).toBe(0);
         }
         if (state === "live-range" && Number(w) === 400)

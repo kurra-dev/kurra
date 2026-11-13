@@ -294,12 +294,19 @@ describe("copy-control", () => {
     expect(state(inline)).toBe("idle");
     const labelled = button("Copy command");
     expect(labelled.textContent).toContain("Copy");
-    expect(labelled.textContent).toContain("Copied");
+    expect(labelled.querySelector("[data-text]")).toHaveAttribute(
+      "data-text",
+      "Copied",
+    );
     await press(labelled);
     const visible = [
-      ...labelled.querySelectorAll('[data-slot="copy-control-label"] span'),
+      ...labelled.querySelectorAll<HTMLElement>(
+        '[data-slot="copy-control-label"] span',
+      ),
     ].filter((el) => !el.className.includes("invisible"));
-    expect(visible.map((el) => el.textContent)).toEqual(["Copied"]);
+    expect(visible.map((el) => el.textContent || el.dataset.text)).toEqual([
+      "Copied",
+    ]);
     expect(labelled.getAttribute("aria-label")).toBe("Copy command");
   });
 
@@ -438,10 +445,13 @@ describe("copy-control", () => {
     );
     expect(glyphs).toHaveLength(3);
     const labelled = button("Copy command");
-    const labels = labelled.querySelectorAll(
+    const labels = labelled.querySelectorAll<HTMLElement>(
       '[data-slot="copy-control-label"] > span',
     );
-    expect([...labels].map((l) => l.textContent)).toEqual(["Copy", "Copied"]);
+    expect([...labels].map((l) => l.textContent || l.dataset.text)).toEqual([
+      "Copy",
+      "Copied",
+    ]);
     expect(labels[1]?.getAttribute("aria-hidden")).toBe("true");
     await press(inline);
     const message = document.querySelector(

@@ -57,10 +57,9 @@ webnew-i18n-check: webnew-install ## Fail if web's catalogs are stale or do not 
 	cd web && npm run i18n:check
 
 # `make webnew-visual` runs every component's visual suite; `make webnew-visual C=icon` runs one.
-# Needs the design-system spec checked out (KURRA_DS_DIR, default ../../kurra-design-system/design-system
-# relative to web/) and Chromium (`npx playwright install chromium`). Captures missing references first.
+# Every state renders in both themes at each width with an axe scan, plus the component's behaviour specs.
 .PHONY: webnew-visual
-webnew-visual: webnew-install ## Visual + axe suite against the specimen: `make webnew-visual` (all) or `make webnew-visual C=icon`
+webnew-visual: webnew-install ## Per-state render + axe and behaviour specs: `make webnew-visual` (all) or `make webnew-visual C=icon`
 	cd web && npx playwright install chromium
 	cd web && npm run test:visual -- $(C)
 

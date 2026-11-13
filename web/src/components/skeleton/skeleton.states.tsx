@@ -10,10 +10,6 @@ import {
   SkeletonText,
 } from "./index";
 
-// mask: the spinner glyph is drawn by the specimen's stand-in sprite; production uses lucide.
-// See icon.states.tsx. Only glyph interiors are blanked.
-const MASK = ["svg.lucide"];
-
 // The bordered panel is the consumer's surface (blocks sit on a --bg-surface panel), re-drawn here as scaffolding.
 const shape =
   "w-full min-w-0 rounded-panel border border-border-default bg-bg-surface p-3";
@@ -89,7 +85,6 @@ export const states = defineStates([
   },
   {
     id: "spinner-instead",
-    mask: MASK,
     // G-17: a disabled control is exempt from contrast, drawn here as a plain element.
     axeDisable: ["color-contrast"],
     label: "spinner instead: button, field, refresh",

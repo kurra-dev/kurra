@@ -4,11 +4,8 @@ import { defineStates } from "@/gallery/types";
 
 import { EmptyState } from "./index";
 
-// mask: the specimen draws the 48px glyph with its stand-in sprite; production uses lucide (see icon.states.tsx).
-// The idle spinner svg inside the real Button is not painted, so only the glyph is masked.
-const MASK = ['[data-slot="empty-state-icon"] > svg.lucide'];
 const WIDTHS = [360, 840, 1280];
-const common = { widths: WIDTHS, mask: MASK };
+const common = { widths: WIDTHS };
 
 const noop = () => { };
 

@@ -20,9 +20,6 @@ import type {
   ShortcutDefinition,
 } from "./keyboard-shortcut-sheet.types";
 
-// Glyph interiors: the specimen draws a stand-in sprite, so lucide glyphs are masked (sanctioned).
-const MASK = ["svg.lucide"];
-
 // The specimen lists Go to Registry, Access, Compliance and Organization only.
 const specimenCatalog = [
   ...defaultShortcuts.filter((d) => d.id !== "go-search"),
@@ -92,7 +89,7 @@ function Open({
 
 // Scaffold of `.x-ksh-menu`: the help menu belongs to shell and dropdown-menu; the hint is the real Kbd.
 const menu =
-  "inline-grid min-w-[min(220px,100%)] max-w-full rounded-dialog border border-border-default bg-bg-raised p-1 shadow-menu";
+  "inline-grid min-w-[min(220px,100%)] max-w-full rounded-panel border border-border-default bg-bg-raised p-1 shadow-menu";
 const item =
   "flex min-h-control items-center gap-2 rounded-control px-2 text-body text-fg-default";
 
@@ -378,14 +375,6 @@ export const states = defineStates([
     label:
       "open on Compliance > Governance (page group first, other pages collapsed)",
     widths: [360],
-    mask: MASK,
-    knownSpecDefect: {
-      pixels: 3200,
-      pixelsByTheme: { dark: 2930 },
-      specSelector: ".x-ksh-r dd .k-kbd",
-      reason:
-        "The specimen key caps use the primitive .k-kbd with 5px padding; kbd (KBD, contract open question 7) resolved to 4px. Only the caps and the right-aligned text beside them differ.",
-    },
     render: () => <Open page="governance" />,
   },
   {
@@ -393,24 +382,11 @@ export const states = defineStates([
     label:
       "open on Compliance > Governance (page group first, other pages collapsed)",
     widths: [840, 1280],
-    mask: MASK,
-    knownSpecDefect: {
-      pixels: 37218,
-      pixelsByCase: {
-        light: { 840: 32893, 1280: 37218 },
-        dark: { 840: 31032, 1280: 35365 },
-      },
-      allowSizeMismatch: true,
-      specSelector: ".x-ksh-r dd .k-kbd",
-      reason:
-        "The specimen key caps use the primitive .k-kbd with 5px padding; kbd (contract open question 7, resolved 4px) is 1px narrower per side. The 6px in the Cmd + Enter row wrap its description in the specimen, which is 8px taller than the real sheet.",
-    },
     render: () => <Open page="governance" />,
   },
   {
     id: "focus-visible-close",
     label: "focus-visible on Close",
-    mask: MASK,
     interaction: "focus-visible",
     render: () => (
       <NoFocusTip>
@@ -423,14 +399,6 @@ export const states = defineStates([
   {
     id: "help-menu",
     label: "discoverability: help menu item with hint",
-    mask: MASK,
-    knownSpecDefect: {
-      pixels: 68,
-      pixelsByTheme: { dark: 59 },
-      specSelector: ".x-ksh-mi .k-kbd",
-      reason:
-        "The specimen hint cap uses the primitive .k-kbd with 5px padding; kbd resolved to 4px, so the real hint is 2px narrower.",
-    },
     render: () => <HelpMenu />,
   },
   {

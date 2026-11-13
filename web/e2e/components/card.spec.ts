@@ -56,7 +56,7 @@ test.describe("card browser behavior", () => {
       const l = await layout(page);
       expect(l.cols).toBe(cols);
       for (const w of l.widths) {
-        // 2 columns at 480 leave (480 - 12) / 2 = 234: the specimen wins over the contract's 240 (the handoff notes).
+        // 2 columns at 480 leave (480 - 12) / 2 = 234: the specimen wins over the contract's 240.
         expect(w).toBeGreaterThanOrEqual(234);
         expect(w).toBeLessThanOrEqual(content < 480 ? content : 360);
       }
@@ -85,11 +85,11 @@ test.describe("card browser behavior", () => {
   });
 
   for (const width of [360, 840, 1280]) {
-    test(`P2 CRD-01 [visual]: the 13-card ecosystem grid at ${width}px holds 13 cards in the expected columns`, async ({
+    test(`P2 CRD-01 [visual]: the ecosystem grid at ${width}px holds one card per ecosystem (14) in the expected columns`, async ({
       page,
     }) => {
       await openState(page, { slug: "card", stateId: "picker-13", width });
-      await expect(page.locator(CARD)).toHaveCount(13);
+      await expect(page.locator(CARD)).toHaveCount(14);
       const l = await layout(page);
       const content = (await page.locator(GROUP).boundingBox())!.width;
       const expected =

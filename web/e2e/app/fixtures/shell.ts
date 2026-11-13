@@ -139,7 +139,10 @@ export async function mockApi(page: Page, fixture: ApiFixture = {}) {
       let m = p.match(/^\/api\/v1\/organizations\/([^/]+)\/tenants\/mine$/);
       if (m) return json(tenantsByOrg[m[1] ?? ""] ?? { data: [] });
       m = p.match(/^\/api\/v1\/organizations\/([^/]+)\/tenants$/);
-      if (m) return json(tenantsByOrg[m[1] ?? ""] ?? { data: [] });
+      if (m) {
+        const data = tenantsByOrg[m[1] ?? ""]?.data ?? [];
+        return json({ data, meta: { total: data.length, has_more: false } });
+      }
       if (/\/organizations\/[^/]+\/entitlements$/.test(p)) {
         return json(fixture.entitlements ?? entitlementsAll);
       }

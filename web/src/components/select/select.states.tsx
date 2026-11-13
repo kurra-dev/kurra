@@ -16,9 +16,6 @@ import {
   SelectTrigger,
 } from "./index";
 
-// mask: the specimen draws chevron, check and warning glyphs with its stand-in sprite; production uses lucide.
-// Only glyph interiors are blanked; boxes, spacing and colors are compared.
-const MASK = ["svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 
 // Scaffolding owned by other components, re-drawn with utilities: the field label (field), the static
@@ -92,7 +89,6 @@ export const states = defineStates([
     id: "default",
     label: "default",
     widths: WIDTHS,
-    mask: MASK,
     render: () => cell(<Role />),
   },
   {
@@ -100,7 +96,6 @@ export const states = defineStates([
     label: "hover",
     interaction: "hover",
     widths: WIDTHS,
-    mask: MASK,
     render: () => cell(<Role />),
   },
   {
@@ -108,28 +103,18 @@ export const states = defineStates([
     label: "focus-visible",
     interaction: "focus-visible",
     widths: WIDTHS,
-    mask: MASK,
     render: () => cell(<Role />),
   },
   {
     id: "placeholder",
     label: "placeholder",
     widths: WIDTHS,
-    mask: MASK,
     render: () => cell(<Role defaultValue={null} placeholder="Select role" />),
   },
   {
     id: "disabled",
-    knownSpecDefect: {
-      pixels: 8123,
-      pixelsByTheme: { light: 628, dark: 8123 },
-      reason:
-        "The specimen renders disabled as a native select[disabled], and the Chromium UA sheet gives it opacity 0.7, so the fill blends with the page instead of the --bg-disabled token the contract and the specimen's own rule name. The permission-denied cell (aria-disabled) matches at 0 px.",
-      specSelector: ".x-select-sel:disabled",
-    },
     label: "disabled",
     widths: WIDTHS,
-    mask: MASK,
     // G-17: a disabled control is exempt from contrast.
     axeDisable: ["color-contrast"],
     render: () => cell(<Role disabled />),
@@ -138,7 +123,6 @@ export const states = defineStates([
     id: "permission-denied",
     label: "permission denied",
     widths: WIDTHS,
-    mask: MASK,
     axeDisable: ["color-contrast"],
     render: () => (
       <>
@@ -151,7 +135,6 @@ export const states = defineStates([
     id: "error",
     label: "error",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <>
         {cell(<Role defaultValue={null} placeholder="Select role" invalid />)}
@@ -166,7 +149,6 @@ export const states = defineStates([
     id: "open",
     label: "open (pointer devices: design-system listbox)",
     widths: WIDTHS,
-    mask: MASK,
     // The specimen draws the open popup as a static panel; the live popup is in the browser cases.
     render: () => (
       <>
@@ -180,7 +162,7 @@ export const states = defineStates([
               <div
                 key={name}
                 className={
-                  name === "Read only" ? `${rowClass} bg-brand-tint` : rowClass
+                  name === "Read only" ? `${rowClass} bg-brand-row` : rowClass
                 }
               >
                 {name}

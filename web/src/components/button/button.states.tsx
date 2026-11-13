@@ -6,9 +6,6 @@ import { Icon } from "@/components/icon";
 import { Button } from "./index";
 import { Settled } from "./settled";
 
-// mask: the specimen draws glyphs with its stand-in sprite; production uses lucide (see icon.states.tsx).
-// Glyphs inside an invisible wrapper (the idle spinner slot) are not painted, so they stay unmasked.
-const MASK = [":not(.invisible) > svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 
 // Scaffolding for the specimen's .x-actions-panel (secondary buttons sit on a surface, BTN-04).
@@ -78,7 +75,6 @@ export const states = defineStates([
   {
     id: "primary-default",
     label: "primary default",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Button variant="primary" leading={plus}>
@@ -90,7 +86,6 @@ export const states = defineStates([
     id: "primary-hover",
     label: "primary hover",
     interaction: "hover",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Button variant="primary" data-visual-target>
@@ -102,7 +97,6 @@ export const states = defineStates([
     id: "primary-focus-visible",
     label: "primary focus-visible",
     interaction: "focus-visible",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Button variant="primary" data-visual-target>
@@ -113,7 +107,6 @@ export const states = defineStates([
   {
     id: "primary-loading",
     label: "primary loading",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Settled>
@@ -126,7 +119,6 @@ export const states = defineStates([
   {
     id: "secondary-default",
     label: "secondary default",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <div className={panel}>
@@ -138,7 +130,6 @@ export const states = defineStates([
     id: "secondary-hover",
     label: "secondary hover",
     interaction: "hover",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <div className={panel}>
@@ -150,7 +141,6 @@ export const states = defineStates([
     id: "secondary-active",
     label: "secondary active",
     interaction: "active",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <div className={panel}>
@@ -161,7 +151,6 @@ export const states = defineStates([
   {
     id: "ghost-default",
     label: "ghost default",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Button variant="ghost" leading={copy}>
@@ -173,7 +162,6 @@ export const states = defineStates([
     id: "ghost-hover",
     label: "ghost hover",
     interaction: "hover",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Button variant="ghost" leading={copy} data-visual-target>
@@ -184,7 +172,6 @@ export const states = defineStates([
   {
     id: "danger",
     label: "danger (on page)",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <div className={panel}>
@@ -198,7 +185,6 @@ export const states = defineStates([
     id: "danger-hover",
     label: "danger hover",
     interaction: "hover",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <div className={panel}>
@@ -211,7 +197,6 @@ export const states = defineStates([
   {
     id: "disabled",
     label: "disabled",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <div className={panel}>
@@ -222,7 +207,6 @@ export const states = defineStates([
   {
     id: "unavailable",
     label: "disabled for permission",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <div className={tipbox}>
@@ -237,7 +221,6 @@ export const states = defineStates([
     id: "danger-solid",
     label: "danger-solid, only inside the confirmation dialog",
     interaction: "focus-visible",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       // Scaffolding for the specimen's .x-actions-dlg; the dialog belongs to `dialog`.

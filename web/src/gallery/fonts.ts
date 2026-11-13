@@ -1,5 +1,4 @@
-// The specimen page asks Google Fonts for Geist and Geist Mono; the harness and the reference
-// capture both use these fontsource files instead, so glyphs are identical and offline-safe.
+// Geist and Geist Mono from fontsource, so glyphs are identical on every machine and offline-safe.
 // Weights are exactly the ones tokens.css uses (sans 400/500/600, mono 400/500).
 import "@fontsource/geist/400.css";
 import "@fontsource/geist/500.css";

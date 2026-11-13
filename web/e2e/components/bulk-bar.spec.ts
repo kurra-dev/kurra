@@ -87,7 +87,7 @@ test.describe("bulk-bar browser behavior", () => {
     expect(await top(page)).toBe(before719);
   });
 
-  test("P1 BLK-01 [viewport]: compact density gives a 36px bar", async ({
+  test("P1 BLK-01 [viewport]: the bar keeps the 44px toolbar band in compact density too", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -96,7 +96,7 @@ test.describe("bulk-bar browser behavior", () => {
     const h = await page
       .locator(bar)
       .evaluate((el) => el.getBoundingClientRect().height);
-    expect(h).toBe(36);
+    expect(h).toBe(44);
   });
 
   test("P2 BLK-06 [viewport]: 479 and 480, 719 and 720 switch exactly where the contract says", async ({

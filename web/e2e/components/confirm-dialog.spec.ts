@@ -93,7 +93,7 @@ test.describe("confirm-dialog browser behavior", () => {
     expect(sheet.w).toBe(479);
     expect(sheet.x).toBe(0);
     expect(sheet.bottom).toBe(800);
-    expect(sheet.radiusTop).toBe(16);
+    expect(sheet.radiusTop).toBe(12);
     expect(sheet.radiusBottom).toBe(0);
     expect(sheet.footerDirection).toBe("column");
     const a = await cancel(page).boundingBox();
@@ -108,7 +108,7 @@ test.describe("confirm-dialog browser behavior", () => {
     const centered = await metrics(page);
     expect(centered.w).toBe(400);
     expect(centered.x).toBe(40);
-    expect(centered.radiusTop).toBe(12);
+    expect(centered.radiusTop).toBe(8);
     expect(centered.footerDirection).toBe("row");
   });
 

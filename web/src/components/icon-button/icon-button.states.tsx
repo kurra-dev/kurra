@@ -7,9 +7,6 @@ import { defineStates } from "@/gallery/types";
 import { Settled } from "../button/settled";
 import { IconButton } from "./index";
 
-// mask: the specimen draws glyphs with its stand-in sprite; production uses lucide (see icon.states.tsx).
-// Glyphs inside an invisible wrapper are not painted, so they stay unmasked.
-const MASK = [":not(.invisible) > svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 
 // Scaffolding for the specimen's .x-actions-panel (secondary buttons sit on a surface).
@@ -64,7 +61,6 @@ export const states = defineStates([
   {
     id: "default",
     label: "default",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <IconButton aria-label="Copy digest">
@@ -76,7 +72,6 @@ export const states = defineStates([
     id: "hover-with-tooltip",
     label: "hover with tooltip",
     interaction: "hover",
-    mask: MASK,
     widths: WIDTHS,
     // The real tooltip is portaled and delayed; the specimen's static tip is redrawn and the real one held shut.
     render: () => (
@@ -94,7 +89,6 @@ export const states = defineStates([
     id: "focus-visible",
     label: "focus-visible",
     interaction: "focus-visible",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <NoFocusTip>
@@ -108,7 +102,6 @@ export const states = defineStates([
     id: "active",
     label: "active",
     interaction: "active",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <TooltipProvider delayDuration={3_600_000}>
@@ -121,7 +114,6 @@ export const states = defineStates([
   {
     id: "copied",
     label: "copied (1.6s)",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <IconButton aria-label="Copied">
@@ -132,7 +124,6 @@ export const states = defineStates([
   {
     id: "loading",
     label: "loading",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Settled>
@@ -145,7 +136,6 @@ export const states = defineStates([
   {
     id: "disabled",
     label: "disabled",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <IconButton aria-label="Edit token name" disabled>
@@ -157,7 +147,6 @@ export const states = defineStates([
     id: "danger-ghost-hover",
     label: "danger ghost hover",
     interaction: "hover",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <TooltipProvider delayDuration={3_600_000}>
@@ -175,7 +164,6 @@ export const states = defineStates([
   {
     id: "secondary-on-surface",
     label: "secondary on surface",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <div className={panel}>
@@ -189,7 +177,6 @@ export const states = defineStates([
     id: "row-actions",
     label:
       "row actions: 3 icon buttons wide, one More actions narrow (container query)",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <div className={`${row} w-full`}>

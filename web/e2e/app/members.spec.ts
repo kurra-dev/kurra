@@ -65,7 +65,7 @@ test.describe("page", () => {
     await expect(ledger(page).getByRole("row")).toHaveCount(6);
     const ada = rowFor(page, "ada@acme.test");
     await expect(ada).toContainText("You");
-    await expect(ada).toContainText("admin");
+    await expect(ada).toContainText("Admin");
     await expect(rowFor(page, "cy@acme.test")).toContainText("Never");
     await expect(
       rowFor(page, "bob@acme.test").locator('[data-slot="timestamp"]').first(),
@@ -109,7 +109,9 @@ test.describe("page", () => {
   }) => {
     await mockMembers(page, newWorld(), { me: noAccessMe });
     await page.goto(BASE);
-    await expect(page.getByText("You can't view members")).toBeVisible();
+    await expect(
+      page.getByText("You need access to view members"),
+    ).toBeVisible();
     await expect(ledger(page)).toHaveCount(0);
   });
 
@@ -142,7 +144,7 @@ test.describe("page", () => {
       await expectNoAxeViolations(page);
       await page.goto(`${BASE}?new=email`);
       await expect(
-        page.getByRole("dialog", { name: "Add a member" }),
+        page.getByRole("dialog", { name: "Add member" }),
       ).toBeVisible();
       await expectNoAxeViolations(page);
     });
@@ -162,7 +164,7 @@ test.describe("inspector", () => {
     const drawer = drawerFor(page, "bob@acme.test");
     await expect(drawer).toBeVisible();
     await expect(
-      drawer.getByRole("link", { name: "See what this role can do" }),
+      drawer.getByRole("link", { name: "View role details" }),
     ).toHaveAttribute("href", "/dashboard/access/rbac/roles?role=r-publisher");
     await expect(drawer.getByText("ci-deploy (publisher)")).toHaveCount(0);
     await expect(drawer.getByRole("button", { name: "Close" })).toHaveCount(1);
@@ -192,10 +194,10 @@ test.describe("add, change role, remove", () => {
     await page.goto(BASE);
     await page.getByRole("button", { name: "Add member" }).first().click();
     await expect(page).toHaveURL(/new=github/);
-    const dialog = page.getByRole("dialog", { name: "Add a member" });
-    await dialog.getByLabel(/^GitHub login/).fill("hubot");
-    await dialog.getByRole("button", { name: "Send invite" }).click();
-    await expect(toast(page, "Invited hubot")).toBeVisible();
+    const dialog = page.getByRole("dialog", { name: "Add member" });
+    await dialog.getByLabel(/^GitHub username/).fill("hubot");
+    await dialog.getByRole("button", { name: "Create invite" }).click();
+    await expect(toast(page, "Invite created for hubot")).toBeVisible();
     await expect(
       page.getByRole("table", { name: "Pending invites" }),
     ).toContainText("hubot");
@@ -216,9 +218,9 @@ test.describe("add, change role, remove", () => {
       }),
     );
     await page.goto(`${BASE}?new=github`);
-    const dialog = page.getByRole("dialog", { name: "Add a member" });
-    await dialog.getByLabel(/^GitHub login/).fill("hubot");
-    await dialog.getByRole("button", { name: "Send invite" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add member" });
+    await dialog.getByLabel(/^GitHub username/).fill("hubot");
+    await dialog.getByRole("button", { name: "Create invite" }).click();
     await expect(
       dialog.getByText(/already has a pending invite/).first(),
     ).toBeVisible();
@@ -239,7 +241,9 @@ test.describe("add, change role, remove", () => {
     await dialog.getByRole("combobox", { name: /^Role/ }).click();
     await page.getByRole("option", { name: "auditor" }).click();
     await dialog.getByRole("button", { name: "Change role" }).click();
-    await expect(toast(page, "bob@acme.test is now auditor")).toBeVisible();
+    await expect(
+      toast(page, "Changed the role of bob@acme.test to Auditor"),
+    ).toBeVisible();
     expect(world.writes).toEqual([
       'PUT /api/v1/tenants/t1/users/u2/role {"role":"auditor"}',
     ]);
@@ -256,20 +260,20 @@ test.describe("add, change role, remove", () => {
     ).toHaveAttribute("aria-disabled", "true");
   });
 
-  test("signs a member out everywhere", async ({ page }) => {
+  test("revokes a member's sessions", async ({ page }) => {
     const world = newWorld();
     await mockMembers(page, world);
     await page.goto(BASE);
     await page
       .getByRole("button", { name: "Actions for dee@acme.test" })
       .click();
-    await page.getByRole("menuitem", { name: "Sign out everywhere" }).click();
+    await page.getByRole("menuitem", { name: "Revoke sessions" }).click();
     await page
       .getByRole("alertdialog")
-      .getByRole("button", { name: "Sign out" })
+      .getByRole("button", { name: "Revoke sessions" })
       .click();
     await expect(
-      toast(page, "Signed dee@acme.test out everywhere"),
+      toast(page, "Sessions revoked for dee@acme.test"),
     ).toBeVisible();
     expect(world.writes).toEqual([
       "DELETE /api/v1/tenants/t1/users/u4/sessions",
@@ -280,10 +284,12 @@ test.describe("add, change role, remove", () => {
     const world = newWorld();
     await mockMembers(page, world, { entitlements: seatEntitlements(10, 5) });
     await page.goto(`${BASE}?new=email`);
-    const dialog = page.getByRole("dialog", { name: "Add a member" });
+    const dialog = page.getByRole("dialog", { name: "Add member" });
     await dialog.getByLabel(/^Email/).fill("hubot@acme.test");
     await dialog.getByRole("button", { name: "Add member" }).click();
-    await expect(toast(page, "Added hubot@acme.test")).toBeVisible();
+    await expect(
+      toast(page, "Added hubot@acme.test as a member"),
+    ).toBeVisible();
     expect(world.writes).toEqual([
       'POST /api/v1/tenants/t1/users {"email":"hubot@acme.test","role":"reader"}',
     ]);
@@ -304,11 +310,15 @@ test.describe("add, change role, remove", () => {
       }),
     );
     await page.goto(`${BASE}?new=email`);
-    const dialog = page.getByRole("dialog", { name: "Add a member" });
+    const dialog = page.getByRole("dialog", { name: "Add member" });
     await dialog.getByLabel(/^Email/).fill("hubot@acme.test");
     await dialog.getByRole("button", { name: "Add member" }).click();
     await expect(
-      dialog.getByText("Already a member of this tenant").first(),
+      dialog
+        .getByText(
+          "This email address already belongs to a member of this tenant.",
+        )
+        .first(),
     ).toBeVisible();
     await expect(dialog).toBeVisible();
   });
@@ -353,7 +363,9 @@ test.describe("add, change role, remove", () => {
     await dialog.getByRole("combobox", { name: /^Role/ }).click();
     await page.getByRole("option", { name: "auditor" }).click();
     await dialog.getByRole("button", { name: "Change role" }).click();
-    await expect(dialog.getByText(/only admin/).first()).toBeVisible();
+    await expect(
+      dialog.getByText(/at least one member with the Admin role/).first(),
+    ).toBeVisible();
   });
 });
 
@@ -451,9 +463,9 @@ test.describe("server-side list, seats and sessions", () => {
       timeout: 20_000,
     });
     await drawer
-      .getByRole("button", { name: /End session: Chrome on macOS/ })
+      .getByRole("button", { name: /Revoke session: Chrome on macOS/ })
       .click();
-    await expect(toast(page, "Ended the session")).toBeVisible();
+    await expect(toast(page, "Session revoked")).toBeVisible();
     await expect(drawer.getByText("No active sessions")).toBeVisible();
     expect(world.writes).toEqual([
       "DELETE /api/v1/tenants/t1/users/u1/sessions/s1",

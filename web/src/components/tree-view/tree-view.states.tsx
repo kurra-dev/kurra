@@ -5,8 +5,6 @@ import { defineStates } from "@/gallery/types";
 import { Tree, TreeItem, type TreeNode } from "./index";
 import { TreeTimingContext } from "./tree-view.timing";
 
-// mask: chevrons, spinner and verdict glyphs are the specimen's hand-drawn stand-ins; production uses lucide.
-const MASK = ["svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 
 // The panel is a host owned by another component (panel); re-drawn with utilities as scaffolding.
@@ -261,7 +259,6 @@ export const states = defineStates([
     id: "default",
     label: "default",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Panel>
         <Tree aria-label="Default row">
@@ -280,7 +277,6 @@ export const states = defineStates([
     label: "hover",
     interaction: "hover",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Panel>
         <Tree aria-label="Hover row">
@@ -300,7 +296,6 @@ export const states = defineStates([
     label: "focus-visible",
     interaction: "focus-visible",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Panel>
         <Tree aria-label="Focus row">
@@ -319,7 +314,6 @@ export const states = defineStates([
     id: "selected",
     label: "selected",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Panel>
         <Tree
@@ -341,7 +335,6 @@ export const states = defineStates([
     id: "collapsed",
     label: "collapsed",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Panel>
         <Tree
@@ -366,7 +359,9 @@ export const states = defineStates([
     id: "expanded",
     label: "expanded",
     widths: WIDTHS,
-    mask: MASK,
+    // axe counts an expanded treeitem's nested group as its visible text, so no name can match; nesting is the ARIA
+    // tree pattern. The browser cases keep the rule for every other row.
+    axeDisable: ["label-content-name-mismatch"],
     render: () => (
       <Panel>
         <Tree
@@ -392,7 +387,6 @@ export const states = defineStates([
     id: "disabled",
     label: "disabled",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Panel>
         <Tree
@@ -411,16 +405,8 @@ export const states = defineStates([
   },
   {
     id: "loading",
-    knownSpecDefect: {
-      pixels: 2756,
-      pixelsByTheme: { light: 2558, dark: 2756 },
-      reason:
-        "The specimen skeleton bar (.x-tv-bar) animates a shimmer gradient (linear-gradient with --skeleton-shine, 1400ms), against SKL-04 (static fill, no shimmer, G-33) and contracts-k5, which says tree-view never ships its own shimmer. The real static Skeleton is rendered.",
-      specSelector: ".x-tv-bar",
-    },
     label: "loading (lazy branch)",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       // The 300ms delay (G-62) is proved in Vitest and a browser case; here it is 0 so the capture sees the skeleton.
       <TreeTimingContext value={{ delay: 0, min: 500 }}>
@@ -443,7 +429,6 @@ export const states = defineStates([
     id: "verdicts",
     label: "verdicts, one per row",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Panel>
         <Tree
@@ -461,7 +446,6 @@ export const states = defineStates([
     id: "count-and-none",
     label: "count trailing, none trailing",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Panel>
         <Tree

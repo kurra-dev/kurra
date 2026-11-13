@@ -97,7 +97,7 @@ Every `tenant_id` is validated as belonging to the organization (403 otherwise; 
 - **Time zone** (picker): Local (default), UTC, or any IANA zone (`Intl.supportedValuesOf`). It decides how typed start and end times and the
   calendar days are read and how the range is labelled ("... GMT+13"); it never changes an emitted instant. It is a search preference kept in
   this browser (`lib/use-time-zone.ts`, `localStorage`), not a URL param, because `from` and `to` are already unambiguous instants. The table's
-  times always follow the browser's zone (below), not this preference. The control lives in the shared `datetime-picker` (see its HANDOFFS).
+  times always follow the browser's zone (below), not this preference. The control lives in the shared `datetime-picker`.
 - Filters that do not fit collapse into the toolbar's Filters drawer by width (the toolbar's tiers); chips show what is applied and Clear all clears them.
 
 There is no free-text search: the API has no `q`. The `query-input` was not used for that reason.
@@ -131,7 +131,7 @@ unavailable state.
 Row detail: the expanded row spans the whole row (a `description-list` grid, three columns at wide widths, fewer below) with the local time (the UTC time is its hover), the raw action code, the actor (copyable) and the ids (copyable), the resource as a full-width block with a height limit and its own keyboard-reachable
 scroll, and last the whole event as JSON in a `code-block` (line numbers, wrap, copy; 320px tall at most, then it scrolls). The e2e
 measures it (right edge at the row's content edge). This needed a fix in `table.css`: the
-detail `td` stayed a table cell inside a block row, shrank to its content and collapsed a full-width child to 0 wide (see the handoff notes).
+detail `td` stayed a table cell inside a block row, shrank to its content and collapsed a full-width child to 0 wide.
 
 Loading: the table's own skeleton after 300ms (G-62), toolbar disabled during the first load. Error: the table's alert with
 Try again, a title and a reason written from the error code (never the server text). Empty: With the default period and no other filter it reads "No events in the last 24 hours" and offers "Show last 30 days". Filtered-empty: "No events match

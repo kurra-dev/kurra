@@ -8,13 +8,13 @@ export type HarnessParams = {
   w: number;
   density: Density;
   pointer: Pointer;
-  /** Cell width in px, from the reference capture: reproduces the specimen grid cell. Optional. */
+  /** Cell width in px; without it the cell shrinks to its content. Optional. */
   cw: number | null;
   /** Stage height; under 500 sets data-short on the stage like the specimen's viewport simulator. */
   h: number | null;
   /** Locale to render in (`en-XA` for the pseudo-locale); null is the source locale. */
   locale: string | null;
-  /** Show the specimen `.lbl` text (hidden by default so screenshots match the reference). */
+  /** Show the state's `.lbl` text (hidden by default). */
   lbl: boolean;
 };
 
