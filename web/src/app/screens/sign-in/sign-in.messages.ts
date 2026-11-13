@@ -220,23 +220,23 @@ export function useSignInMessages() {
       ssoNote: t({
         id: "sign-in.sso-note",
         message:
-          "You sign in with your organization's identity provider. Signing in the first time creates your account.",
+          "Use your company account to sign in. Your Kurra account is set up the first time you do, and your administrator decides what you can access.",
         comment:
-          "Note under the single sign-on button. An identity provider is the company's login service, such as Okta or Entra ID.",
+          "Note under the single sign-on button. The company account is the one from the company's login service, such as Okta or Entra ID; its groups decide which organization and tenants the person can use.",
       }),
       githubOnlyNote: t({
         id: "sign-in.github-only-note",
         message:
-          "GitHub is the only way to sign in, and there's no email and password form. If your organization uses SAML or OIDC, you still sign in with GitHub.",
+          "Kurra signs you in with your GitHub account, so there's no separate password.",
         comment:
-          "Note under the sign-in button explaining the only way to sign in. GitHub, SAML and OIDC are product or protocol names.",
+          "Note under the sign-in button when GitHub is the only way to sign in. GitHub is a product name.",
       }),
       firstTimeNote: t({
         id: "sign-in.first-time-note",
         message:
-          "New here? Signing in with GitHub creates your account. With no organization yet, you create or join one next. With one, you go straight in. With several, you pick one.",
+          "First time here? Signing in creates your account. If you've been invited to an organization, you can join it straight away. If not, you can create one where that's allowed, or ask an administrator to invite you.",
         comment:
-          "Note under the sign-in button for new people: what happens after the first sign-in, depending on how many organizations the person belongs to. An organization is the top-level group that owns teams and settings in Kurra.",
+          "Note under the sign-in button for new people: what happens after the first sign-in. Some installations don't let people create their own organization, hence 'where that's allowed'. An organization is the top-level group that owns teams and settings in Kurra.",
       }),
       footer: t({
         id: "sign-in.footer",

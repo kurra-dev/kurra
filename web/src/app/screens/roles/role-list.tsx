@@ -116,7 +116,7 @@ export function RoleList({
             <section
               aria-labelledby={emptyId}
               data-slot="role-list-custom-empty"
-              className="rounded-panel border border-border-default bg-bg-surface"
+              className="overflow-clip rounded-panel border border-border-default bg-bg-surface"
             >
               <h3
                 id={emptyId}

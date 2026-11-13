@@ -20398,11 +20398,11 @@ msgstr "This Kurra server doesn't allow new sign-ups. Ask an administrator to in
 msgid "sign-in.error.signup-disabled.title"
 msgstr "There's no account for this GitHub user"
 
-#. Note under the sign-in button for new people: what happens after the first sign-in, depending on how many organizations the person belongs to. An organization is the top-level group that owns teams and settings in Kurra.
+#. Note under the sign-in button for new people: what happens after the first sign-in. Some installations don't let people create their own organization, hence 'where that's allowed'. An organization is the top-level group that owns teams and settings in Kurra.
 #. js-lingui-explicit-id
 #: src/app/screens/sign-in/sign-in.messages.ts
 msgid "sign-in.first-time-note"
-msgstr "First time here? Signing in with GitHub creates your account, then you create or join an organization."
+msgstr "First time here? Signing in creates your account. If you've been invited to an organization, you can join it straight away. If not, you can create one where that's allowed, or ask an administrator to invite you."
 
 #. The product's web address, shown small at the bottom. Not translated.
 #. js-lingui-explicit-id
@@ -20410,11 +20410,11 @@ msgstr "First time here? Signing in with GitHub creates your account, then you c
 msgid "sign-in.footer"
 msgstr "kurra.dev"
 
-#. Note under the sign-in button explaining the only way to sign in. GitHub, SAML and OIDC are product or protocol names.
+#. Note under the sign-in button when GitHub is the only way to sign in. GitHub is a product name.
 #. js-lingui-explicit-id
 #: src/app/screens/sign-in/sign-in.messages.ts
 msgid "sign-in.github-only-note"
-msgstr "Kurra signs you in with GitHub. There is no email and password form."
+msgstr "Kurra signs you in with your GitHub account, so there's no separate password."
 
 #. One sentence under the heading saying what signing in gives access to. The gateway is Kurra: it sits between builds and package registries.
 #. js-lingui-explicit-id
@@ -20452,11 +20452,11 @@ msgstr "This Kurra server has no sign-in method yet. Ask the person who runs it 
 msgid "sign-in.not-configured.title"
 msgstr "Sign-in isn't set up"
 
-#. Note under the single sign-on button. An identity provider is the company's login service, such as Okta or Entra ID.
+#. Note under the single sign-on button. The company account is the one from the company's login service, such as Okta or Entra ID; its groups decide which organization and tenants the person can use.
 #. js-lingui-explicit-id
 #: src/app/screens/sign-in/sign-in.messages.ts
 msgid "sign-in.sso-note"
-msgstr "You sign in with your organization's identity provider. Signing in the first time creates your account."
+msgstr "Use your company account to sign in. Your Kurra account is set up the first time you do, and your administrator decides what you can access."
 
 #. Short description of the product, shown beside the sign-in form on wide screens. Kurra is the product name. A package registry is a service such as npm or PyPI that hosts packages.
 #. js-lingui-explicit-id

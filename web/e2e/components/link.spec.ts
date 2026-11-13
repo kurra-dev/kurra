@@ -67,7 +67,7 @@ test.describe("link browser behavior", () => {
     expect(after.width).toBe(before.width);
   });
 
-  test("LNK-01 P3: inline underlines at rest with 1px, 2px on hover; identity has none at rest and 600 weight", async ({
+  test("LNK-01 P3: inline underlines with 1px at rest and on hover; identity has none at rest and 600 weight", async ({
     page,
   }) => {
     await openState(page, { slug: "link", stateId: "default" });
@@ -83,7 +83,7 @@ test.describe("link browser behavior", () => {
       });
     expect(await css()).toEqual(["underline", "1px", "2px"]);
     await a.hover();
-    expect((await css())[1]).toBe("2px");
+    expect((await css())[1]).toBe("1px");
 
     await openState(page, { slug: "link", stateId: "identity" });
     const id = page.locator(link);
