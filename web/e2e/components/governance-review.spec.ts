@@ -77,7 +77,7 @@ const box = (page: Page, selector: string) =>
   }, selector);
 
 const reason = (page: Page) => page.getByRole("textbox", { name: /Reason/ });
-const approve = (page: Page) => page.getByRole("button", { name: /^Approve/ });
+const approve = (page: Page) => page.getByRole("button", { name: /^Allow/ });
 const block = (page: Page) => page.getByRole("button", { name: /^Block/ });
 const toastRegion = (page: Page) => page.locator('[data-slot="toast-region"]');
 
@@ -208,7 +208,7 @@ test.describe("governance-review browser behavior", () => {
   });
 
   // GVR-10 sticky gutter: `diff-view` has no sticky gutter today (no `position: sticky` in the component), and
-  // `kurra/sticky-allowlist` bans a workaround here. Recorded in the handoff notes; the row stays visible as a fixme.
+  // `kurra/sticky-allowlist` bans a workaround here. The row stays visible as a fixme.
   test.fixme("P2 GVR-10 [viewport]: the diff line numbers and glyphs stay sticky at the leading edge while the diff scrolls sideways", async ({
     page,
   }) => {
@@ -526,18 +526,20 @@ test.describe("governance-review browser behavior", () => {
     await page.keyboard.press("Control+Enter");
     const toast = toastRegion(page);
     await expect(
-      toast.getByText(/Approved left-pad-ng 2\.3\.0\. 11 remaining/),
+      toast.getByText(
+        /Allowed left-pad-ng 2\.3\.0\. 11 quarantined versions left/,
+      ),
     ).toBeVisible();
     await expect(toast.getByRole("button", { name: "Undo" })).toBeVisible();
     // The polite live region stays silent for a result that toasts.
     // The app live region stays silent (no `useAnnounce` call); the Radix Toast announcement carries the text.
     await expect(
       page.locator('[data-slot="live-region-polite"]'),
-    ).not.toContainText("Approved left-pad-ng");
+    ).not.toContainText("Allowed left-pad-ng");
     await expect(
       page
         .locator('[role="status"][aria-live="polite"]', {
-          hasText: "Approved left-pad-ng 2.3.0. 11 remaining",
+          hasText: "Allowed left-pad-ng 2.3.0. 11 quarantined versions left",
         })
         .first(),
     ).toBeAttached();
@@ -582,7 +584,9 @@ test.describe("governance-review browser behavior", () => {
     await reason(page).fill(REASON);
     await block(page).click();
     await expect(
-      toastRegion(page).getByText(/Blocked left-pad-ng 2\.3\.0\. 11 remaining/),
+      toastRegion(page).getByText(
+        /Blocked left-pad-ng 2\.3\.0\. 11 quarantined versions left/,
+      ),
     ).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
@@ -603,7 +607,7 @@ test.describe("governance-review browser behavior", () => {
     const region = page.getByRole("region", { name: /left-pad-ng 2\.3\.0/ });
     await expect(region).toBeVisible();
     await expect(
-      page.getByRole("button", { name: /Governance/ }),
+      page.getByRole("button", { name: "Back to quarantined versions" }),
     ).toBeVisible();
     const buttons = await page.evaluate(() =>
       [
@@ -623,7 +627,9 @@ test.describe("governance-review browser behavior", () => {
         () => document.documentElement.scrollWidth <= window.innerWidth,
       ),
     ).toBe(true);
-    await page.getByRole("button", { name: /Governance/ }).click();
+    await page
+      .getByRole("button", { name: "Back to quarantined versions" })
+      .click();
     await expect(page.locator('[data-slot="governance-detail"]')).toHaveCount(
       0,
     );
@@ -637,7 +643,7 @@ test.describe("governance-review browser behavior", () => {
     await reason(page).fill(REASON);
     await approve(page).click();
     await expect(page.locator('[data-slot="inline-alert"]')).toContainText(
-      "Already decided by ada@acme.io",
+      "ada@acme.io already set a decision for this version.",
     );
     await expect(page.getByRole("option")).toHaveCount(12);
   });
@@ -651,7 +657,7 @@ test.describe("governance-review browser behavior", () => {
     const dialog = page.getByRole("dialog", { name: /Keyboard shortcuts/ });
     await expect(dialog).toBeVisible();
     await expect(
-      dialog.getByText("Choose Block, move to the reason"),
+      dialog.getByText("Choose Block, then move to the reason"),
     ).toBeVisible();
     await expect(dialog.getByText("Undo the last decision")).toBeVisible();
   });

@@ -167,33 +167,18 @@ function LaterView() {
   );
 }
 
-const MASK = ["svg.lucide"];
-
 export const states = defineStates([
   {
     id: "interactive",
     label: "interactive: Reveal, Copy, tabs, acknowledgment",
     render: () => <Static />,
     widths: [360, 840, 1280],
-    mask: MASK,
-    knownSpecDefect: {
-      pixels: 191_500,
-      pixelsByCase: {
-        light: { 360: 145_700, 840: 152_100, 1280: 182_700 },
-        dark: { 360: 162_700, 840: 160_800, 1280: 191_500 },
-      },
-      allowSizeMismatch: true,
-      specSelector: "#c-secret-reveal .x-composite-dlg",
-      reason:
-        "The specimen draws its own dialog frame (16px header, body and footer padding), alert (13px, 8px 12px), tabs (36px, teal active text), code pane (no header, 160px cap) and Reveal-then-Copy order. The real dialog pads 24px, InlineAlert is 14px, the real Tabs bar is 40px, CodeBlock has a labelled header, and the contract puts Copy before Reveal (Q5). Every row below shifts, so the box is 628px against 562px and the diff counts the whole dialog. The clipboard line follows the contract string, not the specimen's 'token'.",
-    },
   },
   {
     id: "later-view",
     label: "later view (list row): prefix, scope, last used, expiry only",
     render: () => <LaterView />,
     widths: [360, 840, 1280],
-    mask: MASK,
   },
   {
     id: "seven-snippets",

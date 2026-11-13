@@ -6,8 +6,6 @@ import { defineStates } from "@/gallery/types";
 
 import { SecretInput } from "./index";
 
-// mask: the specimen draws glyphs with its stand-in sprite; production uses lucide (see icon.states.tsx).
-const MASK = ["svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 
 const SECRET = "npm_0123456789abcdef";
@@ -172,7 +170,6 @@ export const states = defineStates([
   {
     id: "entry-masked",
     label: "entry, masked",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Field label="Access token for npmjs" htmlFor="x-sec-s1">
@@ -186,7 +183,6 @@ export const states = defineStates([
   {
     id: "entry-revealed",
     label: "entry, revealed (session value only)",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Field label="Access token for npmjs" htmlFor="x-sec-s2">
@@ -199,7 +195,6 @@ export const states = defineStates([
   {
     id: "focus-visible-toggle",
     label: "focus-visible on toggle",
-    mask: MASK,
     widths: WIDTHS,
     interaction: "focus-visible",
     render: () => (
@@ -215,7 +210,6 @@ export const states = defineStates([
   {
     id: "error",
     label: "error (never echoes the value)",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Field label="Access token for npmjs" htmlFor="x-sec-s4">
@@ -232,14 +226,6 @@ export const states = defineStates([
   {
     id: "created-once",
     label: "created-once",
-    mask: MASK,
-    knownSpecDefect: {
-      pixels: 445,
-      pixelsByWidth: { 360: 290 },
-      specSelector: "#c-secret-input .x-text-once .k-btn",
-      reason:
-        "The specimen draws Copy as a bare .k-btn sized to its label; the real copy-control reserves the width of Copied (CPY, no shift on copy), so the button is 12px wider (and its label sits 6px left of centre at full width).",
-    },
     widths: WIDTHS,
     render: () => (
       <div className="grid w-full min-w-0 max-w-form gap-2">
@@ -255,14 +241,6 @@ export const states = defineStates([
   {
     id: "copied",
     label: "copied (1.6s)",
-    mask: MASK,
-    knownSpecDefect: {
-      pixels: 300,
-      pixelsByWidth: { 360: 240 },
-      specSelector: "#c-secret-input .state:has(.x-text-once) .k-btn",
-      reason:
-        "The specimen draws the Copied button in the default text colour; the real copy-control colours the Copied label and check --verdict-allow (CPY-08), which its own specimen shows.",
-    },
     widths: WIDTHS,
     render: () => (
       <NoFocusTip>
@@ -280,7 +258,6 @@ export const states = defineStates([
   {
     id: "stored",
     label: "stored",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <SecretInput
@@ -293,7 +270,6 @@ export const states = defineStates([
   {
     id: "permission-locked-replace",
     label: "permission-locked replace",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       // The specimen row omits the age, so the time is left out; the tip is the tooltip drawn statically.
@@ -311,7 +287,6 @@ export const states = defineStates([
   {
     id: "disabled",
     label: "disabled",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Field label="Access token for npmjs">

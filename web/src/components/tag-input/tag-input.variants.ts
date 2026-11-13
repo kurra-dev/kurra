@@ -14,7 +14,7 @@ export const tagInputBox = [
   "rounded-control border border-border-strong bg-bg-surface text-fg-default",
   "transition-colors duration-fast ease-std",
   "not-data-[readonly]:not-data-[disabled]:hover:border-fg-muted",
-  "has-[input:focus-visible]:border-brand focus-ring-within has-[input:focus-visible]:outline-offset-1!",
+  "focus-ring-within has-[input:focus-visible]:outline-offset-1!",
   "data-[readonly]:border-border-default data-[readonly]:bg-bg-subtle",
   "data-[disabled]:cursor-not-allowed data-[disabled]:border-dashed data-[disabled]:border-border-disabled data-[disabled]:bg-bg-disabled data-[disabled]:text-fg-disabled",
   "data-[invalid]:border-verdict-block",

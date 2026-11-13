@@ -49,17 +49,6 @@ export const states = defineStates([
     label: "specimen: Package policy and Cache",
     visual: false,
     widths: WIDTHS,
-    knownSpecDefect: {
-      pixels: 230000,
-      allowSizeMismatch: true,
-      pixelsByCase: {
-        light: { 360: 104000, 840: 231000, 1280: 231000 },
-        dark: { 360: 103000, 840: 231000, 1280: 231000 },
-      },
-      reason:
-        "the specimen hand-draws the rows (.x-sih-row: 240px label column, value spans, chips after the control, 96px inputs), the panel header and the toggle; the real settings-row, panel, number-input, switch and chip differ in size and place the chip beside the label; the action bar (.x-cef-bar) is hidden here because the specimen draws it while clean",
-      specSelector: "#c-settings-inheritance .x-sih",
-    },
     render: () => <Demo layout={SPECIMEN_LAYOUT} />,
   },
   {

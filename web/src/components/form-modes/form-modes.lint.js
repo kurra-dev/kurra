@@ -1,5 +1,5 @@
 // ESLint rules named by the form-modes contract (section 12, P10). Source only: they are not registered in
-// `eslint-rules/index.js` (shared file, see the handoff notes). Each takes the `(description, messages, create)` shape used there.
+// `eslint-rules/index.js`. Each takes the `(description, messages, create)` shape used there.
 const rule = (description, messages, create) => ({
   meta: { type: "problem", docs: { description }, messages, schema: [] },
   create,

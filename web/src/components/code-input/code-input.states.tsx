@@ -9,8 +9,6 @@ import { defineStates } from "@/gallery/types";
 
 import { CodeInput } from "./index";
 
-// mask: the specimen draws glyphs with its stand-in sprite; production uses lucide (see icon.states.tsx).
-const MASK = ["svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 
 // Scaffolding: label and help text belong to `field`.
@@ -63,7 +61,6 @@ export const states = defineStates([
   {
     id: "single-default",
     label: "single line, default",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Field label="Package coordinate" htmlFor="x-cod-a1">
@@ -78,7 +75,6 @@ export const states = defineStates([
   {
     id: "single-focus",
     label: "single line, focus",
-    mask: MASK,
     widths: WIDTHS,
     interaction: "focus",
     render: () => (
@@ -98,7 +94,6 @@ export const states = defineStates([
   {
     id: "reachable-check",
     label: "reachable check",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Field label="Upstream URL" htmlFor="x-cod-a3">
@@ -116,7 +111,6 @@ export const states = defineStates([
   {
     id: "url-error",
     label: "URL error",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Field label="Upstream URL" htmlFor="x-cod-a4">
@@ -133,7 +127,6 @@ export const states = defineStates([
   {
     id: "multi-json-error",
     label: "multi-line (JSON), error with position",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Field label="Policy overrides" htmlFor="x-cod-a5">
@@ -155,7 +148,6 @@ export const states = defineStates([
   {
     id: "read-only-digest",
     label: "read-only, long digest",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Field label="Digest" htmlFor="x-cod-a6">
@@ -166,7 +158,6 @@ export const states = defineStates([
   {
     id: "disabled",
     label: "disabled",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Field label="Upstream URL" htmlFor="x-cod-a7">

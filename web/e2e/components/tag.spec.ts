@@ -132,7 +132,7 @@ test.describe("tag browser behavior", () => {
     expect(active).toEqual(rest);
     const un = await box(page, probe("unavailable"));
     expect(un.height).toBe(rest.height);
-    // The specimen draws the dashed edge outside the padding: 2px wider, same height (HANDOFFS, spec feedback).
+    // The specimen draws the dashed edge outside the padding: 2px wider, same height.
     expect(un.width - rest.width).toBe(2);
     const inv = await box(page, probe("invalid"));
     expect(inv.height).toBe(rest.height);

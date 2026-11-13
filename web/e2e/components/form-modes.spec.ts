@@ -157,7 +157,7 @@ test.describe("form-modes browser behavior", () => {
       expect(m.page).toBe(true);
       if (w >= 720) {
         // Horizontal stepper above the form; the step list is not a sidebar below 960 (the wizard shows
-        // one tier, recorded in the handoff notes for 960 and wider).
+        // one tier).
         expect(m.stepper).toBe(true);
         expect(m.compact).toBe(false);
       } else {
@@ -276,7 +276,7 @@ test.describe("form-modes browser behavior", () => {
         ["wizard", '[data-slot="wizard"]', async () => {}],
       ];
       for (const [id, scope, act] of shots) {
-        // The inline edit is a description-list row, not a form-layout: it follows the page density (the handoff notes).
+        // The inline edit is a description-list row, not a form-layout: it follows the page density.
         await open(page, id, {
           theme,
           density: id === "inline" ? "comfortable" : "compact",

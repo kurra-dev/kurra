@@ -7,8 +7,6 @@ import { defineStates } from "@/gallery/types";
 
 import { ToggleButton } from "./index";
 
-// mask: the specimen draws glyphs with its stand-in sprite; production uses lucide (see icon.states.tsx).
-const MASK = ["svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 
 // Scaffolding for the specimen's .x-actions-panel (secondary controls sit on a surface, TGB-06).
@@ -90,7 +88,6 @@ export const states = defineStates([
   {
     id: "unpressed",
     label: "unpressed (click me)",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Panel>
@@ -101,7 +98,6 @@ export const states = defineStates([
   {
     id: "pressed",
     label: "pressed",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Panel>
@@ -115,7 +111,6 @@ export const states = defineStates([
     id: "hover-unpressed",
     label: "hover unpressed",
     interaction: "hover",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Panel>
@@ -129,7 +124,6 @@ export const states = defineStates([
     id: "hover-pressed",
     label: "hover pressed",
     interaction: "hover",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Panel>
@@ -143,7 +137,6 @@ export const states = defineStates([
     id: "focus-visible",
     label: "focus-visible",
     interaction: "focus-visible",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Panel>
@@ -156,7 +149,6 @@ export const states = defineStates([
   {
     id: "disabled",
     label: "disabled",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Panel>
@@ -167,7 +159,6 @@ export const states = defineStates([
   {
     id: "icon-only",
     label: "icon-only (Wrap lines)",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Panel>
@@ -180,7 +171,6 @@ export const states = defineStates([
   {
     id: "toolbar",
     label: "toolbar: wide shows toggles, narrow shows Filters (2)",
-    mask: MASK,
     widths: WIDTHS,
     render: () => <ToolbarRow />,
   },

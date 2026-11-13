@@ -84,9 +84,9 @@ export function useShellMessages(): ShellMessages {
       scopeName: (organization, tenant) =>
         t({
           id: "shell.scope-name",
-          message: `Organization ${{ organization }}, tenant ${{ tenant }}`,
+          message: `${{ organization }}, ${{ tenant }}: switch organization or tenant`,
           comment:
-            "Accessible name of the button that shows the current organization and tenant and opens the switcher.",
+            "Accessible name of the button that shows the current organization and tenant and opens the switcher. It starts with the two names because they are the button's visible text.",
         }),
       scopeListLabel: t({
         id: "shell.scope-list-label",

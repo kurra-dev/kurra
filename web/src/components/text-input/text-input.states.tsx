@@ -5,8 +5,6 @@ import { defineStates } from "@/gallery/types";
 
 import { TextInput, TextInputAdornment } from "./index";
 
-// mask: the specimen draws glyphs with its stand-in sprite; production uses lucide (see icon.states.tsx).
-const MASK = ["svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 
 // Scaffolding: label, help and error text belong to `field`; the tooltip card belongs to `tooltip`.
@@ -67,7 +65,6 @@ export const states = defineStates([
   {
     id: "default",
     label: "default",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Field label="Token name" htmlFor="x-text-a1">
@@ -86,7 +83,6 @@ export const states = defineStates([
   {
     id: "hover",
     label: "hover",
-    mask: MASK,
     widths: WIDTHS,
     interaction: "hover",
     render: () => (
@@ -103,7 +99,6 @@ export const states = defineStates([
   {
     id: "focus-visible",
     label: "focus-visible",
-    mask: MASK,
     widths: WIDTHS,
     interaction: "focus-visible",
     render: () => (
@@ -124,7 +119,6 @@ export const states = defineStates([
   {
     id: "filled",
     label: "filled",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Field label="Display name" htmlFor="x-text-d1" optional>
@@ -135,7 +129,6 @@ export const states = defineStates([
   {
     id: "error",
     label: "error",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Field label="Token name" htmlFor="x-text-r1">
@@ -160,7 +153,6 @@ export const states = defineStates([
   {
     id: "validating-async",
     label: "validating (async)",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <HoldReady ms={450}>
@@ -174,7 +166,6 @@ export const states = defineStates([
   {
     id: "read-only",
     label: "read-only",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Field label="Ecosystem" htmlFor="x-text-o1">
@@ -185,7 +176,6 @@ export const states = defineStates([
   {
     id: "disabled",
     label: "disabled",
-    mask: MASK,
     widths: WIDTHS,
     // G-17 exempts a disabled control from contrast.
     axeDisable: ["color-contrast"],
@@ -198,7 +188,6 @@ export const states = defineStates([
   {
     id: "permission-locked",
     label: "permission-locked",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Field label="Display name" htmlFor="x-text-l1">

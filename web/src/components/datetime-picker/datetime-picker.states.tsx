@@ -114,15 +114,8 @@ const wide = (node: ReactNode) => <div className="w-[440px]">{node}</div>;
 export const states = defineStates([
   {
     id: "default",
-    knownSpecDefect: {
-      pixels: 519,
-      reason:
-        "The specimen flex row (.x-select-dtf, display:flex, max-width:340px, 100%-basis input) shrinks the calendar button to about 26px where the contract says icon-button at size-control (32px), which moves the input edge, the button and the UTC suffix.",
-      specSelector: ".x-select-dtf .k-btn--icon",
-    },
     label: "default",
     widths: WIDTHS,
-    mask: ["svg.lucide"],
     render: () => (
       <>
         {label("Expires")}
@@ -132,16 +125,9 @@ export const states = defineStates([
   },
   {
     id: "focus",
-    knownSpecDefect: {
-      pixels: 580,
-      reason:
-        "The specimen flex row (.x-select-dtf, display:flex, max-width:340px, 100%-basis input) shrinks the calendar button to about 26px where the contract says icon-button at size-control (32px), which moves the input edge, the button and the UTC suffix.",
-      specSelector: ".x-select-dtf .k-btn--icon",
-    },
     label: "focus",
     widths: WIDTHS,
     interaction: "focus",
-    mask: ["svg.lucide"],
     render: () => (
       <>
         {label("Expires")}
@@ -157,28 +143,14 @@ export const states = defineStates([
   },
   {
     id: "error",
-    knownSpecDefect: {
-      pixels: 1115,
-      reason:
-        "The specimen flex row (.x-select-dtf, display:flex, max-width:340px, 100%-basis input) shrinks the calendar button to about 26px where the contract says icon-button at size-control (32px), which moves the input edge, the button and the UTC suffix. It also pins the input edge (.x-select-dtf .k-input beats [aria-invalid]), so the specimen error field has a neutral edge where the contract says --verdict-block.",
-      specSelector: ".x-select-dtf .k-input",
-    },
     label: "error",
     widths: WIDTHS,
-    mask: ["svg.lucide"],
     render: () => <ErrorCell />,
   },
   {
     id: "disabled",
-    knownSpecDefect: {
-      pixels: 1283,
-      reason:
-        "The specimen flex row (.x-select-dtf, display:flex, max-width:340px, 100%-basis input) shrinks the calendar button to about 26px where the contract says icon-button at size-control (32px), which moves the input edge, the button and the UTC suffix. It also pins the input edge (.x-select-dtf .k-input beats [disabled]) next to an enabled calendar button, where the contract disables both.",
-      specSelector: ".x-select-dtf .k-input",
-    },
     label: "disabled",
     widths: WIDTHS,
-    mask: ["svg.lucide"],
     render: () => (
       <>
         {label("Expires")}
@@ -193,16 +165,8 @@ export const states = defineStates([
   },
   {
     id: "range-short",
-    knownSpecDefect: {
-      pixels: 3403,
-      pixelsByWidth: { 360: 0, 840: 0 },
-      reason:
-        "At 1280 the specimen cell is 406px, where its 14px full summary needs 410px and clips (U...); DTP-12 says the text never exceeds the content box, so the real component drops to 13px between 400 and 409.",
-      specSelector: ".x-datetime-trigger",
-    },
     label: "range trigger, under 400px (short summary)",
     widths: WIDTHS,
-    mask: ["svg.lucide"],
     render: () => (
       <>
         {label("Period")}
@@ -212,16 +176,9 @@ export const states = defineStates([
   },
   {
     id: "range-tiny",
-    knownSpecDefect: {
-      pixels: 929,
-      reason:
-        "The specimen clips the 176px range trigger text (09-22 to 09-...); the contract (DTP-12) and the owner decision say the summary fits, so the real component drops the chevron, tightens the gap and sets a third tier.",
-      specSelector: ".x-datetime-trigger",
-    },
     label:
       "range trigger, Custom range, 176px (third tier: 09-22 to 09-29 UTC)",
     widths: WIDTHS,
-    mask: ["svg.lucide"],
     render: () => (
       <>
         {label("Period")}
@@ -233,7 +190,6 @@ export const states = defineStates([
     id: "range-full",
     label: "range trigger, 400px and wider (full summary)",
     widths: WIDTHS,
-    mask: ["svg.lucide"],
     render: () => (
       <>
         {label("Period")}

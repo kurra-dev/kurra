@@ -4,11 +4,15 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   entitlementsAll,
   entitlementsCore,
+  me,
   mockApi,
   viewerMe,
   type ApiFixture,
 } from "./fixtures/shell";
 import { mockProviders } from "./fixtures/sign-in";
+
+// The Roles link needs roles:read, which a tenant admin holds.
+const roleReader = { ...me, permissions: [...me.permissions, "roles:read"] };
 
 const WIDE = { width: 1440, height: 900 };
 const MID = { width: 900, height: 800 };
@@ -40,7 +44,7 @@ test.describe("signed-in render", () => {
   test("every section, its real sub-links, and the active state", async ({
     page,
   }) => {
-    await open(page);
+    await open(page, { me: roleReader });
     const nav = menu(page);
     for (const section of [
       "Registry",
@@ -182,7 +186,7 @@ test.describe("gating", () => {
   test("entitlement-locked destinations stay reachable and draw the lock, with the reason in a tooltip", async ({
     page,
   }) => {
-    await open(page, { entitlements: entitlementsCore });
+    await open(page, { me: roleReader, entitlements: entitlementsCore });
     const nav = menu(page);
     for (const [label, reason] of [
       ["Roles", "Custom roles require the Enterprise plan."],
@@ -203,12 +207,12 @@ test.describe("gating", () => {
     ).toHaveAttribute("href", "/dashboard/access/rbac/roles");
     // Unlocked items carry no lock.
     await expect(
-      nav.getByRole("link", { name: "Members" }),
+      nav.getByRole("link", { name: /^Members/ }),
     ).not.toHaveAttribute("data-locked", "true");
   });
 
   test("licensed: nothing is marked locked", async ({ page }) => {
-    await open(page, { entitlements: entitlementsAll });
+    await open(page, { me: roleReader, entitlements: entitlementsAll });
     await expect(
       menu(page).getByRole("link", { name: /^Roles/ }),
     ).not.toHaveAttribute("data-locked", "true");
@@ -345,7 +349,7 @@ test.describe("scope switcher", () => {
     await open(page);
     await page
       .getByRole("button", {
-        name: "Organization Acme Corp, tenant platform-team",
+        name: "Acme Corp, platform-team: switch organization or tenant",
       })
       .click();
     const pop = page.getByRole("dialog", { name: "Switch tenant" });
@@ -375,7 +379,7 @@ test.describe("scope switcher", () => {
       { onSwitch: (id) => switched.push(id) },
       "/dashboard/packages?q=x",
     );
-    await page.getByRole("button", { name: /^Organization Acme Corp/ }).click();
+    await page.getByRole("button", { name: /^Acme Corp, / }).click();
     const request = page.waitForRequest(
       (r) =>
         r.method() === "POST" &&

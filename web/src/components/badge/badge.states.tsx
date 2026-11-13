@@ -4,8 +4,6 @@ import { defineStates } from "@/gallery/types";
 
 import { Badge, BadgeGroup } from "./index";
 
-// mask: the specimen's lock glyph is a stand-in sprite; production uses lucide. See icon.states.tsx.
-const MASK = ["svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 
 // Scaffolding owned by other components: the row line (list row), the "+2" count badge, the Panel header strip.
@@ -13,7 +11,7 @@ const rowline =
   "flex min-h-9 w-fit max-w-full flex-wrap items-center gap-2 rounded-panel border border-border-default bg-bg-surface px-3 text-mono text-fg-default";
 // The specimen draws the "+2" overflow trigger 24px tall (a popover trigger), not a count badge.
 const more =
-  "inline-flex h-6 min-w-6 items-center justify-center rounded-pill bg-bg-subtle pad-chip text-small-strong-tabular text-fg-muted";
+  "inline-flex h-6 min-w-6 items-center justify-center rounded-control bg-bg-subtle pad-chip text-small-strong-tabular text-fg-muted";
 const strip =
   "flex min-h-10 w-fit max-w-full items-center gap-2 rounded-panel border border-border-default bg-bg-subtle px-3 text-body-strong text-fg-default";
 
@@ -40,7 +38,6 @@ export const states = defineStates([
     id: "glyph",
     label: "with 12px glyph",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Badge leading={<Icon name="lock" size={12} />}>Enterprise</Badge>
     ),
@@ -81,13 +78,6 @@ export const states = defineStates([
   {
     // Badge shows its skeleton only after 300 ms, so the capture draws the skeleton box directly.
     id: "loading",
-    knownSpecDefect: {
-      pixels: 247,
-      pixelsByTheme: { light: 181, dark: 247 },
-      reason:
-        "The specimen paints a shimmer gradient over every skeleton bar (.x-data1-sk::after, linear-gradient with --skeleton-shine at opacity .6), against SKL-04 (static fill, no shimmer, G-33) and the skeleton specimen. The real static Skeleton is rendered.",
-      specSelector: ".x-data1-sk::after",
-    },
     label: "loading",
     widths: WIDTHS,
     render: () => <Skeleton className="h-5 w-12 rounded-sm" />,

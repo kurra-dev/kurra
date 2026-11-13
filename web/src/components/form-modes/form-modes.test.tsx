@@ -318,7 +318,7 @@ describe("dialog host (FMD-01, FMD-03, FMD-07, FMD-09)", () => {
     await user.click(await screen.findByRole("button", { name: "Show token" }));
     await waitFor(() => expect(seen).toHaveLength(1));
     expect(seen[0]).toBeInstanceOf(OverlayRefusalError);
-    // The stack names OVS-04; the spec text says G-25 (recorded in the handoff notes).
+    // The stack names OVS-04; the spec text says G-25.
     expect((seen[0] as Error).message).toMatch(
       /OVS-04.*dialog cannot open from a dialog/,
     );
@@ -644,7 +644,7 @@ describe("states", () => {
   });
 });
 
-// P10 FMD-01 FMD-03 FMD-04 [lint]: the rule sources live beside the module (not registered, see the handoff notes).
+// P10 FMD-01 FMD-03 FMD-04 [lint]: the rule sources live beside the module (not registered).
 const lint = (await import(
   /* @vite-ignore */ resolve(__dirname, "form-modes.lint.js")
 )) as unknown as {

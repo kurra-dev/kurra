@@ -40,7 +40,7 @@ test.describe("ecosystem branches", () => {
       pane(page).getByText("Signature verification").first(),
     ).toBeVisible();
     await expect(
-      pane(page).getByRole("button", { name: /Copy sha-256/i }),
+      pane(page).getByRole("button", { name: "Copy SHA-256", exact: true }),
     ).toBeVisible();
     // The detail links out only to http(s) advisories.
     await expect(
@@ -94,7 +94,7 @@ test.describe("ecosystem branches", () => {
   }) => {
     await open(page, "ecosystem=pypi&name=requests");
     await expect(
-      pane(page).getByText("Versions are reconstructed from filenames"),
+      pane(page).getByText("Versions come from file names"),
     ).toBeVisible();
     await expect(heading(page, "Files")).toBeVisible();
     await expect(
@@ -245,8 +245,11 @@ test.describe("ecosystem branches", () => {
         "c".repeat(64),
     );
     await expect(heading(page, "Layers")).toBeVisible();
+    // One row per build step, with the instruction that made the layer.
     await expect(
-      pane(page).getByRole("row", { name: /layer/ }).first(),
+      pane(page)
+        .getByRole("table", { name: "Layers" })
+        .getByRole("row", { name: /apt-get install -y nginx/ }),
     ).toBeVisible();
     await expect(pane(page).getByText("apt-get install", { exact: false }))
       .toBeVisible({ timeout: 2000 })
@@ -260,16 +263,22 @@ test.describe("ecosystem branches", () => {
     ).toHaveAttribute("aria-disabled", "true");
   });
 
-  test("multi-arch index expands a child manifest", async ({ page }) => {
+  // A multi-arch index opens on one platform's child manifest, chosen in the Platform control.
+  test("multi-arch index shows a child manifest's layers for the chosen platform", async ({
+    page,
+  }) => {
     await open(
       page,
       "ecosystem=docker&name=library/nginx&path=manifests/" + SHA_A,
     );
-    await pane(page)
-      .getByRole("button", { name: /linux\/amd64/ })
-      .first()
-      .click();
-    await expect(pane(page).getByText("config").first()).toBeVisible();
+    await expect(
+      pane(page).getByRole("combobox", { name: "Platform" }),
+    ).toHaveValue(/^linux\/amd64/);
+    await expect(
+      pane(page)
+        .getByRole("table", { name: "Layers" })
+        .getByRole("row", { name: /26\.7 MB/ }),
+    ).toBeVisible();
   });
 
   test("helm: chart contents and chart metadata", async ({ page }) => {
@@ -281,7 +290,7 @@ test.describe("ecosystem branches", () => {
       pane(page).getByText("Redis is an in-memory database."),
     ).toBeVisible();
     await expect(
-      pane(page).getByText(/cached like a container image/),
+      pane(page).getByText(/A Helm chart is an OCI artifact/),
     ).toBeVisible();
   });
 });
@@ -340,7 +349,7 @@ test.describe("governance", () => {
       },
     });
     await menu(page);
-    await page.getByRole("menuitem", { name: "Add exception…" }).click();
+    await page.getByRole("menuitem", { name: "Add exception" }).click();
     const dialog = page.getByRole("dialog", {
       name: "Add exception for version?",
     });
@@ -370,7 +379,7 @@ test.describe("governance", () => {
   }) => {
     const rec = await open(page, "ecosystem=cargo&name=serde");
     await menu(page);
-    await page.getByRole("menuitem", { name: "Block version…" }).click();
+    await page.getByRole("menuitem", { name: "Block version" }).click();
     const dialog = page.getByRole("dialog", { name: "Block version?" });
     await expect(dialog).toBeVisible();
     expect(rec.posts).toHaveLength(0);
@@ -378,11 +387,11 @@ test.describe("governance", () => {
     await expect(dialog).toHaveCount(0);
     expect(rec.posts).toHaveLength(0);
     await menu(page);
-    await page.getByRole("menuitem", { name: "Block version…" }).click();
+    await page.getByRole("menuitem", { name: "Block version" }).click();
     await dialog
       .getByRole("button", { name: "Block version", exact: true })
       .click();
-    await expect(toast(page, "Artifact blocked")).toBeVisible();
+    await expect(toast(page, "Block saved")).toBeVisible();
     expect(rec.posts.at(-1)?.body).toMatchObject({
       decision: "block",
       reason: "",
@@ -407,9 +416,9 @@ test.describe("governance", () => {
       "typosquat",
     );
     await menu(page);
-    await page.getByRole("menuitem", { name: "Clear override…" }).click();
-    await confirm(page).getByRole("button", { name: "Clear override" }).click();
-    await expect(toast(page, "Governance override cleared")).toBeVisible();
+    await page.getByRole("menuitem", { name: "Clear manual decision" }).click();
+    await confirm(page).getByRole("button", { name: "Clear decision" }).click();
+    await expect(toast(page, "Manual decision cleared")).toBeVisible();
     expect(rec.deletes).toHaveLength(1);
     await expect(pane(page).getByText("Allowed").first()).toBeVisible();
     await expect(pane(page).locator("#governance-panel")).toHaveCount(0);
@@ -417,14 +426,18 @@ test.describe("governance", () => {
 
   test("no override chip until something is overridden", async ({ page }) => {
     await open(page, "ecosystem=cargo&name=serde");
-    await expect(pane(page).getByText("Manual override")).toHaveCount(0);
+    await expect(
+      pane(page).getByText("Manual decision", { exact: true }),
+    ).toHaveCount(0);
     await menu(page);
-    await page.getByRole("menuitem", { name: "Block version…" }).click();
+    await page.getByRole("menuitem", { name: "Block version" }).click();
     await page
       .getByRole("dialog")
       .getByRole("button", { name: "Block version", exact: true })
       .click();
-    await expect(pane(page).getByText("Manual override")).toBeVisible();
+    await expect(
+      pane(page).getByText("Manual decision", { exact: true }),
+    ).toBeVisible();
   });
 
   test("an automated decision shows its reason and offers nothing to clear", async ({
@@ -444,7 +457,7 @@ test.describe("governance", () => {
     );
     await menu(page);
     await expect(
-      page.getByRole("menuitem", { name: /Clear override/ }),
+      page.getByRole("menuitem", { name: /Clear manual decision/ }),
     ).toHaveCount(0);
   });
 
@@ -455,7 +468,7 @@ test.describe("governance", () => {
       permissions: ["artifacts:read", "governance:read"],
     });
     await menu(page);
-    const item = page.getByRole("menuitem", { name: "Block version…" });
+    const item = page.getByRole("menuitem", { name: "Block version" });
     await expect(item).toHaveAttribute("aria-disabled", "true");
     await item.click({ force: true });
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -470,7 +483,7 @@ test.describe("governance", () => {
     });
     await menu(page);
     await expect(
-      page.getByRole("menuitem", { name: "Block version…" }),
+      page.getByRole("menuitem", { name: "Block version" }),
     ).toHaveAttribute("aria-disabled", "true");
   });
 });
@@ -620,15 +633,13 @@ test.describe("actions and states", () => {
     await expect(heading(page, "No cached versions")).toBeVisible();
   });
 
-  test("a failing versions call shows an error with Retry", async ({
+  test("a failing versions call shows an error with Try again", async ({
     page,
   }) => {
     await open(page, "ecosystem=npm&name=lodash", { versionsFail: true });
+    await expect(pane(page).getByText("Couldn't load package")).toBeVisible();
     await expect(
-      pane(page).getByText("Couldn't load this package."),
-    ).toBeVisible();
-    await expect(
-      pane(page).getByRole("button", { name: "Retry" }),
+      pane(page).getByRole("button", { name: "Try again" }),
     ).toBeVisible();
   });
 
@@ -636,9 +647,8 @@ test.describe("actions and states", () => {
     page,
   }) => {
     await open(page, "ecosystem=npm&name=lodash", { lookupFail: true });
-    await expect(
-      pane(page).getByText("Couldn't load this package."),
-    ).toBeVisible();
+    await expect(pane(page).getByText("Couldn't load package")).toBeVisible();
+    await expect(heading(page, "No cached versions")).toHaveCount(0);
   });
 
   test("loading shows a skeleton region", async ({ page }) => {
@@ -714,7 +724,7 @@ test.describe("upstream provenance", () => {
   }) => {
     await open(page, "ecosystem=npm&name=lodash");
     const header = pane(page).locator("[data-slot=package-detail-header]");
-    const link = header.getByRole("link", { name: /lodash on npm Registry/ });
+    const link = header.getByRole("link", { name: /^View on npm Registry/ });
     await expect(link).toHaveAttribute(
       "href",
       "https://www.npmjs.com/package/lodash/v/4.17.21",
@@ -740,7 +750,7 @@ test.describe("upstream provenance", () => {
       },
     });
     const link = pane(page).getByRole("link", {
-      name: "Open mirror Corp mirror",
+      name: "Corp mirror (npm.corp.example), open mirror",
     });
     await expect(link).toHaveText("Corp mirror (npm.corp.example)");
     await expect(link).toHaveAttribute(
@@ -772,7 +782,7 @@ test.describe("upstream provenance", () => {
     await expect(
       pane(page)
         .locator("[data-slot=package-detail-header]")
-        .getByRole("link", { name: /library\/busybox on Docker Hub/ }),
+        .getByRole("link", { name: /^View on Docker Hub/ }),
     ).toHaveAttribute("href", "https://hub.docker.com/r/library/busybox");
   });
 });

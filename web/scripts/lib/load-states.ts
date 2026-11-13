@@ -3,11 +3,7 @@ import path from "node:path";
 import { createServer } from "vite";
 
 import type { Manifest } from "../../e2e/support/manifest";
-import {
-  isGlyphMask,
-  MANIFEST_PATH,
-  VISUAL_DIR,
-} from "../../e2e/support/manifest";
+import { MANIFEST_PATH, VISUAL_DIR } from "../../e2e/support/manifest";
 
 const DEFAULT_WIDTHS = [840];
 
@@ -36,17 +32,7 @@ export async function buildManifest(only?: string[]): Promise<Manifest> {
           density?: "comfortable" | "compact";
           pointer?: "fine" | "coarse";
           interaction?: "hover" | "focus" | "focus-visible" | "active";
-          mask?: string[];
           axeDisable?: string[];
-          knownSpecDefect?: {
-            pixels: number;
-            pixelsByTheme?: { light?: number; dark?: number };
-            pixelsByWidth?: Record<number, number>;
-            pixelsByCase?: Record<string, Record<number, number>>;
-            allowSizeMismatch?: boolean;
-            reason: string;
-            specSelector?: string;
-          };
         }[]
       >;
     };
@@ -58,18 +44,6 @@ export async function buildManifest(only?: string[]): Promise<Manifest> {
         if (ids.has(s.id))
           throw new Error(`${slug}: duplicate state id "${s.id}"`);
         ids.add(s.id);
-        if (s.knownSpecDefect) {
-          const d = s.knownSpecDefect;
-          if (!(d.pixels > 0) || !d.reason.trim())
-            throw new Error(
-              `${slug}/${s.id}: knownSpecDefect needs pixels > 0 and a reason`,
-            );
-          const hiding = (s.mask ?? []).filter((m) => !isGlyphMask(m));
-          if (hiding.length)
-            throw new Error(
-              `${slug}/${s.id}: knownSpecDefect cannot be combined with masks that hide the difference (${hiding.join(", ")})`,
-            );
-        }
         return {
           id: s.id,
           label: s.label,
@@ -79,9 +53,7 @@ export async function buildManifest(only?: string[]): Promise<Manifest> {
           density: s.density ?? "comfortable",
           pointer: s.pointer ?? "fine",
           interaction: s.interaction ?? null,
-          mask: s.mask ?? [],
           axeDisable: s.axeDisable ?? [],
-          knownSpecDefect: s.knownSpecDefect ?? null,
         };
       });
     }

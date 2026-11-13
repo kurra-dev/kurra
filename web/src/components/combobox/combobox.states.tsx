@@ -27,9 +27,6 @@ import {
   retryClass,
 } from "./combobox.variants";
 
-// mask: the specimen draws chevron, clear, check and warning glyphs with its stand-in sprite; production uses
-// lucide. Only glyph interiors are blanked; boxes, spacing and colors are compared.
-const MASK = ["svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 
 // The specimen draws the open list as a static panel under the field (x-select-pop). The live list is portaled
@@ -152,7 +149,6 @@ export const states = defineStates([
     id: "default",
     label: "default",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <>
         <Wrap label="Tenant">
@@ -166,7 +162,6 @@ export const states = defineStates([
     label: "focus",
     interaction: "focus",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <>
         <Wrap label="Tenant">
@@ -179,7 +174,6 @@ export const states = defineStates([
     id: "open-with-results",
     label: "open with results",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <>
         <Wrap label="Tenant">
@@ -210,7 +204,6 @@ export const states = defineStates([
     id: "loading",
     label: "loading (after 300ms)",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <HoldReady ms={400}>
         <Wrap label="Package">
@@ -234,7 +227,6 @@ export const states = defineStates([
     id: "cap-reached",
     label: "cap reached",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <>
         <Wrap label="Package">
@@ -255,7 +247,6 @@ export const states = defineStates([
     id: "empty",
     label: "empty",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <>
         <Wrap label="Tenant">
@@ -273,7 +264,6 @@ export const states = defineStates([
     id: "error",
     label: "error",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <>
         <Wrap label="Tenant">
@@ -294,7 +284,6 @@ export const states = defineStates([
     id: "disabled",
     label: "disabled",
     widths: WIDTHS,
-    mask: MASK,
     // G-17: a disabled control is exempt from contrast.
     axeDisable: ["color-contrast"],
     render: () => (

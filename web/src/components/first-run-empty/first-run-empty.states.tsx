@@ -11,8 +11,6 @@ import {
 } from "./index";
 
 const WIDTHS = [360, 840, 1280];
-// The specimen draws glyphs with its stand-in sprite (see icon.states.tsx).
-const MASK = ["svg.lucide"];
 const HOST = "https://kurra.example.com";
 
 const cmd = (...lines: string[]) => lines.join("\n");
@@ -195,19 +193,6 @@ export const states = defineStates([
     id: "full-checklist",
     label: "full checklist: 0 of 3 done",
     widths: WIDTHS,
-    mask: MASK,
-    knownSpecDefect: {
-      pixels: 148400,
-      allowSizeMismatch: true,
-      pixelsByCase: {
-        light: { 360: 108300, 840: 126800, 1280: 148400 },
-        dark: { 360: 108000, 840: 126200, 1280: 147700 },
-      },
-      specSelector:
-        ".x-composite-ph, .x-composite-tab, .x-composite-codehead, .x-composite-code, .x-fre-endpoint",
-      reason:
-        "The specimen hand-draws parts the contract composes from real components: a surface header (Panel strip is --bg-subtle), the scope chip only in the page bar (FRE-07 repeats it in the Panel header), an 'Endpoint' label (contract copy: 'Tenant endpoint'), 36px brand-coloured tabs (real Tabs: weight 600 fg-default), a copy row above a bare pre (real Code block: labelled header inside one box, syntax colours) and a verify hint drawn while step 3 is upcoming (contract: only while it is current). Steps 1 and 2 match exactly; the real box is 47px shorter from the code block down.",
-    },
     render: () => (
       <PageBar>
         <Demo progress={P(0, 0, 0)} />
@@ -218,18 +203,6 @@ export const states = defineStates([
     id: "partial-no-permission",
     label: "partial (1 of 3 done) and no permission",
     widths: WIDTHS,
-    mask: MASK,
-    knownSpecDefect: {
-      pixels: 353600,
-      allowSizeMismatch: true,
-      pixelsByCase: {
-        light: { 360: 142100, 840: 243300, 1280: 353600 },
-        dark: { 360: 141900, 840: 243600, 1280: 353200 },
-      },
-      specSelector: "#c-first-run-empty .x-fre-step:last-child",
-      reason:
-        "At (1,0,0) with a denied token action the specimen draws step 3 as text only and puts 'Ask an organization admin' under step 3; the contract renders the client command block in step 3 in every state (FRE-05, FRE-06) and puts the permission text under the denied step (FRE-09), so the real box is 237px taller. Header differences as in the full checklist.",
-    },
     render: () => (
       <Demo
         progress={P(1, 0, 0)}

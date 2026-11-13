@@ -5,9 +5,6 @@ import { Icon } from "@/components/icon";
 import { VerdictPill } from "./index";
 import { VerdictPillSkeleton } from "./verdict-pill";
 
-// mask: ["svg.lucide"]. The specimen draws decision and UI glyphs from a hand-drawn sprite that it
-// calls a stand-in for lucide; boxes, spacing and color stay compared (CONTRIBUTING, Masking).
-const MASK = ["svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 
 // Scaffolding for the header host (owned by another component): panel and title row.
@@ -18,28 +15,24 @@ export const states = defineStates([
   {
     id: "allowed",
     label: "allowed",
-    mask: MASK,
     widths: WIDTHS,
     render: () => <VerdictPill verdict="allowed" />,
   },
   {
     id: "quarantined",
     label: "quarantined",
-    mask: MASK,
     widths: WIDTHS,
     render: () => <VerdictPill verdict="quarantined" />,
   },
   {
     id: "blocked",
     label: "blocked",
-    mask: MASK,
     widths: WIDTHS,
     render: () => <VerdictPill verdict="blocked" />,
   },
   {
     id: "glyph-only",
     label: "glyph only, with hidden label",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <span className="flex gap-2">
@@ -52,7 +45,6 @@ export const states = defineStates([
   {
     id: "attention-expiry",
     label: "attention: expiry within 7 days",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <VerdictPill
@@ -66,7 +58,6 @@ export const states = defineStates([
   {
     id: "attention-unreachable",
     label: "attention: unreachable upstream (health)",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <VerdictPill
@@ -80,7 +71,6 @@ export const states = defineStates([
   {
     id: "loading",
     label: "loading",
-    mask: MASK,
     widths: WIDTHS,
     // The delayed path (300 ms) is proven in Vitest and a browser case; the box is drawn directly.
     render: () => <VerdictPillSkeleton />,
@@ -88,7 +78,6 @@ export const states = defineStates([
   {
     id: "unknown",
     label: "unknown",
-    mask: MASK,
     widths: WIDTHS,
     render: () => <VerdictPill verdict="allowed" empty />,
   },
@@ -96,7 +85,6 @@ export const states = defineStates([
     id: "header",
     label:
       "header 24px, fixed top-left of a package header (wraps below 480px)",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <div className={hdr}>

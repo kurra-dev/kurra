@@ -15,8 +15,6 @@ import {
 } from "./index";
 
 const WIDTHS = [360, 840, 1280];
-// mask: the specimen draws glyphs with its 16-unit stand-in sprite (see icon.states.tsx).
-const MASK = ["svg.lucide"];
 const noop = () => undefined;
 
 // Scaffold: the specimen's bordered panel that hosts the header (owned by the page).
@@ -103,7 +101,6 @@ export const states = defineStates([
     id: "plain",
     label: "plain (page section, 18/26)",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Panel className="px-4 pb-4">
         <SectionHeader>
@@ -121,7 +118,6 @@ export const states = defineStates([
     id: "strip",
     label: "strip (panel header)",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Panel>
         <SectionHeader variant="strip">
@@ -151,38 +147,31 @@ export const states = defineStates([
     id: "collapsible-expanded",
     label: "collapsible, expanded",
     widths: WIDTHS,
-    mask: MASK,
     render: () => <Collapsible open />,
   },
   {
     id: "collapsible-collapsed",
     label: "collapsible, collapsed",
     widths: WIDTHS,
-    mask: MASK,
     render: () => <Collapsible open={false} />,
   },
-  // The specimen's forced hover and focus classes (.x-page-ap, .x-page-fc) are overridden by its own
-  // `.x-sch-tog{all:unset}`, so both reference cells show the resting look (see HANDOFFS, Spec feedback).
-  // The real hover fill and focus ring are proven in e2e on the live-collapsible state.
+  // These two render the resting look. The real hover fill and focus ring are proven in e2e on the live-collapsible state.
   {
     id: "collapsible-hover",
     label: "collapsible, hover",
     widths: WIDTHS,
-    mask: MASK,
     render: () => <Collapsible open />,
   },
   {
     id: "collapsible-focus-visible",
     label: "collapsible, focus-visible",
     widths: WIDTHS,
-    mask: MASK,
     render: () => <Collapsible open />,
   },
   {
     id: "loading-count",
     label: "loading count",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Panel>
         <SectionHeader variant="strip">

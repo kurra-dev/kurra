@@ -25,11 +25,10 @@ import {
 // positioned under it. Re-drawn here as scaffolding; the surface wears the anchored-overlay skin plus the real
 // popover classes and the real Title, Body and Footer parts. The live behavior (portal, flip, Tab out, width under 480)
 // is proved by Vitest and by the browser cases against the real component (live-* states).
-const MASK = ["svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 
 const skin =
-  "flex flex-col overflow-hidden border border-border-default bg-bg-raised text-small text-fg-default shadow-menu rounded-dialog";
+  "flex flex-col overflow-hidden border border-border-default bg-bg-raised text-small text-fg-default shadow-menu rounded-panel";
 const position =
   "absolute left-2 top-[calc(var(--space-2)_+_var(--control-h)_+_var(--space-2))] w-[min(var(--popover-max),calc(100%_-_16px))] @max-cq-sm/vp:right-2 @max-cq-sm/vp:w-auto";
 
@@ -150,7 +149,6 @@ export const states = defineStates([
     id: "open-inherited-setting-help",
     label: "open: inherited setting help",
     widths: WIDTHS,
-    mask: MASK,
     interaction: "focus-visible",
     render: () => (
       <Box>

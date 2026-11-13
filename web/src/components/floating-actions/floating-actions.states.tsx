@@ -21,9 +21,6 @@ import { PageHeader, PageHeaderActions, PageHeaderTitle } from "../page-header";
 import { StickyScope } from "../sticky-regions";
 import { VerdictPill } from "../verdict-pill";
 
-// mask: the specimen draws glyphs with its stand-in sprite; production uses lucide.
-// The invisible idle spinner slot in a Button is not masked, so labels stay compared.
-const MASK = [":not(.invisible) > svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 
 const ROWS = [
@@ -158,7 +155,6 @@ export const states = defineStates([
     id: "allowed",
     label: "allowed: primary in the header, bulk bar for selection",
     widths: WIDTHS,
-    mask: MASK,
     render: () => <Allowed />,
   },
   {

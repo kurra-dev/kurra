@@ -141,7 +141,7 @@ test.describe("text-input browser behavior", () => {
     expect(cleared).toEqual(before);
   });
 
-  test("P3 [visual]: the lock and spinner glyph slots are control-h square and the specimen box is 2px taller with one (spec conflict, see HANDOFFS)", async ({
+  test("P3 [visual]: the lock and spinner glyph slots are control-h square and the specimen box is 2px taller with one", async ({
     page,
   }) => {
     await openState(page, { slug: "text-input", stateId: "read-only" });
@@ -201,7 +201,7 @@ test.describe("text-input browser behavior", () => {
     expect(ring.w).toBe("2px");
     expect(ring.c).toBe(await tokenRgb(page, "--brand"));
 
-    // Chromium matches :focus-visible on a text field for pointer focus too (spec feedback in HANDOFFS).
+    // Chromium matches :focus-visible on a text field for pointer focus too.
     await page.locator("body").click({ position: { x: 1, y: 1 } });
     await expect(input(page)).not.toBeFocused();
     expect(

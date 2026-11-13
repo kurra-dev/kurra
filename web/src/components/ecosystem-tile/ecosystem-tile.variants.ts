@@ -18,8 +18,7 @@ export const markVariants = cva(markBase, {
   variants: {
     size: { sm: "size-5", md: "size-6", lg: "size-8" },
     tone: {
-      default:
-        "bg-bg-subtle text-fg-muted in-data-[selected]:bg-brand-tint in-data-[selected]:text-brand",
+      default: "bg-bg-subtle text-fg-muted",
       disabled: "bg-bg-disabled text-fg-disabled",
     },
   },

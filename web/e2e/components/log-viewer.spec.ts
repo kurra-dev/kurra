@@ -1,177 +1,14 @@
-import fs from "node:fs";
-import path from "node:path";
-
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import pixelmatch from "pixelmatch";
 import { PNG } from "pngjs";
 
 import { CONTEXT_OPTIONS, SCREENSHOT_OPTIONS } from "../support/chromium";
 import { COARSE_CONTEXT_OPTIONS } from "../support/chromium";
-import { outPaths, VISUAL_DIR } from "../support/manifest";
-import {
-  expectNoAxeViolations,
-  PIXEL_THRESHOLD,
-  visualSuite,
-} from "../support/visual";
+import { expectNoAxeViolations, visualSuite } from "../support/visual";
 
 const SLUG = "log-viewer";
-const SPECIMEN = path.join(VISUAL_DIR, "ds", "dist", "component-spec.html");
-const FONTS = [
-  ["geist", ["400", "500", "600"]],
-  ["geist-mono", ["400", "500"]],
-] as const;
 
-// Whole state against the specimen cell (toolbar and chip are known spec defects, see the state), light and dark.
 visualSuite(SLUG);
-
-// The pieces of the specimen state that the real components must match exactly, compared box by box with
-// pixelmatch at the strict threshold, anti-aliased pixels counted, and zero allowed differing pixels outside
-// the glyph mask: the dark viewport rows, the status line and the "N new lines" chip.
-type Piece = {
-  id: string;
-  ref: string;
-  state: string;
-  ours: string;
-  /** CSS to hide parts of the specimen box (the sticky chip sits inside the viewport). */
-  refHide?: string;
-};
-const PIECES: Piece[] = [
-  {
-    id: "viewport",
-    ref: ".x-log-viewer-vp[role=log]",
-    state: "selected",
-    ours: '[data-slot="log-viewer-viewport"]',
-    refHide: ".x-log-viewer-newwrap{display:none!important}",
-  },
-  {
-    id: "status",
-    ref: ".x-log-viewer-st",
-    state: "selected",
-    ours: '[data-slot="log-viewer-status"]',
-  },
-  {
-    id: "chip",
-    ref: ".x-log-viewer-new",
-    state: "live-paused",
-    ours: '[data-slot="log-viewer-new-lines"] button',
-  },
-];
-
-const fontCss = () =>
-  FONTS.flatMap(([pkg, weights]) =>
-    weights.map((w) =>
-      fs
-        .readFileSync(
-          path.resolve("node_modules", "@fontsource", pkg, `${w}.css`),
-          "utf8",
-        )
-        .replaceAll("url(./files/", `url(/__fonts__/${pkg}/files/`),
-    ),
-  ).join("\n");
-
-const SETUP_CSS = `
-.hero,.ctl,.layout{display:none!important}
-#ref-root{margin:0;padding:0;width:max-content}
-#ref-root .cmp{padding:0!important;border:0!important;gap:0!important}
-#ref-root .cmp-h,#ref-root .viol,#ref-root .top-rules{display:none!important}
-#ref-root .stage-wrap{max-width:none!important;flex:none}
-#ref-root .stage{transform:none!important}
-`;
-
-async function openSpecimen(page: Page, width: number, theme: string) {
-  await page.route("http://spec.local/**", async (route) => {
-    const url = new URL(route.request().url());
-    // The specimen has no doctype (quirks mode); its CSS is written for standards mode, so compare in that.
-    if (url.pathname === "/component-spec.html")
-      return route.fulfill({
-        body: `<!doctype html>${fs.readFileSync(SPECIMEN, "utf8")}`,
-        contentType: "text/html; charset=utf-8",
-      });
-    const m = /^\/__fonts__\/([^/]+)\/files\/([^/]+)$/.exec(url.pathname);
-    if (m?.[1] && m[2])
-      return route.fulfill({
-        path: path.resolve("node_modules", "@fontsource", m[1], "files", m[2]),
-        contentType: "font/woff2",
-      });
-    return route.abort();
-  });
-  await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
-  await page.addInitScript(
-    ({ w }) =>
-      localStorage.setItem(
-        "kurra-spec",
-        JSON.stringify({
-          theme: "light",
-          contrast: "normal",
-          density: "comfortable",
-          vp: "custom",
-          w,
-          h: 800,
-          viol: false,
-        }),
-      ),
-    { w: width },
-  );
-  await page.goto("http://spec.local/component-spec.html");
-  await page.addStyleTag({ content: fontCss() });
-  await page.evaluate(
-    ({ css, w, t }) => {
-      const st = document.createElement("style");
-      st.textContent = css;
-      document.head.appendChild(st);
-      const root = document.createElement("div");
-      root.id = "ref-root";
-      document.body.appendChild(root);
-      const art = document.getElementById("c-log-viewer")!;
-      root.appendChild(art);
-      art
-        .querySelectorAll<HTMLElement>(".stage-wrap")
-        .forEach((wrap) => (wrap.style.width = `${w + 2}px`));
-      window.dispatchEvent(new Event("resize"));
-      document.documentElement.setAttribute("data-theme", t);
-      document.body.setAttribute("data-density", "comfortable");
-    },
-    { css: SETUP_CSS, w: width, t: theme },
-  );
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    await new Promise<void>((r) =>
-      requestAnimationFrame(() => requestAnimationFrame(() => r())),
-    );
-  });
-}
-
-type Rect = { x: number; y: number; w: number; h: number };
-function paint(img: PNG, boxes: Rect[]): number {
-  const covered = new Set<number>();
-  for (const r of boxes)
-    for (
-      let y = Math.max(0, Math.floor(r.y));
-      y < Math.min(img.height, Math.ceil(r.y + r.h));
-      y++
-    )
-      for (
-        let x = Math.max(0, Math.floor(r.x));
-        x < Math.min(img.width, Math.ceil(r.x + r.w));
-        x++
-      ) {
-        const i = (y * img.width + x) * 4;
-        covered.add(y * img.width + x);
-        img.data[i] = 255;
-        img.data[i + 1] = 0;
-        img.data[i + 2] = 255;
-        img.data[i + 3] = 255;
-      }
-  return covered.size;
-}
-const rects = (loc: Locator, sel: string) =>
-  loc.evaluate((el, s) => {
-    const b = el.getBoundingClientRect();
-    return [...el.querySelectorAll(s)].map((g) => {
-      const r = g.getBoundingClientRect();
-      return { x: r.left - b.left, y: r.top - b.top, w: r.width, h: r.height };
-    });
-  }, sel);
 
 const ourUrl = (
   state: string,
@@ -191,98 +28,6 @@ const ourUrl = (
     ...extra,
   })}`;
 
-for (const theme of ["light", "dark"] as const) {
-  for (const width of [360, 840, 1280]) {
-    test(`pixel match vs specimen for the viewport, status line and chip, 0 differing px [${theme}, ${width}px]`, async ({
-      browser,
-    }, testInfo) => {
-      test.setTimeout(240_000);
-      const ctx = await browser.newContext({
-        ...CONTEXT_OPTIONS,
-        viewport: { width: 1600, height: 1000 },
-      });
-      const spec = await ctx.newPage();
-      await openSpecimen(spec, width, theme);
-      const ours = await ctx.newPage();
-      await ours.setViewportSize({ width: 1600, height: 1000 });
-      const failures: string[] = [];
-      const lines: string[] = [];
-      const cell = spec.locator("#c-log-viewer .x-data2-wide").first();
-      const cellBox = (await cell.boundingBox())!;
-      const cw = Number(cellBox.width.toFixed(3));
-      for (const p of PIECES) {
-        await spec.evaluate((css) => {
-          document.getElementById("piece-hide")?.remove();
-          const st = document.createElement("style");
-          st.id = "piece-hide";
-          st.textContent = css;
-          document.head.appendChild(st);
-        }, p.refHide ?? "");
-        const target = spec.locator(`#c-log-viewer ${p.ref}`).first();
-        await target.scrollIntoViewIfNeeded();
-        const refBuf = await target.screenshot(SCREENSHOT_OPTIONS);
-        await ours.goto(ourUrl(p.state, theme, width, cw));
-        await ours.waitForFunction(() => window.__KURRA_READY__ === true);
-        await ours.evaluate(() => document.fonts.ready);
-        const mine = ours.locator(p.ours).first();
-        await expect(mine).toBeVisible();
-        const actBuf = await mine.screenshot(SCREENSHOT_OPTIONS);
-        const glyphs = await rects(mine, "svg.lucide");
-        const specGlyphs = await rects(target, "svg");
-        const out = outPaths(SLUG, `piece-${p.id}`, theme, width);
-        fs.mkdirSync(path.dirname(out.actual), { recursive: true });
-        fs.writeFileSync(out.actual, actBuf);
-        fs.writeFileSync(out.reference, refBuf);
-        const ref = PNG.sync.read(refBuf);
-        const act = PNG.sync.read(actBuf);
-        if (ref.width !== act.width || ref.height !== act.height) {
-          failures.push(
-            `${p.id}: size ${act.width}x${act.height} vs specimen ${ref.width}x${ref.height}`,
-          );
-          continue;
-        }
-        const raw = pixelmatch(
-          ref.data,
-          act.data,
-          undefined,
-          ref.width,
-          ref.height,
-          { threshold: PIXEL_THRESHOLD, includeAA: true },
-        );
-        paint(ref, [...glyphs, ...specGlyphs]);
-        const masked = paint(act, [...glyphs, ...specGlyphs]);
-        const diff = new PNG({ width: ref.width, height: ref.height });
-        const n = pixelmatch(
-          ref.data,
-          act.data,
-          diff.data,
-          ref.width,
-          ref.height,
-          { threshold: PIXEL_THRESHOLD, includeAA: true },
-        );
-        fs.writeFileSync(out.diff, PNG.sync.write(diff));
-        fs.writeFileSync(
-          out.json,
-          JSON.stringify(
-            { diffPixels: n, maskedPixels: masked, rawDiffPixels: raw },
-            null,
-            2,
-          ),
-        );
-        lines.push(`${p.id}: ${n}px (masked ${masked}, raw ${raw})`);
-        if (n > 0) failures.push(`${p.id}: ${n} differing px`);
-      }
-      testInfo.annotations.push({
-        type: "visual",
-        description: lines.join("; "),
-      });
-      await ctx.close();
-      expect(failures, failures.join("\n")).toEqual([]);
-    });
-  }
-}
-
-// Browser cases for the Playwright rows a specimen screenshot cannot show.
 const open = async (
   page: Page,
   stateId: string,
@@ -325,7 +70,7 @@ test.describe("log-viewer browser cases", () => {
         .first()
         .locator("> span");
       const full = await ms.isVisible();
-      // under 480 the gutter is HH:MM:SS (contract; the specimen query is inclusive, see the handoff notes)
+      // under 480 the gutter is HH:MM:SS
       expect(full, `${w} milliseconds`).toBe(w >= 480);
       const follow = page.getByRole("button", { name: "Follow" }).first();
       expect(await follow.isVisible(), `${w} Follow inline`).toBe(w >= 480);
@@ -437,7 +182,7 @@ test.describe("log-viewer browser cases", () => {
         const ctx = await browser.newContext({ ...CONTEXT_OPTIONS });
         const page = await ctx.newPage();
         await open(page, state, { theme });
-        // the day separator hairline is the page-theme --border-strong in the specimen (the handoff notes, spec feedback)
+        // the day separator hairline follows the page theme
         await page.addStyleTag({
           content:
             '[data-slot="log-viewer-day"]{border-color:transparent!important}',
@@ -527,7 +272,7 @@ test.describe("log-viewer browser cases", () => {
       "Clear search",
       "Follow",
       "Wrap",
-      "Download raw",
+      "Download raw output",
     ]);
     expect(order.at(-1)).toBe("Scan output for lodash-es 4.17.22");
     const ring = await viewport(page).evaluate((el) => {

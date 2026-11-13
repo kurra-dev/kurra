@@ -1,5 +1,4 @@
-// One Chromium configuration for BOTH the reference capture (specimen page) and the harness
-// screenshots, so rasterization cannot differ between the two sides of a comparison.
+// One Chromium configuration for every browser case, so rasterization is the same on every machine.
 
 /** Launch args: no font hinting, no LCD text, sRGB. Identical glyph rasterization on every machine. */
 export const CHROMIUM_ARGS = [

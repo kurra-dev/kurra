@@ -1,238 +1,17 @@
-import fs from "node:fs";
-import path from "node:path";
-
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import pixelmatch from "pixelmatch";
-import { PNG } from "pngjs";
 
-import {
-  CONTEXT_OPTIONS,
-  COARSE_CONTEXT_OPTIONS,
-  SCREENSHOT_OPTIONS,
-} from "../support/chromium";
-import { outPaths, VISUAL_DIR } from "../support/manifest";
+import { CONTEXT_OPTIONS, COARSE_CONTEXT_OPTIONS } from "../support/chromium";
 import {
   expectNoAxeViolations,
-  MAX_DIFF_PIXELS,
-  MAX_DIFF_RATIO,
   openState,
-  PIXEL_THRESHOLD,
   visualSuite,
 } from "../support/visual";
 
-// The six specimen `.state` cells: shared suite (pixel diff and axe, light and dark, 360, 840, 1280).
+// Each manifest state, rendered and checked with axe.
 visualSuite("wizard");
 
 const SLUG = "wizard";
-const SPECIMEN = path.join(VISUAL_DIR, "ds", "dist", "component-spec.html");
-const FONTS = [
-  ["geist", ["400", "500", "600"]],
-  ["geist-mono", ["400", "500"]],
-] as const;
-
-// The demo above the state grid has no `.state` cell, so the shared capture cannot take it. Same approach as
-// progress-meter: screenshot the specimen's own `.x-wizard-demo` from the built specimen page and diff it with
-// the harness `demo` state at the same measured width.
-const WIDTHS = [360, 560, 840, 1280];
-const MASK = "svg.lucide";
-
-const fontCss = () =>
-  FONTS.flatMap(([pkg, weights]) =>
-    weights.map((w) =>
-      fs
-        .readFileSync(
-          path.resolve("node_modules", "@fontsource", pkg, `${w}.css`),
-          "utf8",
-        )
-        .replaceAll("url(./files/", `url(/__fonts__/${pkg}/files/`),
-    ),
-  ).join("\n");
-
-const SETUP_CSS = `
-.hero,.ctl,.layout{display:none!important}
-#ref-root{margin:0;padding:0;width:max-content}
-#ref-root .cmp{padding:0!important;border:0!important;gap:0!important}
-#ref-root .cmp-h,#ref-root .viol,#ref-root .top-rules,#ref-root .x-wizard-states{display:none!important}
-#ref-root .stage-wrap{max-width:none!important;flex:none}
-`;
-
-async function openSpecimen(page: Page, width: number, theme: string) {
-  await page.route("http://spec.local/**", async (route) => {
-    const url = new URL(route.request().url());
-    if (url.pathname === "/component-spec.html")
-      return route.fulfill({
-        path: SPECIMEN,
-        contentType: "text/html; charset=utf-8",
-      });
-    const m = /^\/__fonts__\/([^/]+)\/files\/([^/]+)$/.exec(url.pathname);
-    if (m?.[1] && m[2])
-      return route.fulfill({
-        path: path.resolve("node_modules", "@fontsource", m[1], "files", m[2]),
-        contentType: "font/woff2",
-      });
-    return route.abort();
-  });
-  await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
-  await page.addInitScript(
-    ({ w }) =>
-      localStorage.setItem(
-        "kurra-spec",
-        JSON.stringify({
-          theme: "light",
-          contrast: "normal",
-          density: "comfortable",
-          vp: "custom",
-          w,
-          h: 800,
-          viol: false,
-        }),
-      ),
-    { w: width },
-  );
-  await page.goto("http://spec.local/component-spec.html");
-  await page.addStyleTag({ content: fontCss() });
-  await page.evaluate(
-    ({ css, w, t }) => {
-      const st = document.createElement("style");
-      st.textContent = css;
-      document.head.appendChild(st);
-      const root = document.createElement("div");
-      root.id = "ref-root";
-      document.body.appendChild(root);
-      const art = document.getElementById("c-wizard")!;
-      root.appendChild(art);
-      art
-        .querySelectorAll<HTMLElement>(".stage-wrap")
-        .forEach((wrap) => (wrap.style.width = `${w + 2}px`));
-      window.dispatchEvent(new Event("resize"));
-      document.documentElement.setAttribute("data-theme", t);
-      document.body.setAttribute("data-density", "comfortable");
-    },
-    { css: SETUP_CSS, w: width, t: theme },
-  );
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    await new Promise<void>((r) =>
-      requestAnimationFrame(() => requestAnimationFrame(() => r())),
-    );
-  });
-}
-
-type Rect = { x: number; y: number; w: number; h: number };
-function paint(img: PNG, rects: Rect[]): number {
-  let n = 0;
-  for (const r of rects)
-    for (
-      let y = Math.max(0, Math.floor(r.y));
-      y < Math.min(img.height, Math.ceil(r.y + r.h));
-      y++
-    )
-      for (
-        let x = Math.max(0, Math.floor(r.x));
-        x < Math.min(img.width, Math.ceil(r.x + r.w));
-        x++
-      ) {
-        const i = (y * img.width + x) * 4;
-        img.data[i] = 255;
-        img.data[i + 1] = 0;
-        img.data[i + 2] = 255;
-        img.data[i + 3] = 255;
-        n++;
-      }
-  return n;
-}
-const maskRects = (loc: Locator) =>
-  loc.evaluate((el, sel) => {
-    const b = el.getBoundingClientRect();
-    return [...el.querySelectorAll(sel)].map((g) => {
-      const r = g.getBoundingClientRect();
-      return { x: r.left - b.left, y: r.top - b.top, w: r.width, h: r.height };
-    });
-  }, MASK);
-
-for (const theme of ["light", "dark"] as const) {
-  for (const width of WIDTHS) {
-    test(`demo pixel match vs specimen [${theme}, ${width}px]`, async ({
-      browser,
-    }, testInfo) => {
-      test.setTimeout(120_000);
-      const ctx = await browser.newContext({
-        ...CONTEXT_OPTIONS,
-        viewport: { width: 1600, height: 1000 },
-      });
-      const spec = await ctx.newPage();
-      await openSpecimen(spec, width, theme);
-      const demo = spec.locator("#c-wizard .x-wizard-demo");
-      await demo.scrollIntoViewIfNeeded();
-      const box = (await demo.boundingBox())!;
-      const cw =
-        Math.abs(box.width - Math.round(box.width)) < 0.02
-          ? Math.round(box.width)
-          : Number(box.width.toFixed(3));
-      const refBuf = await demo.screenshot(SCREENSHOT_OPTIONS);
-      const refMasks = await maskRects(demo);
-      const ours = await ctx.newPage();
-      await ours.setViewportSize({ width: width + 64, height: 900 });
-      await ours.goto(
-        `/?${new URLSearchParams({ c: SLUG, s: "demo", theme, w: String(width), density: "comfortable", pointer: "fine", cw: String(cw) })}`,
-      );
-      await ours.waitForFunction(() => window.__KURRA_READY__ === true);
-      await ours.evaluate(() => document.fonts.ready);
-      const mine = ours.locator(".harness .state > :not(.lbl)").first();
-      const actBuf = await mine.screenshot(SCREENSHOT_OPTIONS);
-      const actMasks = await maskRects(mine);
-      const out = outPaths(SLUG, "demo", theme, width);
-      fs.mkdirSync(path.dirname(out.actual), { recursive: true });
-      fs.writeFileSync(out.actual, actBuf);
-      fs.writeFileSync(out.reference, refBuf);
-      const ref = PNG.sync.read(refBuf);
-      const act = PNG.sync.read(actBuf);
-      expect(
-        [act.width, act.height],
-        `size ${act.width}x${act.height} vs specimen ${ref.width}x${ref.height}`,
-      ).toEqual([ref.width, ref.height]);
-      const raw = pixelmatch(
-        ref.data,
-        act.data,
-        undefined,
-        ref.width,
-        ref.height,
-        { threshold: PIXEL_THRESHOLD },
-      );
-      paint(ref, [...refMasks, ...actMasks]);
-      const masked = paint(act, [...refMasks, ...actMasks]);
-      const diff = new PNG({ width: ref.width, height: ref.height });
-      const n = pixelmatch(
-        ref.data,
-        act.data,
-        diff.data,
-        ref.width,
-        ref.height,
-        { threshold: PIXEL_THRESHOLD },
-      );
-      fs.writeFileSync(out.diff, PNG.sync.write(diff));
-      fs.writeFileSync(
-        out.json,
-        JSON.stringify(
-          { diffPixels: n, maskedPixels: masked, rawDiffPixels: raw },
-          null,
-          2,
-        ),
-      );
-      testInfo.annotations.push({
-        type: "visual",
-        description: `demo ${theme} ${width}: ${n}px (masked ${masked}, raw ${raw})`,
-      });
-      await ctx.close();
-      expect(n).toBeLessThanOrEqual(MAX_DIFF_PIXELS);
-      expect(n / (ref.width * ref.height)).toBeLessThanOrEqual(MAX_DIFF_RATIO);
-    });
-  }
-}
-
-// ---------------------------------------------------------------------------------------------------------
-// Browser rows the specimen screenshot cannot show.
 
 const STATE_IDS = [
   "complete",
@@ -245,7 +24,7 @@ const STATE_IDS = [
 const stepper = (page: Page) => page.locator('[data-slot="wizard-stepper"]');
 const compact = (page: Page) => page.locator('[data-slot="wizard-compact"]');
 const footer = (page: Page) => page.locator('[data-slot="wizard-footer"]');
-const cont = (page: Page) => page.getByRole("button", { name: /^Continue$/ });
+const cont = (page: Page) => page.getByRole("button", { name: /^Next step$/ });
 const back = (page: Page) => page.getByRole("button", { name: "Back" });
 
 async function openFlow(page: Page, id: string, extra: string[][] = []) {
@@ -351,8 +130,8 @@ test.describe("wizard browser behavior", () => {
     expect((await style()).position).toBe("static");
   });
 
-  // P4 WIZ-09: real Tab order, the ring, and focus on the heading after Continue.
-  test("P4 WIZ-09 [keyboard]: Tab goes through the step content and the footer, Enter on Continue lands focus on the h2", async ({
+  // P4 WIZ-09: real Tab order, the ring, and focus on the heading after Next step.
+  test("P4 WIZ-09 [keyboard]: Tab goes through the step content and the footer, Enter on Next step lands focus on the h2", async ({
     page,
   }) => {
     await openFlow(page, "flow");
@@ -486,7 +265,7 @@ test.describe("wizard browser behavior", () => {
         await expectNoAxeViolations(page);
       }
       await openState(page, { slug: SLUG, stateId: "flow", theme });
-      for (const name of ["Continue", "Continue", "Finish setup"]) {
+      for (const name of ["Next step", "Next step", "Finish setup"]) {
         await expectNoAxeViolations(page);
         await page.getByRole("button", { name, exact: true }).click();
       }

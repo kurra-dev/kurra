@@ -4,9 +4,7 @@ import { EcosystemTile, EcosystemTileSkeleton } from "./index";
 import { ECOSYSTEM_IDS, type Ecosystem } from "./ecosystem-tile.registry";
 
 // Grid, rows, header and chip are hosts owned by other components; they are re-drawn here with
-// utilities as scaffolding, matching the specimen's .x-eco-* rules. The unknown-glyph and chip
-// prefix glyphs are the specimen's sprite stand-ins for lucide, masked by `svg.lucide`.
-const MASK = ["svg.lucide"];
+// utilities as scaffolding, matching the specimen's .x-eco-* rules.
 const WIDTHS = [360, 840, 1280];
 
 const item = "flex min-w-0 items-center gap-2 text-body text-fg-default";
@@ -83,7 +81,6 @@ export const states = defineStates([
     id: "unknown",
     label: "unknown ecosystem: generic glyph and name",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <span className={item}>
         <EcosystemTile ecosystem="unknown" name="Conan" />

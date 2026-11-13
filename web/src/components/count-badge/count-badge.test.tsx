@@ -271,10 +271,10 @@ describe("CountBadge", () => {
     errors.mockClear();
   });
 
-  it("CNT-01 tabular figures and the pill are on the class list; states axe clean", async () => {
+  it("CNT-01 tabular figures and the control radius are on the class list; states axe clean", async () => {
     const { container } = render(<CountBadge count={84} />);
     expect(badge(container).className).toContain("text-count");
-    expect(badge(container).className).toContain("rounded-pill");
+    expect(badge(container).className).toContain("rounded-control");
     expect(badge(container).className).toContain("h-count");
     expect(badge(container).className).toContain("min-w-count");
   });

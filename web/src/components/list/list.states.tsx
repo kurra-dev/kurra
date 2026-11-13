@@ -12,9 +12,6 @@ import { defineStates } from "@/gallery/types";
 
 import { List, ListGroup, ListItem } from "./index";
 
-// mask: the specimen draws verdict and empty-state glyphs with its stand-in sprite; production uses lucide.
-// See icon.states.tsx. Only glyph interiors are blanked; boxes, spacing and colors are compared.
-const MASK = ["svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 
 // Hosts owned by other components, re-drawn with utilities as scaffolding only.
@@ -226,7 +223,6 @@ export const states = defineStates([
     label: "Needs review (oldest first): hover, selected, focus rows",
     interaction: "hover",
     widths: WIDTHS,
-    mask: MASK,
     // The specimen puts an Allow button inside each selectable row (contract section 8, one trailing
     // action). A button inside role=option is what nested-interactive flags.
     axeDisable: ["nested-interactive"],
@@ -252,7 +248,6 @@ export const states = defineStates([
     id: "narrow",
     label: "narrow: meta joins line 2, action stays",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <List aria-label="Quarantined packages, 2 items">
         <Row
@@ -283,7 +278,6 @@ export const states = defineStates([
     // The disabled row is drawn as plain elements; disabled text is exempt from contrast (G-17).
     axeDisable: ["color-contrast"],
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <List aria-label="Recent decisions">
         <Row
@@ -312,16 +306,8 @@ export const states = defineStates([
   },
   {
     id: "loading",
-    knownSpecDefect: {
-      pixels: 6251,
-      pixelsByTheme: { light: 5308, dark: 6251 },
-      reason:
-        "The specimen paints a shimmer gradient over every skeleton bar (.x-data1-sk::after, linear-gradient with --skeleton-shine at opacity .6), against SKL-04 (static fill, no shimmer, G-33) and the skeleton specimen. The real static Skeleton is rendered. The specimen bars are also 10px tall against the 12px Skeleton bar.",
-      specSelector: ".x-data1-sk::after",
-    },
     label: "loading",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <HoldReady ms={450}>
         <List
@@ -338,7 +324,6 @@ export const states = defineStates([
     id: "empty",
     label: "empty",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <List aria-label="Quarantined packages, 0 items" empty={<EmptyStand />}>
         {null}

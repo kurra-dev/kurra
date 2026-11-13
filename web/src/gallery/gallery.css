@@ -1,6 +1,5 @@
-/* Harness scaffolding: reproduces the specimen cell environment (spec/primitives.css
-   .stage-wrap / .stage / .state-grid / .state and build/template.html .scaler).
-   Plain CSS on purpose: it is not part of any component. Keep values identical to the spec. */
+/* Harness scaffolding: .stage-wrap / .scaler / .stage / .state-grid / .state.
+   Plain CSS on purpose: it is not part of any component. */
 
 .stage-wrap {
   position: relative;
@@ -69,37 +68,4 @@
   flex-wrap: wrap;
   gap: var(--space-2) var(--space-4);
   font: var(--t-small);
-}
-.gx-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
-  align-items: center;
-  font: var(--t-small);
-  color: var(--fg-muted);
-}
-.gx-cmp {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-4);
-  align-items: start;
-}
-.gx-cmp img {
-  max-width: 100%;
-  border: 1px dashed var(--border-strong);
-  background: repeating-conic-gradient(
-      var(--bg-subtle) 0% 25%,
-      var(--bg-surface) 0% 50%
-    )
-    0 0 / 16px 16px;
-  image-rendering: pixelated;
-}
-.gx-cmp figcaption {
-  font: 500 11px/16px var(--font-mono);
-  color: var(--fg-subtle);
-  margin-bottom: var(--space-1);
-}
-.gx-metrics {
-  font: var(--t-mono-small);
-  white-space: pre-wrap;
 }

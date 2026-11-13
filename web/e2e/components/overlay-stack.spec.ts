@@ -12,10 +12,10 @@ import { visualSuite } from "../support/visual";
 
 visualSuite("overlay-stack");
 
-// Browser cases (P1 to P10). The specimen's live demo is not a screenshot state, so these mount the
-// component's own demo (overlay-stack.demo.tsx) on the compare page, which has no provider of its own.
+// Browser cases (P1 to P10) mount the component's own demo (overlay-stack.demo.tsx) on the blank page,
+// which has no provider of its own.
 async function openDemo(page: Page, { gutter = true } = {}) {
-  await page.goto("/compare.html");
+  await page.goto("/blank.html");
   await page.evaluate(async (stable) => {
     if (stable) document.documentElement.style.scrollbarGutter = "stable";
     const url = "/src/components/overlay-stack/overlay-stack.demo.tsx";

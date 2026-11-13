@@ -10,9 +10,6 @@ import {
   TextareaInternal,
 } from "./textarea";
 
-// mask: the specimen draws the warning glyph with its stand-in sprite; production uses lucide (see icon.states.tsx).
-const MASK = ["svg.lucide"];
-
 // Scaffolding: the field (label, help, error) belongs to `field`. Re-drawn with utilities to match the specimen.
 function Field({
   label,
@@ -107,7 +104,6 @@ export const states = defineStates([
     id: "at-limit",
     label: "at limit",
     widths: [360, 840, 1280],
-    mask: MASK,
     render: () => (
       <Field label="Reason">
         {({ id }) => (
@@ -125,9 +121,8 @@ export const states = defineStates([
     id: "over-limit-error",
     label: "over limit (error)",
     widths: [360, 840, 1280],
-    mask: MASK,
     // The specimen puts the error line between the control and the counter; the counter is a Textarea part
-    // today, so the two are composed directly here (spec feedback in the handoff notes). The field's error line has a
+    // today, so the two are composed directly here. The field's error line has a
     // 6px glyph gap in the specimen; inline-validation uses 8px.
     render: () => (
       <Field label="Reason">

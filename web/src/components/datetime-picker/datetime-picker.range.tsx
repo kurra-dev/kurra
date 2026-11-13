@@ -8,7 +8,13 @@ import { Button } from "@/components/button";
 import { useFieldContext } from "@/components/field";
 import { Icon } from "@/components/icon";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/tooltip";
-import { EMPTY_VALUE, useAnnounce, useControllableState } from "@/hooks";
+import {
+  EMPTY_VALUE,
+  useAnnounce,
+  useContainerWidth,
+  useControllableState,
+} from "@/hooks";
+import { useFormat } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 import { problemMessage, useShared } from "./datetime-picker.shared";
@@ -62,6 +68,16 @@ const tier = {
   mid: "hidden text-mono @min-[240px]/x-datetime-trigger:@max-[400px]/x-datetime-trigger:inline",
   tiny: "hidden text-mono-small @max-[240px]/x-datetime-trigger:inline",
 };
+
+/** The tier the CSS above shows at a container width; null (not measured) is the widest. */
+const tierAt = (width: number | null, labelled: boolean) =>
+  width === null || width >= 400
+    ? "full"
+    : labelled
+      ? "short"
+      : width >= 240
+        ? "mid"
+        : "tiny";
 
 /** A UTC range with presets: a trigger whose text is chosen by its own width (DTP-12). */
 export function RangePicker(props: Props) {
@@ -408,7 +424,21 @@ export function RangePicker(props: Props) {
 
   const invalid = invalidProp ?? field?.invalid ?? undefined;
   const summaryId = useId();
-  // The name is the consumer's label plus the full range (DTP-12); a Field label stands in when there is none.
+  const format = useFormat();
+  const { ref: containerRef, width } = useContainerWidth("x-datetime-trigger");
+  const shownTier = tierAt(width, labelled);
+  const shownText = {
+    full,
+    short: labelled ? messages.presetLabel(preset) : full,
+    mid,
+    tiny: `${tiny} ${zlabel}`,
+  }[shownTier];
+  // The name starts with the summary on screen and keeps the full range (DTP-12, WCAG 2.5.3).
+  const summary =
+    shownText === full
+      ? full
+      : format.list([shownText, full], { type: "unit" });
+  // The name is the consumer's label plus the summary; a Field label stands in when there is none.
   const labelledby = ariaLabelledby
     ? `${ariaLabelledby} ${summaryId}`
     : !ariaLabel && field
@@ -421,7 +451,11 @@ export function RangePicker(props: Props) {
         ref={ref as React.Ref<HTMLButtonElement>}
         id={field?.controlId}
         aria-label={
-          labelledby ? undefined : ariaLabel ? `${ariaLabel}: ${full}` : full
+          labelledby
+            ? undefined
+            : ariaLabel
+              ? `${ariaLabel}: ${summary}`
+              : summary
         }
         aria-labelledby={labelledby}
         aria-describedby={field?.describedBy}
@@ -439,8 +473,10 @@ export function RangePicker(props: Props) {
         data-invalid={flag(!!invalid)}
         className="w-fit min-w-44 max-w-full justify-between @max-[400px]/x-datetime-trigger:w-full @max-[240px]/x-datetime-trigger:gap-1 @max-[240px]/x-datetime-trigger:[&>[data-slot=button-trailing]]:hidden [&>[data-slot=button-label]]:min-w-0 [&>[data-slot=button-label]]:overflow-hidden [&>[data-slot=button-label]]:text-ellipsis"
       >
+        <span id={summaryId} hidden>
+          {summary}
+        </span>
         <span
-          id={summaryId}
           data-slot="datetime-picker-summary-full"
           className={cn("font-mono tabular-nums", tier.full)}
         >
@@ -465,10 +501,10 @@ export function RangePicker(props: Props) {
               data-slot="datetime-picker-summary-tiny"
               className={tier.tiny}
             >
-              {tiny}
+              {tiny}{" "}
               <span
                 data-slot="datetime-picker-suffix"
-                className="ml-1 text-fg-subtle"
+                className="text-fg-subtle"
               >
                 {zlabel}
               </span>
@@ -488,7 +524,11 @@ export function RangePicker(props: Props) {
       className={cn(dateTimePickerVariants({ variant: "range" }), className)}
     >
       <AnchoredOverlay owner="datetime" open={open} onOpenChange={setOpen}>
-        <div data-slot="datetime-picker-inner" className="flex min-w-0">
+        <div
+          ref={containerRef}
+          data-slot="datetime-picker-inner"
+          className="flex min-w-0"
+        >
           <Tooltip kind="explanation" describedBy="never">
             <TooltipTrigger>{trigger}</TooltipTrigger>
             <TooltipContent>{full}</TooltipContent>

@@ -125,7 +125,9 @@ test.describe("create", () => {
       policies.getByRole("button", { name: /Copy.*Bucket policy JSON/ }),
     ).toBeVisible();
     await expect(
-      page.getByText(/This storage can create presigned URLs/),
+      page.getByText(
+        /This bucket has a public endpoint, so registries can use redirect delivery/,
+      ),
     ).toBeVisible();
   });
 
@@ -232,7 +234,6 @@ test.describe("public endpoint", () => {
       /Remove the user name and password/,
     ],
     ["ftp://storage.example.com", /Use an https address/],
-    ["https://localhost", /Use a different host/],
   ] as const)
     test(`refuses ${value} before anything is sent`, async ({ page }) => {
       const world = newStorageWorld();
@@ -385,7 +386,7 @@ test.describe("edit", () => {
     ).toHaveCount(0);
   });
 
-  test("says when the storage can't create presigned URLs", async ({
+  test("says when the storage has no public endpoint to sign links for", async ({
     page,
   }) => {
     await mockStorage(
@@ -394,7 +395,9 @@ test.describe("edit", () => {
     );
     await page.goto(BASE);
     await expect(
-      page.getByText(/This storage can't create presigned URLs/),
+      page.getByText(
+        /This bucket has no public endpoint, so registries stream downloads through Kurra/,
+      ),
     ).toBeVisible();
   });
 });

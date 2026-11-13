@@ -22,11 +22,11 @@ export const controlVariants = cva(
 );
 
 export const trackVariants = cva(
-  "relative h-slider-track grow rounded-pill border border-border-control bg-bg-subtle group-data-[disabled]/sld:border-dashed group-data-[disabled]/sld:border-border-disabled group-data-[disabled]/sld:bg-bg-disabled",
+  "relative h-slider-track grow rounded-sm border border-border-control bg-bg-subtle group-data-[disabled]/sld:border-dashed group-data-[disabled]/sld:border-border-disabled group-data-[disabled]/sld:bg-bg-disabled",
 );
 
 export const rangeVariants = cva(
-  "absolute inset-y-0 rounded-pill bg-brand group-data-[disabled]/sld:bg-fg-disabled",
+  "absolute inset-y-0 rounded-sm bg-brand group-data-[disabled]/sld:bg-fg-disabled",
 );
 
 export const tickVariants = cva(

@@ -295,7 +295,10 @@ describe("secret-reveal", () => {
     });
     expect(writeText).toHaveBeenCalledWith(SECRET);
     expect(copy()).toHaveAttribute("data-state", "copied");
-    expect(screen.getAllByText("Copied").length).toBeGreaterThan(0);
+    expect(copy().querySelector("[data-text]")).toHaveAttribute(
+      "data-text",
+      "Copied",
+    );
     expect(region().textContent).toBe("Token copied");
     expect(region().textContent).not.toContain(REST);
     act(() => {

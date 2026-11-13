@@ -7,8 +7,6 @@ import { preloadCodeHighlighter } from "./code-block.highlight";
 import { CodeBlock } from "./index";
 import type { CodeLanguage } from "./code-block.types";
 
-// The specimen draws glyphs with its stand-in sprite; production uses lucide.
-const MASK = ["svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 
 const NPMRC = [
@@ -142,15 +140,7 @@ const LONG = `url=https://kurra.acme.example/maven/platform-team/releases/${"seg
 export const states = defineStates([
   {
     id: "default-tabbed",
-    knownSpecDefect: {
-      pixels: 2210,
-      pixelsByWidth: { 360: 1360 },
-      specSelector: ".x-code-block-body .k-kw, .k-str, .k-num",
-      reason:
-        "The specimen hand-colors tokens (a key without its equals sign, a URL as a string, true as a number) that the Shiki ini grammar of the contract does not emit; the real highlighter is honest here. The Wrap and Copy buttons also sit off: copy-control keeps one width for Copy and Copied (CPY-08) where the specimen button changes width, and below 480 the contract adds the More actions overflow trigger where the specimen simply hides Wrap.",
-    },
     label: "default, tabbed, line numbers",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Ready langs={["ini", "xml"]}>
@@ -169,16 +159,8 @@ export const states = defineStates([
   },
   {
     id: "copy-hover",
-    knownSpecDefect: {
-      pixels: 660,
-      pixelsByWidth: { 360: 0 },
-      specSelector: ".x-code-block-btn",
-      reason:
-        "copy-control keeps one width for Copy and Copied (CPY-08); the specimen .x-code-block-btn changes width with its text, so the button box and label sit a few pixels off.",
-    },
     label: "copy hover",
     interaction: "hover",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <TooltipProvider delayDuration={3_600_000}>
@@ -195,16 +177,8 @@ export const states = defineStates([
   },
   {
     id: "copy-focus-visible",
-    knownSpecDefect: {
-      pixels: 620,
-      pixelsByWidth: { 360: 0 },
-      specSelector: ".x-code-block-btn",
-      reason:
-        "copy-control keeps one width for Copy and Copied (CPY-08); the specimen .x-code-block-btn changes width with its text, so the focus ring and label sit a few pixels off.",
-    },
     label: "copy focus-visible",
     interaction: "focus-visible",
-    mask: MASK,
     widths: WIDTHS,
     render: () => {
       suppressTooltipFocus(600_000);
@@ -222,15 +196,7 @@ export const states = defineStates([
   },
   {
     id: "copied",
-    knownSpecDefect: {
-      pixels: 245,
-      pixelsByWidth: { 360: 0 },
-      specSelector: ".x-code-block-btn.is-copied",
-      reason:
-        "copy-control colors Copied with the Allowed verdict token (CPY-08); the specimen draws it in --fg-default.",
-    },
     label: "copied (1.6s)",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Drive>
@@ -283,12 +249,6 @@ export const states = defineStates([
   },
   {
     id: "inline",
-    knownSpecDefect: {
-      pixels: 1070,
-      specSelector: ".x-code-block-inline",
-      reason:
-        "The specimen sets 12.5px, a size no token has; the contract resolves open question 3 to text-mono-small (12px), so every glyph after the first chip is shifted.",
-    },
     label: "inline code",
     widths: WIDTHS,
     render: () => (

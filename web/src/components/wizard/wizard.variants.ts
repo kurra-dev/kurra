@@ -56,7 +56,7 @@ export type NodeTone = NonNullable<VariantProps<typeof nodeClass>["node"]>;
 export const compactClass = "mb-5 hidden @max-cq-md/x-wizard:block";
 export const compactTitleClass = "text-body-strong text-fg-default";
 export const barClass =
-  "mt-2 h-1 overflow-hidden rounded-pill bg-bg-subtle forced-colors:border forced-colors:border-[ButtonBorder]";
+  "mt-2 h-1 overflow-hidden rounded-sm bg-bg-subtle forced-colors:border forced-colors:border-[ButtonBorder]";
 export const fillClass =
   "h-full w-full bg-brand [transform:translateX(calc((var(--x-p,0)-1)*100%))] transition-transform duration-slow ease-std forced-colors:bg-[Highlight]";
 

@@ -17,8 +17,6 @@ import { createToastStore, type ToastStore } from "./toast.store";
 
 // The frame, the page bars, the scrim, the dialog and the safe-area band are owned by other components or by
 // the specimen page and are re-drawn here with utilities as scaffolding. The toast items and the region are real.
-// mask: the specimen draws glyphs with its stand-in sprite; production uses lucide.
-const MASK = [":not(.invisible) > svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 
 const approved = (
@@ -299,7 +297,6 @@ export const states = defineStates([
     label: "success (5 s), success with Undo (10 s), info (5 s)",
     render: () => <Plain />,
     widths: WIDTHS,
-    mask: MASK,
   },
   {
     id: "undo-focused-error",
@@ -307,27 +304,23 @@ export const states = defineStates([
     render: () => <Failure />,
     interaction: "focus-visible",
     widths: WIDTHS,
-    mask: MASK,
   },
   {
     id: "stack-of-3",
     label: "stack of 3, bottom-left, 4th queued (auto: full width under 480)",
     render: () => <Stacked />,
     widths: WIDTHS,
-    mask: MASK,
   },
   {
     id: "phone",
     label: "phone 360 x 420: above the safe area",
     render: () => <Phone />,
     widths: WIDTHS,
-    mask: MASK,
   },
   {
     id: "above-dialog",
     label: "above a dialog: toast layer above scrim",
     render: () => <AboveDialog />,
     widths: WIDTHS,
-    mask: MASK,
   },
 ]);

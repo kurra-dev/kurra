@@ -19,9 +19,6 @@ import {
 } from "./index";
 import { tooltipVariants } from "./tooltip.variants";
 
-// mask: the specimen draws glyphs with its 16-unit stand-in sprite; production uses lucide (see icon.states.tsx).
-const MASK = ["svg.lucide"];
-
 // Hosts owned by icon-button and button, re-drawn with utilities as scaffolding.
 const iconBtn =
   "inline-flex size-control shrink-0 items-center justify-center rounded-control border border-transparent bg-transparent text-fg-muted";
@@ -76,7 +73,6 @@ export const states = defineStates([
     id: "closed",
     label: "closed",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Cell>
         <Tooltip kind="name">
@@ -92,7 +88,6 @@ export const states = defineStates([
     id: "pending",
     label: "pending, 0 to 500ms",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Cell>
         <Tooltip kind="name">
@@ -113,7 +108,6 @@ export const states = defineStates([
     id: "open-hover-top",
     label: "open on hover, top",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Cell>
         <Tip>Copy install command</Tip>
@@ -125,7 +119,6 @@ export const states = defineStates([
     id: "open-focus",
     label: "open on focus (0ms)",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Cell>
         <Tip>Copy install command</Tip>
@@ -141,7 +134,6 @@ export const states = defineStates([
     id: "flipped-below",
     label: "flipped below",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Cell>
         <IconBtn name="external-link" label="Open in registry" />
@@ -153,7 +145,6 @@ export const states = defineStates([
     id: "shifted-edge",
     label: "shifted at the edge (8px)",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <div className={cn(fix, "w-full items-start")}>
         <div className="ml-2 max-w-full">
@@ -167,7 +158,6 @@ export const states = defineStates([
     id: "permission",
     label: "permission, aria-disabled",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Cell>
         <Tip>Requires upstreams:write</Tip>
@@ -181,7 +171,6 @@ export const states = defineStates([
     id: "truncated-mono",
     label: "truncated value, mono",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Cell>
         <Tip mono>{DIGEST}</Tip>

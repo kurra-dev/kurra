@@ -25,8 +25,6 @@ import {
 } from "./index";
 
 const WIDTHS = [360, 840, 1280];
-// mask: the specimen draws glyphs with its stand-in sprite; production uses lucide. Interiors only.
-const MASK = ["svg.lucide"];
 const noop = () => undefined;
 
 // Scaffold: the specimen's `.x-data1-pbox`, the page container `vp` the strip reads (under 720: overflow).
@@ -191,16 +189,8 @@ function LoadDemo() {
 export const states = defineStates([
   {
     id: "flush-comfortable",
-    knownSpecDefect: {
-      pixels: 401,
-      pixelsByTheme: { light: 401, dark: 121 },
-      specSelector: ".x-data1-ph .k-btn, .x-data1-pf .k-btn",
-      reason:
-        "The specimen draws Open all with the --border-strong edge on the --bg-subtle strip (fails G-15, BTN-04) and Next without the 64px button minimum; the real Button uses --border-strong-subtle there and keeps --btn-min-w.",
-    },
     label: "flush, comfortable (header strip, list, footer strip)",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Vp>
         <Panel variant="flush">
@@ -225,16 +215,8 @@ export const states = defineStates([
   },
   {
     id: "padded-compact",
-    knownSpecDefect: {
-      pixels: 138,
-      pixelsByTheme: { light: 138, dark: 96 },
-      specSelector: ".x-data1-panel .k-btn",
-      reason:
-        "The specimen .k-btn Edit has no minimum width; the real Button keeps --btn-min-w (64px), which centres the short label further left.",
-    },
     label: "padded, compact (Cache settings)",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Vp>
         <Panel density="compact">
@@ -265,7 +247,6 @@ export const states = defineStates([
     label:
       "collapsible: expanded, and collapsed with Count badge kept (click to toggle)",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Vp grid>
         <Panel collapsible>
@@ -293,7 +274,6 @@ export const states = defineStates([
     id: "locked",
     label: "locked (enterprise feature)",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Vp>
         <Panel
@@ -310,16 +290,8 @@ export const states = defineStates([
   },
   {
     id: "loading-error",
-    knownSpecDefect: {
-      pixels: 2424,
-      pixelsByTheme: { light: 2108, dark: 2424 },
-      specSelector: ".x-data1-sk, .x-data1-alert",
-      reason:
-        "The specimen skeleton bars carry a shimmer gradient (SKL-04 forbids it) and its error row is a hand-made .x-data1-alert (12px padding, solid verdict border, warn glyph); the real InlineAlert has 16px padding, a 40 percent border and the error glyph.",
-    },
     label: "loading and error",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <HoldReady ms={400}>
         <Vp grid>
@@ -344,16 +316,8 @@ export const states = defineStates([
   },
   {
     id: "narrow-actions",
-    knownSpecDefect: {
-      pixels: 264,
-      pixelsByTheme: { light: 264, dark: 5 },
-      specSelector: ".x-data1-ph .k-btn",
-      reason:
-        "The specimen draws Open all with the --border-strong edge on the --bg-subtle strip (fails G-15, BTN-04); the real Button uses --border-strong-subtle there.",
-    },
     label: "under 720px container: primary plus overflow",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Vp>
         <Panel>

@@ -26,9 +26,6 @@ import type {
   WizardStepState,
 } from "./wizard.types";
 
-// mask: the specimen draws check, warning, dash and lock with its stand-in sprite; production uses lucide.
-// Only glyph interiors are blanked, the node box, ring and colors are compared.
-const MASK = ["svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 
 // Scaffolding: the specimen draws each state as a one-item list with no connector.
@@ -205,7 +202,6 @@ export const states = defineStates([
     id: "complete",
     label: "complete",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Cell
         label="complete"
@@ -221,7 +217,6 @@ export const states = defineStates([
     id: "current",
     label: "current",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Cell
         label="current"
@@ -237,7 +232,6 @@ export const states = defineStates([
     id: "upcoming",
     label: "upcoming",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Cell
         label="upcoming"
@@ -252,7 +246,6 @@ export const states = defineStates([
     id: "error",
     label: "error",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Cell
         label="error"
@@ -267,7 +260,6 @@ export const states = defineStates([
     id: "locked",
     label: "locked (token shown)",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Cell
         label="locked (token shown)"
@@ -283,7 +275,6 @@ export const states = defineStates([
     id: "skipped",
     label: "skipped (optional)",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Cell
         label="skipped (optional)"

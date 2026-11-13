@@ -22,7 +22,7 @@ export const rowClass = cn(
   "grid-cols-[32px_minmax(0,1fr)_auto] [grid-template-areas:'z_l_t']",
   "pointer-coarse:grid-cols-[var(--target-touch)_minmax(0,1fr)_auto]",
   "bg-transparent text-fg-default transition-colors duration-fast ease-std",
-  "hover:bg-bg-subtle data-[selected]:bg-brand-tint data-[selected]:hover:bg-brand-tint",
+  "hover:bg-bg-subtle data-[selected]:bg-brand-row data-[selected]:shadow-[inset_2px_0_0_var(--brand)] data-[selected]:hover:bg-brand-row",
   "data-[unavailable]:cursor-not-allowed data-[unavailable]:border-dashed data-[unavailable]:border-border-disabled data-[unavailable]:text-fg-disabled data-[unavailable]:hover:bg-transparent",
   "group-focus-visible/item:[outline:var(--focus-w)_solid_var(--brand)] group-focus-visible/item:[outline-offset:calc(-1*var(--focus-w))]",
   "forced-colors:data-[selected]:border-[Highlight] forced-colors:data-[unavailable]:text-[GrayText]",
@@ -32,11 +32,11 @@ export const rowClass = cn(
 );
 
 export const zoneClass =
-  "grid [grid-area:z] place-items-center self-stretch text-fg-muted group-data-[selected]/row:text-brand group-data-[unavailable]/row:text-fg-disabled";
+  "grid [grid-area:z] place-items-center self-stretch text-fg-muted group-data-[selected]/row:text-fg-default group-data-[unavailable]/row:text-fg-disabled";
 export const chevronClass =
   "transition-transform duration-fast ease-std group-data-[open]/row:rotate-90";
 export const dotClass =
-  "size-[6px] rounded-pill bg-fg-subtle group-data-[selected]/row:bg-brand group-data-[unavailable]/row:bg-fg-disabled";
+  "size-[6px] rounded-pill bg-fg-subtle group-data-[selected]/row:bg-fg-default group-data-[unavailable]/row:bg-fg-disabled";
 
 // The hidden bold copy reserves the selected width (TRE-10, G-83).
 const boldCopy =
@@ -56,7 +56,7 @@ export const countClass =
   "group-data-[unavailable]/row:bg-bg-disabled group-data-[unavailable]/row:text-fg-disabled";
 
 const markerBase =
-  "absolute inset-y-0 left-2 items-center text-mono-small text-fg-subtle";
+  "absolute inset-y-0 left-2 items-center text-mono-small text-fg-subtle before:content-[attr(data-depth)]";
 export const markerClass = (level: number) =>
   cn(markerBase, level >= 9 ? "flex" : "hidden @max-cq-sm/vp:flex");
 

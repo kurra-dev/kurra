@@ -2,14 +2,10 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { mockApi } from "./fixtures/shell";
 
-const COUNT_PATHS = [
-  /\/tenants\/t1\/registries\?kind=mirror&state=active&limit=200$/,
-  /\/tenants\/t1\/registries\?kind=hosted&state=active&limit=200$/,
-  /\/tenants\/t1\/upstream-credentials$/,
-  /\/tenants\/t1\/users\?limit=200$/,
-  /\/tenants\/t1\/tokens\?limit=200$/,
-  /\/organizations\/o1\/tenants$/,
-];
+// The menu's counts: one request for everything the tenant counts, and the organization's tenant count.
+const TENANT_COUNTS = /\/tenants\/t1\/counts$/;
+const ORG_TENANTS = /\/organizations\/o1\/tenants\?limit=200$/;
+const COUNT_PATHS = [TENANT_COUNTS, ORG_TENANTS];
 
 async function setup(
   page: Page,
@@ -32,7 +28,8 @@ test.describe("menu counts", () => {
     page,
   }) => {
     const seen: string[] = [];
-    page.on("request", (r) => {
+    // Completed requests only: StrictMode's dev remount aborts the first fetch and starts it again.
+    page.on("requestfinished", (r) => {
       const u = new URL(r.url());
       if (u.pathname.startsWith("/api/")) seen.push(u.pathname + u.search);
     });
@@ -53,7 +50,9 @@ test.describe("menu counts", () => {
       expect(n, String(re)).toBeLessThanOrEqual(1);
     }
     // The badges did load (the assertion above is not vacuous).
-    expect(seen.filter((p) => COUNT_PATHS[0]!.test(p)).length).toBe(1);
+    for (const re of COUNT_PATHS) {
+      expect(seen.filter((p) => re.test(p)).length, String(re)).toBe(1);
+    }
   });
 
   test("a narrow viewport with the drawer closed requests no count lists", async ({
@@ -68,12 +67,8 @@ test.describe("menu counts", () => {
     await page.goto("/dashboard/packages");
     await expect(page.locator('[data-slot="shell"]')).toBeVisible();
     await page.waitForLoadState("networkidle");
-    // The mirrors list is the Search page's own (cold-start checklist), so it is not a menu request.
-    const menuOnly = COUNT_PATHS.filter(
-      (re) =>
-        !re.test("/tenants/t1/registries?kind=mirror&state=active&limit=200"),
-    );
-    for (const re of menuOnly) {
+    // The tenant counts are also the Search page's own (cold-start checklist), so only the tenant count is menu-only.
+    for (const re of [ORG_TENANTS]) {
       expect(
         seen.filter((p) => re.test(p)),
         String(re),

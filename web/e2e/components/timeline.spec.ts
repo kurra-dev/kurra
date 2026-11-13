@@ -67,7 +67,7 @@ test.describe("timeline browser behavior", () => {
     }
   });
 
-  test("P1 TML-07 [viewport]: the details indent stays disc plus 12px (the specimen shows it at 360; the contract's under 480 drop is a spec conflict, HANDOFFS)", async ({
+  test("P1 TML-07 [viewport]: the details indent stays disc plus 12px (the specimen shows it at 360; the contract's under 480 drop is a spec conflict)", async ({
     page,
   }) => {
     for (const container of [328, 479, 480, 719, 720]) {
@@ -355,7 +355,8 @@ test.describe("timeline browser behavior", () => {
     const uses = src
       .split("\n")
       .filter((l) => /verdict-(allow|quarantine|block|scan)/.test(l));
-    expect(uses).toHaveLength(4);
+    // allowed, quarantined, blocked (the scanning verdict was removed).
+    expect(uses).toHaveLength(3);
     const map = src.slice(
       src.indexOf("const verdictColor"),
       src.indexOf("};", src.indexOf("const verdictColor")),

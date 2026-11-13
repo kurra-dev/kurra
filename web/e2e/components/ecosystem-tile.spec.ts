@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 
+import { ECOSYSTEM_IDS } from "../../src/components/ecosystem-tile/ecosystem-tile.registry";
 import { openState, visualSuite } from "../support/visual";
 
 visualSuite("ecosystem-tile");
@@ -7,12 +8,12 @@ visualSuite("ecosystem-tile");
 const SIZES = { sm: [20, 12], md: [24, 16], lg: [32, 20] } as const;
 
 test.describe("ecosystem-tile browser behavior", () => {
-  test("P1 ECO-01 ECO-02 ECO-03: 13 glyphs x 3 sizes x default, selected, disabled: tile and glyph boxes, colors", async ({
+  test("P1 ECO-01 ECO-02 ECO-03: every glyph x 3 sizes x default, selected, disabled: tile and glyph boxes, colors", async ({
     page,
   }) => {
     await openState(page, { slug: "ecosystem-tile", stateId: "matrix" });
     const marks = page.locator('[data-slot="ecosystem-tile-mark"]');
-    expect(await marks.count()).toBe(13 * 3 * 3);
+    expect(await marks.count()).toBe(ECOSYSTEM_IDS.length * 3 * 3);
     const info = await marks.evaluateAll((els) =>
       els.map((el) => {
         const r = el.getBoundingClientRect();
@@ -53,9 +54,10 @@ test.describe("ecosystem-tile browser behavior", () => {
         await cssVar("--bg-subtle", "backgroundColor"),
         await cssVar("--fg-muted", "color"),
       ],
+      // The tile is always neutral: selection is shown by the surface it sits on.
       selected: [
-        await cssVar("--brand-tint", "backgroundColor"),
-        await cssVar("--brand", "color"),
+        await cssVar("--bg-subtle", "backgroundColor"),
+        await cssVar("--fg-muted", "color"),
       ],
       disabled: [
         await cssVar("--bg-disabled", "backgroundColor"),
@@ -201,18 +203,26 @@ test.describe("ecosystem-tile browser behavior", () => {
     await expect(page.getByRole("tooltip")).toHaveText("Terraform");
   });
 
-  test("ancestor data-selected selects the tile", async ({ page }) => {
+  test("ancestor data-selected leaves the tile neutral", async ({ page }) => {
     await openState(page, { slug: "ecosystem-tile", stateId: "selected-card" });
     const r = await page
       .locator('[data-slot="ecosystem-tile-mark"]')
       .evaluate((el) => {
         const p = document.createElement("span");
-        p.style.color = "var(--brand)";
+        p.style.color = "var(--fg-muted)";
+        p.style.backgroundColor = "var(--bg-subtle)";
         document.body.appendChild(p);
-        const brand = getComputedStyle(p).color;
+        const want = getComputedStyle(p);
+        const out = {
+          color: getComputedStyle(el).color,
+          bg: getComputedStyle(el).backgroundColor,
+          muted: want.color,
+          subtle: want.backgroundColor,
+        };
         p.remove();
-        return { color: getComputedStyle(el).color, brand };
+        return out;
       });
-    expect(r.color).toBe(r.brand);
+    expect(r.color).toBe(r.muted);
+    expect(r.bg).toBe(r.subtle);
   });
 });

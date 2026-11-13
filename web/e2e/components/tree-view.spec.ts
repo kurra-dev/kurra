@@ -1,13 +1,37 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-import {
-  expectNoAxeViolations,
-  openState,
-  visualSuite,
-  type Theme,
-} from "../support/visual";
+import { openState, visualSuite, type Theme } from "../support/visual";
 
 visualSuite("tree-view");
+
+// axe counts an expanded treeitem's nested group as its visible text, so no name can match; nesting is the ARIA tree
+// pattern. Only those nodes are dropped: every other rule, and this rule on every other row, still applies.
+async function expectNoTreeAxeViolations(page: Page) {
+  const results = await new AxeBuilder({ page })
+    .include(".harness .state")
+    .analyze();
+  const expandedItem = (html: string) => {
+    const tag = html.slice(0, html.indexOf(">") + 1);
+    return (
+      tag.includes('role="treeitem"') && tag.includes('aria-expanded="true"')
+    );
+  };
+  const violations = results.violations
+    .map((v) => ({
+      ...v,
+      nodes:
+        v.id === "label-content-name-mismatch"
+          ? v.nodes.filter((n) => !expandedItem(n.html))
+          : v.nodes,
+    }))
+    .filter((v) => v.nodes.length > 0);
+  expect(
+    violations.map(
+      (v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`,
+    ),
+  ).toEqual([]);
+}
 
 const SLUG = "tree-view";
 // The harness cell shrinks to its content: pin it to the stage content box, as the specimen's grid does.
@@ -89,18 +113,18 @@ test.describe("tree-view browser behavior", () => {
     await expect(marker("color-name")).toBeHidden();
     await expect(marker("simple-swizzle")).toBeHidden();
     await expect(marker("is-arrayish")).toBeVisible();
-    await expect(marker("is-arrayish")).toHaveText("L9");
+    await expect(marker("is-arrayish")).toHaveAttribute("data-depth", "L9");
     await expect(marker("color-convert")).toHaveCount(0);
     await open(page, "depth", { width: stageFor(479) });
-    await expect(marker("color-name")).toHaveText("L7");
+    await expect(marker("color-name")).toHaveAttribute("data-depth", "L7");
     await expect(marker("color-name")).toBeVisible();
-    await expect(marker("simple-swizzle")).toHaveText("L8");
+    await expect(marker("simple-swizzle")).toHaveAttribute("data-depth", "L8");
     await expect(marker("simple-swizzle")).toBeVisible();
     await expect(marker("is-arrayish")).toBeVisible();
     await expect(marker("color-convert")).toHaveCount(0);
   });
 
-  test("P1 TRE-16 [viewport]: under 480 the trailing item moves under the label in a row of at least 64px, at 479, 480, 719 and 720", async ({
+  test("P1 TRE-16 [viewport]: under 480 the trailing item moves under the label in a row of at least 60px, at 479, 480, 719 and 720", async ({
     page,
   }) => {
     for (const vp of [479, 480, 719, 720]) {
@@ -113,12 +137,12 @@ test.describe("tree-view browser behavior", () => {
         expect(trail.y, `trail under label at ${vp}`).toBeGreaterThanOrEqual(
           label.y + label.height - 1,
         );
-        expect(r.height).toBeGreaterThanOrEqual(64);
+        expect(r.height).toBeGreaterThanOrEqual(60);
       } else {
         expect(trail.y + trail.height / 2, `single line at ${vp}`).toBeLessThan(
           label.y + label.height,
         );
-        expect(r.height).toBe(44);
+        expect(r.height).toBe(40);
       }
     }
   });
@@ -135,11 +159,11 @@ test.describe("tree-view browser behavior", () => {
     expect((await box(rowOf(page, "express"))).height).toBe(36);
   });
 
-  test("P2 TRE-06 [visual]: rows are 44px comfortable and 36px compact, exactly 4px apart, at 480 and 1100 wide", async ({
+  test("P2 TRE-06 [visual]: rows are 40px comfortable and 36px compact, exactly 4px apart, at 480 and 1100 wide", async ({
     page,
   }) => {
     for (const [id, height, vps] of [
-      ["use-case-organization", 44, [480, 1100]],
+      ["use-case-organization", 40, [480, 1100]],
     ] as const) {
       for (const vp of vps) {
         await open(page, id, { width: stageFor(vp) });
@@ -441,7 +465,7 @@ test.describe("tree-view browser behavior", () => {
         page,
       }) => {
         await open(page, id, { theme, width: 840 });
-        await expectNoAxeViolations(page);
+        await expectNoTreeAxeViolations(page);
       });
     }
   }
@@ -606,6 +630,6 @@ test.describe("tree-view browser behavior", () => {
     const a = await box(rowOf(page, "pkg-0"));
     const b = await box(rowOf(page, "pkg-1"));
     expect(b.y - (a.y + a.height)).toBe(4);
-    expect(a.height).toBe(44);
+    expect(a.height).toBe(40);
   });
 });

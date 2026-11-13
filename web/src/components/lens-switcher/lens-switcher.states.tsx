@@ -7,8 +7,6 @@ import type { LensId, LensOption } from "./lens-switcher.types";
 
 // No 360: a state cell at 360 is a 328px `vp`, where the switcher is icon-only by design (LNS-07).
 const WIDTHS = [840, 1280];
-// Glyph interiors differ from the specimen's stand-in sprite by design (CONTRIBUTING, masking).
-const GLYPH_MASK = ["svg.lucide"];
 
 const three: readonly [LensOption, LensOption, LensOption] = [
   { id: "list" },
@@ -85,7 +83,6 @@ export const states = defineStates([
     id: "default",
     label: "default (List selected)",
     widths: WIDTHS,
-    mask: GLYPH_MASK,
     render: () => <Controlled initial="list" />,
   },
   {
@@ -93,7 +90,6 @@ export const states = defineStates([
     label: "hover",
     widths: WIDTHS,
     interaction: "hover",
-    mask: GLYPH_MASK,
     render: () => (
       <Target>
         <Controlled initial="list" />
@@ -106,7 +102,6 @@ export const states = defineStates([
     widths: WIDTHS,
     // Roving tabindex: Tab reaches only the selected lens, so the ring on the second is programmatic.
     interaction: "focus",
-    mask: GLYPH_MASK,
     render: () => (
       <Target>
         <Controlled initial="list" />
@@ -117,14 +112,12 @@ export const states = defineStates([
     id: "selected-timeline",
     label: "selected: Timeline",
     widths: WIDTHS,
-    mask: GLYPH_MASK,
     render: () => <Controlled initial="timeline" />,
   },
   {
     id: "unavailable",
     label: "disabled segment",
     widths: WIDTHS,
-    mask: GLYPH_MASK,
     render: () => (
       <Controlled
         initial="list"
@@ -143,7 +136,6 @@ export const states = defineStates([
     id: "two-lenses",
     label: "two lenses",
     widths: WIDTHS,
-    mask: GLYPH_MASK,
     render: () => (
       <Controlled initial="table" lenses={[{ id: "list" }, { id: "table" }]} />
     ),

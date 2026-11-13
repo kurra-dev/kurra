@@ -13,7 +13,7 @@ const fill = async (page: Page, text: string) => {
   await control(page).fill(text);
 };
 
-// Outer height in the specimen: 3 rows + 2 x space-2 padding + 2px border + the specimen's 2px (see the handoff notes).
+// Outer height in the specimen: 3 rows + 2 x space-2 padding + 2px border + the specimen's 2px.
 const MIN = 80;
 const MAX_10 = 218;
 const MAX_6 = 138;
@@ -86,7 +86,7 @@ test.describe("textarea rows (TXA-02)", () => {
     const before = await gap();
     await fill(page, "a".repeat(400));
     await expect(page.locator('[data-slot="textarea-counter"]')).toHaveText(
-      "400 / 500",
+      "400 of 500 characters",
     );
     expect(await gap()).toBe(before);
   });

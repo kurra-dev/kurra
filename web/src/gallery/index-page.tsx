@@ -4,7 +4,7 @@ import { harnessUrl } from "./params";
 import { loadAllStates } from "./registry";
 import { DEFAULT_THEMES, DEFAULT_WIDTHS, type StateDef } from "./types";
 
-/** `/`: every component and state, with links to the isolated harness and the compare page. */
+/** `/`: every component and state, with links to the isolated harness. */
 export function IndexPage() {
   const [all, setAll] = useState<Record<string, StateDef[]> | null>(null);
   useEffect(() => {
@@ -41,17 +41,6 @@ export function IndexPage() {
                   >
                     {s.label}
                   </a>
-                  {s.visual === false ? null : (
-                    <>
-                      {" "}
-                      <a
-                        href={`/compare.html?c=${slug}&s=${s.id}`}
-                        aria-label={`Compare ${s.label}`}
-                      >
-                        (compare)
-                      </a>
-                    </>
-                  )}
                 </li>
               );
             })}

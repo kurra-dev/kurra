@@ -85,7 +85,7 @@ test.describe("tag-input browser behavior", () => {
       });
       expect(m.text, `${w}`).toBe(120);
       // 120 monospace characters need 3 or more lines in 320px (about 37 characters per line):
-      // the contract's "2 lines maximum" only holds at 640 (HANDOFFS, spec feedback).
+      // the contract's "2 lines maximum" only holds at 640.
       if (w === 640) expect(m.lines, `${w}`).toBe(2);
       else expect(m.lines, `${w}`).toBeGreaterThan(2);
       expect(m.overflow).toBe("clip");
@@ -417,7 +417,7 @@ test.describe("tag-input browser behavior", () => {
     await expect(input(page)).toHaveAttribute("readonly", "");
     await expect(input(page)).toHaveAttribute("aria-disabled", "true");
     await expect(page.locator('[data-slot="tag-input-status"]')).toHaveText(
-      "20 entries is the limit.",
+      "The limit is 20 entries.",
     );
   });
 

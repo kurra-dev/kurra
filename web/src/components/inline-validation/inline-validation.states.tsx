@@ -4,9 +4,6 @@ import { defineStates } from "@/gallery/types";
 
 import { InlineValidation } from "./index";
 
-// mask: the specimen draws glyphs with its stand-in sprite; production uses lucide (see icon.states.tsx).
-const MASK = ["svg.lucide"];
-
 // Scaffolding: the card, label, text input and help slot belong to field and text-input.
 const card =
   "grid w-full min-w-0 gap-2 rounded-panel border border-border-default bg-bg-surface p-4";
@@ -72,7 +69,6 @@ export const states = defineStates([
   {
     id: "error-after-blur",
     label: "error after blur",
-    mask: MASK,
     render: () => (
       <Card label="Token name" value="ci token" invalid describedBy="m-err">
         <InlineValidation id="m-err" tone="error" className={slot}>
@@ -84,7 +80,6 @@ export const states = defineStates([
   {
     id: "error-focused",
     label: "error, focused (live validation after the first error)",
-    mask: MASK,
     render: () => (
       <Card label="Token name" value="ci token" invalid describedBy="m-errf">
         <InlineValidation id="m-errf" tone="error" className={slot}>
@@ -96,7 +91,6 @@ export const states = defineStates([
   {
     id: "warning",
     label: "warning (allowed, risky)",
-    mask: MASK,
     render: () => (
       <Card label="Expiry" value="Never" describedBy="m-warn">
         <InlineValidation id="m-warn" tone="warning" className={slot}>
@@ -108,7 +102,6 @@ export const states = defineStates([
   {
     id: "pending",
     label: "pending (async check on blur)",
-    mask: MASK,
     render: () => (
       <Card
         label="Upstream URL"
@@ -125,7 +118,6 @@ export const states = defineStates([
   {
     id: "success",
     label: "success (async only)",
-    mask: MASK,
     render: () => (
       <Card
         label="Upstream URL"
@@ -141,7 +133,6 @@ export const states = defineStates([
   {
     id: "long-message-wraps",
     label: "long message wraps, never truncates",
-    mask: MASK,
     render: () => (
       <Card
         label="Name"

@@ -791,7 +791,7 @@ describe("shell", () => {
       resize(w);
       expect(
         screen.getByRole("button", {
-          name: "Organization Acme Corp, tenant platform-team",
+          name: "Acme Corp, platform-team: switch organization or tenant",
         }),
       ).toBeVisible();
     }
@@ -801,9 +801,7 @@ describe("shell", () => {
     it("V20 SHL-16 [unit] choosing a Tenant calls onScopeChange with no dialog and announces once when the prop changes", async () => {
       const onScopeChange = vi.fn();
       const { user, rerenderShell } = renderShell({ props: { onScopeChange } });
-      await user.click(
-        screen.getByRole("button", { name: /^Organization Acme Corp/ }),
-      );
+      await user.click(screen.getByRole("button", { name: /^Acme Corp, / }));
       const popover = await screen.findByRole("dialog", {
         name: "Switch organization or tenant",
       });
@@ -867,7 +865,7 @@ describe("shell", () => {
         props: { scope: { ...fixtureScope, organizations: undefined } },
       });
       await first.user.click(
-        screen.getByRole("button", { name: /^Organization Acme Corp/ }),
+        screen.getByRole("button", { name: /^Acme Corp, / }),
       );
       await screen.findByRole("dialog", {
         name: "Switch organization or tenant",
@@ -877,7 +875,7 @@ describe("shell", () => {
       first.unmount();
       const both = renderShell();
       await both.user.click(
-        screen.getByRole("button", { name: /^Organization Acme Corp/ }),
+        screen.getByRole("button", { name: /^Acme Corp, / }),
       );
       await screen.findByRole("dialog", {
         name: "Switch organization or tenant",

@@ -327,12 +327,15 @@ export function CopyControl(props: CopyControlProps) {
           <span className={cn(state === "copied" && "invisible")}>
             {shortLabel}
           </span>
+          {/* A status, not the label: generated content keeps it out of the label's visible text (WCAG 2.5.3); the result is announced. */}
           <span
             aria-hidden="true"
-            className={cn(state !== "copied" && "invisible")}
-          >
-            {messages.copiedLabel}
-          </span>
+            data-text={messages.copiedLabel}
+            className={cn(
+              "before:content-[attr(data-text)]",
+              state !== "copied" && "invisible",
+            )}
+          />
         </span>
       ) : (
         glyphEl

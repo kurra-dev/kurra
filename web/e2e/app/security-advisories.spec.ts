@@ -23,11 +23,9 @@ async function theme(page: Page, value: "light" | "dark") {
 }
 
 async function expectNoAxeViolations(page: Page) {
-  // The shell owns the main landmark; this page renders inside it. Its scope button's name ("Organization X, tenant
-  // Y") does not contain its visible text: a shell defect, out of this page's reach.
+  // The shell owns the main landmark; this page renders inside it.
   const results = await new AxeBuilder({ page })
     .disableRules(["landmark-one-main", "region"])
-    .exclude("[data-slot=shell-scope]")
     .analyze();
   expect(
     results.violations.map(
@@ -337,9 +335,9 @@ test.describe("filters and paging", () => {
   });
 });
 
-/** The toolbar's filters: label and control of each, as drawn. */
-async function measureFilters(page: Page) {
-  return page.evaluate(() => {
+/** The toolbar's filters (only the open dialog's with `inDialog`): label and control of each, as drawn. */
+async function measureFilters(page: Page, inDialog = false) {
+  return page.evaluate((dialogOnly) => {
     const out: {
       name: string;
       label: DOMRect;
@@ -349,7 +347,9 @@ async function measureFilters(page: Page) {
       labelOnTop: boolean;
     }[] = [];
     const wrappers = document.querySelectorAll<HTMLElement>(
-      "[data-slot=activity-filter], [data-slot=advisories-filter]",
+      ["activity-filter", "advisories-filter"]
+        .map((s) => `${dialogOnly ? "[role=dialog] " : ""}[data-slot=${s}]`)
+        .join(", "),
     );
     for (const w of wrappers) {
       const label = w.querySelector<HTMLElement>("span[aria-hidden=true]");
@@ -375,15 +375,16 @@ async function measureFilters(page: Page) {
       });
     }
     return out;
-  });
+  }, inDialog);
 }
 
-// The toolbar decides by its own width how many filters are inline (at least 1 at 1440 with the shell, 3 at 1700); the
-// rest sit in the Filters drawer, measured there at about 1000.
-for (const [width, inline] of [
-  [1700, 3],
-  [1440, 1],
-  [1000, 0],
+// The toolbar decides by its own width how many filters are inline (at least 1 at 1440 with the shell, 3 at 1700, 1
+// at 1000 beside the rail); the rest sit in the Filters drawer, measured there at 1000. The drawer's scrim covers the
+// inline ones, so only the drawer's are measured then.
+for (const [width, inline, drawer] of [
+  [1700, 3, false],
+  [1440, 1, false],
+  [1000, 1, true],
 ] as const) {
   test.describe(`toolbar layout at ${width}px`, () => {
     test.use({ viewport: { width, height: 900 } });
@@ -397,24 +398,26 @@ for (const [width, inline] of [
         `${BASE}?ecosystem=npm,pypi,cargo&decision=block,allow,not_evaluated&min_severity=moderate`,
       );
       await expect(rows(page).first()).toBeVisible();
-      if (inline === 0) {
-        await page.getByRole("button", { name: /^Filters/ }).click();
-        await expect(page.getByRole("dialog")).toBeVisible();
-        // The drawer slides in: measure once it has settled inside the viewport.
-        await expect
-          .poll(async () =>
-            (await measureFilters(page)).every(
-              (i) => i.wrap.right <= width && i.wrap.left >= 0,
-            ),
-          )
-          .toBe(true);
-        await page.waitForTimeout(300);
-      }
       // The toolbar settles on its tier after the first measure.
       await expect
         .poll(async () => (await measureFilters(page)).length)
         .toBeGreaterThanOrEqual(Math.max(inline, 1));
-      const items = await measureFilters(page);
+      if (drawer) {
+        await page.getByRole("button", { name: /^Filters/ }).click();
+        await expect(page.getByRole("dialog")).toBeVisible();
+        // The drawer slides in: measure once it has settled inside the viewport.
+        await expect
+          .poll(async () => {
+            const inDrawer = await measureFilters(page, true);
+            return (
+              inDrawer.length > 0 &&
+              inDrawer.every((i) => i.wrap.right <= width && i.wrap.left >= 0)
+            );
+          })
+          .toBe(true);
+        await page.waitForTimeout(300);
+      }
+      const items = await measureFilters(page, drawer);
       for (const it of items) {
         expect(it.labelLines, `${it.name} on one line`).toBe(1);
         expect(it.labelOnTop, `${it.name} not covered`).toBe(true);
@@ -424,7 +427,7 @@ for (const [width, inline] of [
       }
       const heights = items.map((i) => Math.round(i.control.height));
       expect(new Set(heights).size, `control heights ${heights}`).toBe(1);
-      if (inline > 0) {
+      if (!drawer) {
         const centers = items.map((i) => i.control.top + i.control.height / 2);
         expect(Math.max(...centers) - Math.min(...centers)).toBeLessThanOrEqual(
           2,

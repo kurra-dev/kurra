@@ -17,7 +17,6 @@ export default defineConfig({
   workers: process.env.CI ? undefined : 3,
   retries: process.env.CI ? 2 : 1,
   reporter: "list",
-  // Screenshots and diffs are written to .visual/out by e2e/support/visual.ts, not test-results.
   use: {
     baseURL,
     trace: "on-first-retry",

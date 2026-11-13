@@ -7,8 +7,6 @@ import { defineStates } from "@/gallery/types";
 
 import { Pagination, type PaginationProps } from "./index";
 
-// mask: the specimen draws chevron and verdict glyphs with its stand-in sprite; production uses lucide.
-const MASK = ["svg.lucide"];
 const WIDTHS = [840, 1280];
 
 // Scaffolding owned by table and inline-alert: the panel, three rows and the error alert.
@@ -188,7 +186,7 @@ const cell = (props: Partial<PaginationProps>, error?: ReactNode) => (
   </Panel>
 );
 
-const STATE = { mask: MASK, widths: WIDTHS };
+const STATE = { widths: WIDTHS };
 
 export const states = defineStates([
   {

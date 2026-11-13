@@ -264,7 +264,7 @@ test.describe("multi-select browser behavior", () => {
       "Scopes",
       "Remove upstreams:read",
       "Remove upstreams:write",
-      "Show 5 more selected",
+      "Show 5 more selected options",
     ]);
     await openLive(page, "live-fill", { width: 512 });
     expect(await names()).toEqual([
@@ -272,7 +272,7 @@ test.describe("multi-select browser behavior", () => {
       "Remove upstreams:read",
       "Remove upstreams:write",
       "Remove governance:read",
-      "Show 4 more selected",
+      "Show 4 more selected options",
     ]);
   });
 

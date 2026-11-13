@@ -73,7 +73,7 @@ async function metrics(page: Page) {
 }
 
 test.describe("dialog browser behavior", () => {
-  test("P1 DLG-04 [viewport]: at 479 the panel is a full-width sheet with 16px top corners and a stacked footer; at 480 it is centered with an inline footer", async ({
+  test("P1 DLG-04 [viewport]: at 479 the panel is a full-width sheet with 12px top corners and a stacked footer; at 480 it is centered with an inline footer", async ({
     page,
   }) => {
     await openLive(page, { viewport: { width: 479, height: 800 } });
@@ -81,7 +81,7 @@ test.describe("dialog browser behavior", () => {
     expect(sheet.w).toBe(479);
     expect(sheet.x).toBe(0);
     expect(sheet.bottom).toBe(800);
-    expect(sheet.radiusTop).toBe(16);
+    expect(sheet.radiusTop).toBe(12);
     expect(sheet.radiusBottom).toBe(0);
     expect(sheet.footerDirection).toBe("column");
     const buttons = await footer(page).getByRole("button").all();
@@ -97,8 +97,8 @@ test.describe("dialog browser behavior", () => {
     const centered = await metrics(page);
     expect(centered.w).toBe(448);
     expect(centered.x).toBe(16);
-    expect(centered.radiusTop).toBe(12);
-    expect(centered.radiusBottom).toBe(12);
+    expect(centered.radiusTop).toBe(8);
+    expect(centered.radiusBottom).toBe(8);
     expect(centered.footerDirection).toBe("row");
   });
 
@@ -109,7 +109,7 @@ test.describe("dialog browser behavior", () => {
     let m = await metrics(page);
     expect(m.w).toBe(320);
     expect(m.bottom).toBe(568);
-    expect(m.radiusTop).toBe(16);
+    expect(m.radiusTop).toBe(12);
 
     // 320 x 300: under 500 tall, so the shell sets data-short: the dialog fills the viewport.
     await openLive(page, {
@@ -137,7 +137,7 @@ test.describe("dialog browser behavior", () => {
     expect(m.w).toBe(480);
     expect(m.x).toBe((844 - 480) / 2);
     expect(m.h).toBeLessThanOrEqual(390 - 2 * 32);
-    expect(m.radiusTop).toBe(12);
+    expect(m.radiusTop).toBe(8);
     expect(m.bodyScrolls).toBe(true);
     expect(m.htmlOverflow).toBe("hidden");
     await page.mouse.wheel(0, 400);

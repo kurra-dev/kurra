@@ -69,7 +69,7 @@ test.describe("the page", () => {
     const list = page.getByRole("list", {
       name: "Supported package registries",
     });
-    await expect(list.getByRole("listitem")).toHaveCount(12);
+    await expect(list.getByRole("listitem")).toHaveCount(15);
     await expect(list.getByText("npm")).toBeVisible();
     await expect(list.locator("a, button, [tabindex]")).toHaveCount(0);
     // Tab from the heading goes straight to the GitHub link, past the chips.

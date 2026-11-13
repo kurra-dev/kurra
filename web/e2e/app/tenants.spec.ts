@@ -52,7 +52,7 @@ test.describe("page", () => {
   test("is reached from the Organization menu and lists the tenants", async ({
     page,
   }) => {
-    await mockTenants(page, newWorld());
+    await mockTenants(page, newWorld({ limit: 5 }));
     await page.goto("/dashboard/packages");
     await page
       .getByRole("navigation", { name: "Primary" })
@@ -80,7 +80,7 @@ test.describe("page", () => {
   }) => {
     await mockTenants(page, newWorld());
     await page.goto("/dashboard/packages");
-    await page.getByRole("button", { name: /^Organization Acme Corp/ }).click();
+    await page.getByRole("button", { name: /^Acme Corp, / }).click();
     await page
       .getByRole("dialog", { name: "Switch tenant" })
       .getByRole("link", { name: "Manage tenants" })

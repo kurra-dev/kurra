@@ -1,24 +1,17 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import type { KnownSpecDefect } from "../../src/gallery/types";
-
-/** A mask that only blanks glyph interiors (the specimen sprite stand-in), the one sanctioned use. */
-export const isGlyphMask = (selector: string) => /svg\.lucide$/.test(selector);
-
 export type ManifestState = {
   id: string;
   label: string;
-  /** false: no specimen cell, skipped by the reference capture and the visual suite. */
+  /** false: skipped by the visual suite; reachable from browser cases through `openState`. */
   visual: boolean;
   themes: ("light" | "dark")[];
   widths: number[];
   density: "comfortable" | "compact";
   pointer: "fine" | "coarse";
   interaction: "hover" | "focus" | "focus-visible" | "active" | null;
-  mask: string[];
   axeDisable: string[];
-  knownSpecDefect: KnownSpecDefect | null;
 };
 
 export type Manifest = Record<string, ManifestState[]>;
@@ -34,34 +27,4 @@ export function readManifest(): Manifest {
     );
   }
   return JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8")) as Manifest;
-}
-
-export function referencePaths(
-  slug: string,
-  id: string,
-  theme: string,
-  width: number,
-) {
-  const base = path.join(
-    VISUAL_DIR,
-    "reference",
-    slug,
-    `${id}.${theme}.${width}`,
-  );
-  return { png: `${base}.png`, json: `${base}.json` };
-}
-
-export function outPaths(
-  slug: string,
-  id: string,
-  theme: string,
-  width: number,
-) {
-  const base = path.join(VISUAL_DIR, "out", slug, `${id}.${theme}.${width}`);
-  return {
-    actual: `${base}.actual.png`,
-    reference: `${base}.reference.png`,
-    diff: `${base}.diff.png`,
-    json: `${base}.json`,
-  };
 }

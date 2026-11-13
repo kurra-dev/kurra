@@ -5,8 +5,6 @@ import { defineStates } from "@/gallery/types";
 import { Settled } from "../button/settled";
 import { InlineEdit, InlineEditProvider } from "./index";
 
-// mask: the specimen draws glyphs with its stand-in sprite; production uses lucide (see icon.states.tsx).
-const MASK = ["svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 
 const setNative = (el: HTMLInputElement, next: string) => {
@@ -104,7 +102,6 @@ export const states = defineStates([
   {
     id: "display-interactive",
     label: "display (interactive)",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <InlineEdit label="tenant name" defaultValue="platform-team" />
@@ -114,7 +111,6 @@ export const states = defineStates([
     id: "display-hover",
     label: "display, hover",
     interaction: "hover",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Drive target='[data-slot="inline-edit-cell"]'>
@@ -126,7 +122,6 @@ export const states = defineStates([
     id: "editing",
     label: "editing",
     interaction: "focus-visible",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Drive type="platform-engineering" target="input">
@@ -141,7 +136,6 @@ export const states = defineStates([
   {
     id: "saving",
     label: "saving",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Settled ms={450}>
@@ -159,7 +153,6 @@ export const states = defineStates([
   {
     id: "error",
     label: "error (stays in edit)",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       // On error focus stays on the input (INE-04); the specimen shows it unfocused, so blur after Save.
@@ -175,14 +168,7 @@ export const states = defineStates([
   },
   {
     id: "permission-locked",
-    knownSpecDefect: {
-      pixels: 490,
-      reason:
-        "The specimen disabled pencil (.x-text-ib[aria-disabled]) has a dashed border and no fill; the shared icon-button disabled look has a --bg-disabled fill. All of the difference is the 30x30 pencil.",
-      specSelector: '.x-text-ib[aria-disabled="true"]',
-    },
     label: "permission-locked",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       // The specimen draws the tooltip card statically beside the display.
