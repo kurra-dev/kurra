@@ -149,7 +149,7 @@
   /* focus */
   --focus-w:2px; --focus-offset:2px;
   /* ADOPTED from component groups */
-  --link-ul-w:1px; --link-ul-w-hover:2px; --btn-min-w:64px;
+  --link-ul-w:1px; --link-ul-w-hover:1px; --btn-min-w:64px;
   --tooltip-max:280px; --meter-h:6px;
   --bulk-bar-h:44px;   /* the compact toolbar band it replaces: 28px row + 2 x 8px */
   --menu-drawer-w:280px; --tabbar-h:40px; --rail-item-w:40px; --rail-item-h:36px; --dur-collapse:160ms; --stepper-node:24px; --anchor-w:200px;
