@@ -15,9 +15,9 @@ const t = {
     "Kurra sits in front of the package registries your builds already use. It caches each package, scans it, and checks it against your policies before it reaches a build.",
   button: "Continue with GitHub",
   githubOnly:
-    "GitHub is the only way to sign in, and there's no email and password form. If your organization uses SAML or OIDC, you still sign in with GitHub.",
+    "Kurra signs you in with your GitHub account, so there's no separate password.",
   firstTime:
-    "New here? Signing in with GitHub creates your account. With no organization yet, you create or join one next. With one, you go straight in. With several, you pick one.",
+    "First time here? Signing in creates your account. If you've been invited to an organization, you can join it straight away. If not, you can create one where that's allowed, or ask an administrator to invite you.",
   notConfiguredTitle: "Sign-in isn't set up",
   loadFailedTitle: "Couldn't check sign-in options",
   tryAgain: "Try again",
