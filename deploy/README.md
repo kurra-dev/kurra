@@ -785,7 +785,7 @@ The chart's version is the release without its `v`; its tag is `X.Y.Z`.
 Telemetry is off by default. With `KURRA_TELEMETRY=enabled` (`telemetry:
 enabled` in the config file), each replica sends a daily usage report to
 `https://telemetry.kurra.dev/v1/report`. The report covers the Kurra version,
-the hostname, which ecosystems were used and the number of organizations,
+which ecosystems were used and the number of organizations,
 tenants and upstreams. It never includes package names, tenant or user names,
 request contents or credentials. [`docs/telemetry.md`](../docs/telemetry.md)
 lists every field and the schedule. A failed report never blocks startup or

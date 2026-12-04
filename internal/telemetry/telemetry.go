@@ -17,7 +17,6 @@ import (
 	"log/slog"
 	"math/rand/v2" // nosemgrep: go.lang.security.audit.crypto.math_random.math-random-used -- scheduling jitter, not security-sensitive, see Run's own nolint:gosec comment
 	"net/http"
-	"os"
 	"time"
 )
 
@@ -86,7 +85,6 @@ type License struct {
 type Payload struct {
 	InstanceID       string    `json:"instance_id"`
 	ReplicaID        string    `json:"replica_id"`
-	Hostname         string    `json:"hostname"`
 	DeploymentKind   string    `json:"deployment_kind"` // "oss" | "enterprise"
 	KurraVersion     string    `json:"kurra_version"`
 	UptimeSeconds    int64     `json:"uptime_seconds"`
@@ -279,7 +277,6 @@ func (r *Reporter) CheckInOnce(ctx context.Context) error {
 	payload := Payload{
 		InstanceID:     state.InstanceID,
 		ReplicaID:      r.replicaID,
-		Hostname:       hostnameOrEmpty(),
 		DeploymentKind: r.DeploymentKind,
 		KurraVersion:   r.KurraVersion,
 		UptimeSeconds:  int64(time.Since(r.startedAt).Seconds()),
@@ -408,15 +405,4 @@ func newReplicaID() string {
 		panic("telemetry: read random bytes: " + err.Error())
 	}
 	return "repl_" + hex.EncodeToString(b)
-}
-
-// hostnameOrEmpty wraps os.Hostname(), returning "" rather than
-// propagating an error — a missing hostname isn't worth failing a
-// report over, see this package's overall failure posture.
-func hostnameOrEmpty() string {
-	h, err := os.Hostname()
-	if err != nil {
-		return ""
-	}
-	return h
 }

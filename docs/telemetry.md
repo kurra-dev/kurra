@@ -59,7 +59,6 @@ This is the complete report. The source of truth is `Payload` in
 {
   "instance_id": "inst_8c1f4a0b9e2d7c6a5f3e1b0d",
   "replica_id": "repl_5b1e0c7d9a2f4e6b8c0d1a3e",
-  "hostname": "kurra-7d9c6b5f4-x2k8p",
   "deployment_kind": "oss",
   "kurra_version": "v0.9.0",
   "uptime_seconds": 86412,
@@ -77,7 +76,6 @@ This is the complete report. The source of truth is `Payload` in
 | ------------------- | ---------- |
 | `instance_id`       | A random ID generated the first time the deployment reports and stored in its database (`telemetry_state`). All replicas share it. It lets us count deployments without knowing who runs them. |
 | `replica_id`        | A random ID generated each time a replica process starts. It is never stored, so it changes on every restart. It lets us count replicas. |
-| `hostname`          | The operating-system hostname of the replica, as returned by `os.Hostname()`. In Kubernetes this is the pod name. On a VM or bare-metal host it may be a name you chose. |
 | `deployment_kind`   | `oss` or `enterprise`. |
 | `kurra_version`     | The Kurra version that is running. |
 | `uptime_seconds`    | How long this replica has been running. |
@@ -114,6 +112,8 @@ usage report use the same request, so you can't enable one without the other.
 
 ## What's never sent
 
+- The hostnames, domain names or IP addresses of your servers (the collector
+  sees the address the request comes from; see below)
 - Package, image, chart or module names, versions or digests
 - Organization, tenant, registry or user names, emails or IDs (other than
   the enterprise `license.organization_id` above)
@@ -124,8 +124,10 @@ usage report use the same request, so you can't enable one without the other.
 
 ## What the collector keeps
 
-The collector stores each report as received, alongside when it arrived. It
-also keeps a summary row for each `instance_id` and for each replica.
+The collector stores each report, with the time it arrived. It keeps only the
+fields listed above and discards anything else in the request, such as the
+hostname that releases before telemetry became opt-in included. It also keeps
+a summary row for each `instance_id` and for each replica.
 The collector uses your IP address only to rate-limit requests and doesn't
 store it with the reports. As with any HTTPS request, the network path to
 the collector can see the IP address.
