@@ -357,7 +357,7 @@ registry:
     # How long a custom hostname may keep failing its check before it is released. Default: 168h.
     recheck_grace: # KURRA_REGISTRY_HOSTNAME_RECHECK_GRACE
 
-# Product telemetry check-in: enabled or disabled. Default: enabled.
+# Daily usage report to telemetry.kurra.dev: enabled or disabled. See docs/telemetry.md. Default: disabled.
 telemetry: # KURRA_TELEMETRY
 
 tracing:

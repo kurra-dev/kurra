@@ -370,14 +370,13 @@ pinning a digest — see `deploy/README.md`'s "Verifying the image".
 
 ## Telemetry
 
-kurra reports pseudo-anonymous product-usage telemetry to
-`telemetry.kurra.dev` once a day by default — see
-`deploy/README.md`'s "Telemetry" section and the telemetry design
-for exactly what's sent and why. Turn it off in the config file:
+Kurra reports no usage unless you enable it. To opt in to the daily usage
+report (see [`docs/telemetry.md`](../../../docs/telemetry.md) for exactly what
+it contains):
 
 ```yaml
 configFile:
-  telemetry: disabled
+  telemetry: enabled
 ```
 
 ## Enterprise

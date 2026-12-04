@@ -326,7 +326,7 @@ var coreSettings = []Setting{
 	{Env: "KURRA_REGISTRY_HOSTNAME_RECHECK_INTERVAL", Path: "registry.hostname.recheck_interval", Description: "How often verified custom hostnames are checked again."},
 	{Env: "KURRA_REGISTRY_HOSTNAME_RECHECK_GRACE", Path: "registry.hostname.recheck_grace", Description: "How long a custom hostname may keep failing its check before it is released."},
 
-	{Env: "KURRA_TELEMETRY", Path: "telemetry", Description: "Product telemetry check-in: enabled or disabled."},
+	{Env: "KURRA_TELEMETRY", Path: "telemetry", Description: "Daily usage report to telemetry.kurra.dev: enabled or disabled. See docs/telemetry.md."},
 
 	{Env: "KURRA_TRACING_ENABLED", Path: "tracing.enabled", Description: "Export OpenTelemetry traces over OTLP/http."},
 	{Env: "KURRA_OTEL_EXPORTER_ENDPOINT", Path: "tracing.exporter_endpoint", Description: "OTLP/http collector URL; empty defers to the OTEL_EXPORTER_OTLP_* variables."},

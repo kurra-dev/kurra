@@ -78,6 +78,15 @@ lives under [`docs/`](docs): for example
 [`docs/docker/README.md`](docs/docker/README.md) and
 [`docs/apt/README.md`](docs/apt/README.md).
 
+## Telemetry
+
+Kurra does not report usage unless you turn it on. If you set
+`KURRA_TELEMETRY=enabled`, each replica sends a short daily report to
+`telemetry.kurra.dev`. It covers the version, which ecosystems were used and
+the number of organizations, tenants and upstreams. It never includes package
+names, user data or credentials. [`docs/telemetry.md`](docs/telemetry.md)
+lists every field.
+
 ## Developing
 
 `make help` lists every target.

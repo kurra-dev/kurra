@@ -276,7 +276,7 @@ func run(version string, ed Edition) int {
 	// config template should see a loud failure, not believe a
 	// no-longer-read setting is still in effect.
 	if os.Getenv("KURRA_LICENSE_TELEMETRY") != "" || os.Getenv("KURRA_LICENSE_TELEMETRY_ENDPOINT") != "" {
-		log.Fatal("KURRA_LICENSE_TELEMETRY/KURRA_LICENSE_TELEMETRY_ENDPOINT are retired — use KURRA_TELEMETRY instead (see the telemetry design)")
+		log.Fatal("KURRA_LICENSE_TELEMETRY/KURRA_LICENSE_TELEMETRY_ENDPOINT are retired — use KURRA_TELEMETRY instead (see docs/telemetry.md)")
 	}
 
 	slogOpts := slog.HandlerOptions{AddSource: true}
@@ -631,13 +631,10 @@ func run(version string, ed Edition) int {
 	// auditLogger was already built near the top of Run, ahead of the
 	// license checks — see the comment there.
 
-	// Product-usage telemetry + (on an enterprise edition with a license
-	// loaded) revocation checking — one report/response cycle, gated by
-	// KURRA_TELEMETRY alone (default enabled). See Edition.Telemetry (the
-	// only piece that differs by edition) and the telemetry design.
-	// Never blocks startup or a request on a failed check-in.
-	// telemetryCounters is also handed to gateway below, so ecosystem
-	// activity recorded on the fetch path reaches this same Reporter.
+	// Opt-in usage check-in (KURRA_TELEMETRY=enabled), which also carries
+	// the enterprise license-revocation check — docs/telemetry.md. Never
+	// blocks startup or a request. telemetryCounters is also handed to the
+	// gateway, which records ecosystem activity on the fetch path.
 	telemetryCounters := telemetry.NewInMemoryCounters()
 	telemetryLicenseSource, telemetryOnRevocation := ed.Telemetry(entitlementChecker, database, auditLogger, logger)
 	// A non-nil LicenseSource only ever comes from an edition with a
@@ -659,6 +656,7 @@ func run(version string, ed Edition) int {
 			DeploymentKind: telemetryDeploymentKind,
 		}
 		go background.Supervise(ctx, "telemetry.reporter", telemetryReporter.Run)
+		logger.Info("telemetry enabled: sending a daily usage report; see docs/telemetry.md", "endpoint", telemetry.DefaultEndpoint)
 	}
 
 	// Rate limiting, quota tracking, and session storage: in-process/

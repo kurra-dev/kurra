@@ -1,9 +1,8 @@
-// Package telemetry is kurra's pseudo-anonymous product-usage reporter —
-// compiled into every build (OSS and enterprise alike), gated by a
-// single KURRA_TELEMETRY flag. See the telemetry design for the
-// full design: what's collected, the privacy posture, and why this also
-// absorbs what used to be enterprise/licensetelemetry's separate
-// revocation check-in (one report/response cycle now covers both).
+// Package telemetry is kurra's opt-in product-usage reporter, compiled
+// into every build and off unless KURRA_TELEMETRY=enabled. The same
+// report/response cycle carries the enterprise license-revocation check.
+// docs/telemetry.md is the user-facing account of the payload: change it
+// whenever Payload changes.
 package telemetry
 
 import (

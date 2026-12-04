@@ -46,7 +46,7 @@ upstream:
     ghcr.io: {max_inflight: 16, rps: 50, burst: 100}
 publish_limits:
   npm: 1048576
-telemetry: disabled
+telemetry: enabled
 `)
 	cfg := loadWith(t, path)
 	if err := cfg.Validate(); err != nil {
@@ -76,8 +76,8 @@ telemetry: disabled
 	if cfg.PublishLimits.Npm != 1<<20 {
 		t.Errorf("PublishLimits.Npm = %d", cfg.PublishLimits.Npm)
 	}
-	if cfg.TelemetryEnabled {
-		t.Error("TelemetryEnabled = true, want false")
+	if !cfg.TelemetryEnabled {
+		t.Error("TelemetryEnabled = false, want true")
 	}
 }
 
@@ -219,7 +219,7 @@ func TestEnv_InvalidValueWarns(t *testing.T) {
 	if err := cfg.Validate(); err != nil {
 		t.Fatalf("Validate() = %v, want an environment variable's bad value to stay a warning", err)
 	}
-	if cfg.AdvisoryCacheTTL != 6*time.Hour || !cfg.TelemetryEnabled {
+	if cfg.AdvisoryCacheTTL != 6*time.Hour || cfg.TelemetryEnabled {
 		t.Errorf("AdvisoryCacheTTL, TelemetryEnabled = %v, %v; want the defaults", cfg.AdvisoryCacheTTL, cfg.TelemetryEnabled)
 	}
 	got := strings.Join(cfg.Warnings(), "\n")
@@ -279,7 +279,7 @@ func TestDefaults_Recorded(t *testing.T) {
 		"KURRA_SESSION_MAX_LIFETIME":        "720h",
 		"KURRA_DB_CONN_MAX_IDLE_TIME":       "5m",
 		"KURRA_OSV_SYNC_ENABLED":            "true",
-		"KURRA_TELEMETRY":                   "enabled",
+		"KURRA_TELEMETRY":                   "disabled",
 		"KURRA_SPOOL_DIR":                   "the system temp directory",
 		"KURRA_UPSTREAM_MAX_INFLIGHT_TOTAL": "derived from the memory limit",
 	} {

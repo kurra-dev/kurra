@@ -782,22 +782,18 @@ The chart's version is the release without its `v`; its tag is `X.Y.Z`.
 
 ## Telemetry
 
-kurra reports pseudo-anonymous product-usage telemetry to
-`telemetry.kurra.dev` once a day by default — which of the ten
-ecosystems saw traffic, aggregate organization/tenant/upstream counts,
-kurra's own version, and (on an enterprise build with a license loaded)
-license-adoption/revocation data. It never includes artifact or package
-names, tenant/organization names, request bodies, credentials, or
-anything else about what your users actually pull through kurra — see
-the telemetry design for the exact payload and privacy posture.
+Telemetry is off by default. With `KURRA_TELEMETRY=enabled` (`telemetry:
+enabled` in the config file), each replica sends a daily usage report to
+`https://telemetry.kurra.dev/v1/report`. The report covers the Kurra version,
+the hostname, which ecosystems were used and the number of organizations,
+tenants and upstreams. It never includes package names, tenant or user names,
+request contents or credentials. [`docs/telemetry.md`](../docs/telemetry.md)
+lists every field and the schedule. A failed report never blocks startup or
+a request.
 
-Set `KURRA_TELEMETRY=disabled` to turn it off entirely. A failed or
-unreachable check-in never blocks startup or a request either way.
-
-On an enterprise build, this also carries the license-revocation
-check-in — disabling telemetry disables that too (see the design doc's
-"Relationship to enterprise/licensetelemetry" section for why the two
-aren't independently toggleable).
+On an enterprise build, the same report carries the license-revocation
+check, so with telemetry disabled the license is never checked for
+revocation.
 
 ## Metrics and alerts
 

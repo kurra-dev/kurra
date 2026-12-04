@@ -638,15 +638,10 @@ type Config struct {
 	SessionIdleTimeout time.Duration
 	SessionMaxLifetime time.Duration
 
-	// TelemetryEnabled gates internal/telemetry.Reporter's background
-	// check-in — general product-usage reporting and (on an enterprise
-	// build with a license loaded) revocation checking, both riding the
-	// same report/response cycle. Unlike every other bool in this
-	// struct, this one defaults to true (KURRA_TELEMETRY=disabled to opt
-	// out) — see the telemetry design's "Decisions" section for
-	// why. Read here (not a bare os.Getenv in internal/app) because, unlike
-	// the enterprise-only license env vars it replaces, this applies to
-	// OSS builds too.
+	// TelemetryEnabled gates internal/telemetry.Reporter's daily
+	// check-in (and, on an enterprise build with a license loaded, its
+	// revocation check). Opt-in: off unless KURRA_TELEMETRY=enabled.
+	// docs/telemetry.md lists exactly what is sent.
 	TelemetryEnabled bool
 
 	// TracingEnabled turns on OpenTelemetry trace export (OTLP/http via
@@ -1163,15 +1158,7 @@ func Load() Config {
 		SessionIdleTimeout: getEnvDuration("KURRA_SESSION_IDLE_TIMEOUT", 24*time.Hour),
 		SessionMaxLifetime: getEnvDuration("KURRA_SESSION_MAX_LIFETIME", 30*24*time.Hour),
 
-		// TelemetryEnabled is the one config flag in this struct that
-		// defaults to true rather than false — see
-		// the telemetry design's "Decisions" section for why
-		// opt-in-by-default was chosen over opt-out. KURRA_TELEMETRY
-		// mirrors the retired enterprise-only KURRA_LICENSE_TELEMETRY's
-		// "enabled"/"disabled" string convention rather than a bare bool,
-		// since it's the one already-established precedent in this
-		// codebase for this exact kind of check-in toggle.
-		TelemetryEnabled: getEnvChoice("KURRA_TELEMETRY", "enabled", "enabled", "disabled") != "disabled",
+		TelemetryEnabled: getEnvChoice("KURRA_TELEMETRY", "disabled", "enabled", "disabled") == "enabled",
 
 		TracingEnabled:       getEnvBool("KURRA_TRACING_ENABLED"),
 		OTelExporterEndpoint: getEnv("KURRA_OTEL_EXPORTER_ENDPOINT", ""),
