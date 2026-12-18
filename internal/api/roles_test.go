@@ -115,7 +115,7 @@ func TestListOrgTenantRoles(t *testing.T) {
 		t.Fatalf("another organization's tenant: status = %d, want 404", rec.Code)
 	}
 	if rec := call("t1", rbactest.Set()); rec.Code != http.StatusForbidden {
-		t.Fatalf("without org_tenants:read: status = %d, want 403", rec.Code)
+		t.Fatalf("without %s: status = %d, want 403", rbac.PermissionOrgTenantsRead, rec.Code)
 	}
 }
 
