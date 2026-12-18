@@ -130,9 +130,10 @@ func perEcosystem(verb string) []string {
 func TestCatalog_SystemRoleBundlesAreExact(t *testing.T) {
 	contentRead := []string{"registries:read", "artifacts:read", "oci_images:read", "sbom:read", "provenance:read", "tenants:read"}
 	want := map[string][]string{
-		"reader": slices.Concat(contentRead, perEcosystem("pull"), []string{"tokens:self"}),
+		// Homebrew registries are only ever mirrors: there is nothing to publish.
+		"reader": slices.Concat(contentRead, perEcosystem("pull"), []string{"homebrew:pull", "tokens:self"}),
 		"publisher": slices.Concat(contentRead, perEcosystem("pull"), perEcosystem("publish"),
-			[]string{"tokens:self"}),
+			[]string{"homebrew:pull", "tokens:self"}),
 		"auditor": slices.Concat(contentRead, []string{
 			"settings:read", "usage:read", "governance:read", "license_policy:read", "audit:read",
 			"users:read", "service_principals:read", "workload_identity:read", "roles:read", "credentials:read", "bucket:read",

@@ -9,6 +9,7 @@ const entry = {
   name: "left-pad",
   gate: "advisory",
   status: "active",
+  hosted: false,
   reasons: [],
   reference_ids: [],
   first_blocked_at: "2026-10-01T00:00:00Z",

@@ -1,9 +1,8 @@
 name: CI
 
-# Public track: never checks out enterprise/, never holds a credential for
-# the private kurra-enterprise repo. Safe to run on fork PRs. See
-# the architecture doc's "Extending kurra" section and
-# .github/workflows/ci-enterprise.yml for the private counterpart.
+# Never checks out enterprise/ and never holds a credential for it, so it is
+# safe to run on fork PRs. The enterprise edition has its own CI in its own
+# repository.
 #
 # One workflow, ordered cheapest/fastest-first so a broken lint/vet fails
 # in under a minute instead of after a Docker build and a round of
@@ -44,8 +43,7 @@ name: CI
 # openapi-gen/openapi-check need the enterprise build tag (the merged
 # spec covers OSS + enterprise routes together) and so, transitively, the
 # private enterprise/ submodule this track deliberately never checks out.
-# It's caught once the PR lands and ci-enterprise.yml runs instead — an
-# accepted tradeoff of the deploy-key isolation above, not an oversight.
+# It's caught by the enterprise repository's CI once the PR lands.
 # See make/Makefile.enterprise.mk's openapi-gen/openapi-check comment and
 # the architecture doc's OpenAPI design-decision bullet.
 on:
@@ -350,14 +348,8 @@ jobs:
   # HARD RULE for this job, and for anyone extending this file: never
   # pass `-tags enterprise` (deploy/Dockerfile's GO_BUILD_TAGS build-arg)
   # here. The OSS image is the only one this workflow — or any public
-  # registry — ever sees. `make build EDITION=enterprise` (run in
-  # ci-enterprise.yml) exists only to prove the enterprise build
-  # compiles; it has never been and must never become a published
-  # artifact here. If an enterprise-tagged image is ever needed for a
-  # customer, it ships through a separate, access-controlled channel
-  # (private registry or download portal), not GHCR and not this file —
-  # same boundary the architecture doc's "Extending kurra" section draws
-  # for the rest of the enterprise/ split.
+  # registry — ever sees from here. The enterprise image is built and
+  # released from its own repository.
   build-image:
     needs: [changes, fast-checks]
     if: needs.changes.outputs.backend == 'true'

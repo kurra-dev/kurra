@@ -1,11 +1,17 @@
 package netguard_test
 
 import (
+	"bufio"
+	"errors"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io"
 	"io/fs"
+	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -41,15 +47,77 @@ var unguardedClientAllowed = map[string]string{
 	"internal/storage/storagetest/conformance.go": "test support",
 	"internal/storage/s3/transport.go":            "the S3 SDK's own clients, dialing through registry.DialControl, SafeDialContext and PrivateAwareDialContext",
 	"internal/osvingest/client.go":                "fixed vendor host (OSV bucket)",
-
-	"enterprise/internal/saas/checkout.go":                      "fixed vendor host (Stripe)",
-	"enterprise/internal/wiring/licensecompliance.go":           "fixed vendor host (deps.dev)",
-	"enterprise/internal/wiring/packagist_licensecompliance.go": "fixed vendor host (Packagist)",
-	"enterprise/cmd/popularnames/sources.go":                    "operator tool with fixed public sources",
 }
 
-func allowedUnguarded(rel string) bool {
-	for k := range unguardedClientAllowed {
+// enterpriseAllowlist is unguardedClientAllowed for the enterprise/ submodule,
+// which keeps its own list. Absent on a plain clone.
+const enterpriseAllowlist = "enterprise/outbound_clients.txt"
+
+// readAllowlist parses lines of "<path>: <reason>"; blank lines and lines
+// starting with # are skipped. Every path must be under prefix, so a list
+// speaks only for its own tree.
+func readAllowlist(r io.Reader, prefix string) (map[string]string, error) {
+	out := map[string]string{}
+	sc := bufio.NewScanner(r)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		file, reason, ok := strings.Cut(line, ":")
+		reason = strings.TrimSpace(reason)
+		if !ok || reason == "" {
+			return nil, fmt.Errorf("%q has no reason", line)
+		}
+		if path.Clean(file) != file || !strings.HasPrefix(file, prefix) || file == prefix {
+			return nil, fmt.Errorf("%q does not name a file under %s", file, prefix)
+		}
+		out[file] = reason
+	}
+	return out, sc.Err()
+}
+
+// outboundAllowlist is unguardedClientAllowed plus the enterprise list, when
+// there is one.
+func outboundAllowlist(t *testing.T, root string) map[string]string {
+	t.Helper()
+	allowed := maps.Clone(unguardedClientAllowed)
+	f, err := os.Open(filepath.Join(root, filepath.FromSlash(enterpriseAllowlist)))
+	if errors.Is(err, fs.ErrNotExist) {
+		return allowed
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	extra, err := readAllowlist(f, "enterprise/")
+	if err != nil {
+		t.Fatalf("%s: %v", enterpriseAllowlist, err)
+	}
+	maps.Copy(allowed, extra)
+	return allowed
+}
+
+func TestReadAllowlist(t *testing.T) {
+	got, err := readAllowlist(strings.NewReader("# comment\n\nenterprise/a.go: fixed host: example\n"), "enterprise/")
+	if err != nil || len(got) != 1 || got["enterprise/a.go"] != "fixed host: example" {
+		t.Errorf("readAllowlist = %v, %v", got, err)
+	}
+	for _, bad := range []string{
+		"enterprise/a.go",
+		"enterprise/a.go:",
+		"internal/a.go: not its tree",
+		"enterprise/../internal/a.go: not its tree",
+		"enterprise/: everything",
+	} {
+		if got, err := readAllowlist(strings.NewReader(bad), "enterprise/"); err == nil {
+			t.Errorf("readAllowlist(%q) = %v, want an error", bad, got)
+		}
+	}
+}
+
+func allowedUnguarded(allowed map[string]string, rel string) bool {
+	for k := range allowed {
 		if rel == k || (strings.HasSuffix(k, "/") && strings.HasPrefix(rel, k)) {
 			return true
 		}
@@ -92,6 +160,7 @@ func unguardedUse(n ast.Node, name func(ast.Expr) string) string {
 // cannot skip the address guard unnoticed.
 func TestOutboundClientsAreGuarded(t *testing.T) {
 	root := filepath.Join("..", "..")
+	allowed := outboundAllowlist(t, root)
 	var violations []string
 	walked := 0
 
@@ -115,7 +184,7 @@ func TestOutboundClientsAreGuarded(t *testing.T) {
 			}
 			rel, _ := filepath.Rel(root, path)
 			rel = filepath.ToSlash(rel)
-			if allowedUnguarded(rel) {
+			if allowedUnguarded(allowed, rel) {
 				return nil
 			}
 			fset := token.NewFileSet()

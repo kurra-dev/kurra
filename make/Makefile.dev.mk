@@ -55,7 +55,7 @@ DEV_TLS_CERT_OK = [ -f deploy/dev-tls/cert.pem ] && [ -f deploy/dev-tls/key.pem 
 	&& echo "$$san" | grep -q 'IP Address:127\.0\.0\.1' \
 	&& openssl x509 -in deploy/dev-tls/cert.pem -noout -ext extendedKeyUsage 2>/dev/null | grep -q 'TLS Web Server Authentication'
 
-# Not listed in `make help`: the client matrix (client-matrix.yml) calls it.
+# Not listed in `make help`: the enterprise CI calls it.
 # RESET=1 throws the cert (and its macOS trust) away first. The key is
 # world-readable because containers read it through a bind mount as another
 # user, which on Linux keeps the host's ownership; it only ever signs
