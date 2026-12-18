@@ -17,6 +17,9 @@ edition built on the same code. The CLA is what lets your contribution go
 into both. In plain terms:
 
 - **You keep the copyright** in your contribution.
+- **You confirm it's yours to give**: it's your original work, and if your
+  employer has rights in it, they've agreed. Code from someone else has to
+  be submitted separately and marked with where it came from.
 - **You give Kurra Tech Limited a broad, non-exclusive licence** to use,
   change and distribute it under any licence, including in the commercial
   edition, which is not open source.
@@ -33,9 +36,9 @@ The full text is what counts:
 
 To sign as an individual: when you open a pull request, the CLA Assistant
 bot comments with a link, and you sign with your GitHub account. You only
-sign once. If your employer owns your work, ask them to sign the entity
-CLA by emailing [legal@kurra.dev](mailto:legal@kurra.dev), and tell us which
-GitHub accounts it covers.
+sign once. If your employer owns your work, someone who can sign for them
+accepts the entity CLA through the same link, then emails
+[legal@kurra.dev](mailto:legal@kurra.dev) with the GitHub accounts it covers.
 
 ## Making a change
 

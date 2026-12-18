@@ -58,9 +58,17 @@ Subject to the terms and conditions of this Agreement You hereby grant to Us and
 
 You reserve the right to revoke the patent license stated in Subsection "Patent license" if We make any infringement claim that is targeted at your Contribution and not asserted for a Defensive Purpose. An assertion of claims of the Patents shall be considered for a "Defensive Purpose" if the claims are asserted against an entity that has filed, maintained, threatened, or voluntarily participated in a patent infringement lawsuit against Us or any of Our licensees.
 
+### Your representations
+
+You represent that You are legally entitled to grant the licenses in this Agreement. If Your employer or any other person or Legal Entity has rights to intellectual property that You create that includes Your Contribution, You represent that You have received permission to Submit the Contribution on their behalf, that they have waived such rights for Your Contribution, or that they have entered into a separate Entity Contributor License Agreement with Us that covers Your Contribution.
+
+You represent that each of Your Contributions is Your original creation, and that Your Contribution, as Submitted, includes complete details of any third-party license or other restriction (including, but not limited to, related patents and trademarks) of which You are personally aware and which is associated with any part of Your Contribution.
+
+If You wish to Submit work that is not Your original creation, You may Submit it to Us separately from any Contribution, identifying the complete details of its source and of any license or other restriction (including, but not limited to, related patents, trademarks, and license agreements) of which You are personally aware, and conspicuously marking the work as "Submitted on behalf of a third party: [named here]".
+
 ### Disclaimer
 
-**We acknowledge that you provide the Contribution "as is".** **More particularly, You disclaim all express or implied warranties including, without limitation, any implied warranty of satisfactory quality, fitness for a particular purpose and non-infringement. To the extent that any such warranties cannot be disclaimed, such warranty is limited in duration and extent to the minimum period and extent permitted by law.**
+**Except for the representations in Section "Your representations", We acknowledge that you provide the Contribution "as is".** **More particularly, You disclaim all express or implied warranties including, without limitation, any implied warranty of satisfactory quality, fitness for a particular purpose and non-infringement. To the extent that any such warranties cannot be disclaimed, such warranty is limited in duration and extent to the minimum period and extent permitted by law.**
 
 ### Consequential damage waiver
 
@@ -68,13 +76,13 @@ You reserve the right to revoke the patent license stated in Subsection "Patent 
 
 ### Approximation of disclaimer and damage waiver
 
-**If the disclaimer and damage waiver mentioned in Subsection "Disclaimer of warranty" and Section "Consequential damage waiver" cannot be given legal effect under applicable local law, reviewing courts shall apply local law that most closely approximates an absolute waiver of all civil or contractual liability in connection with the Contribution.**
+**If the disclaimer and damage waiver mentioned in Section "Disclaimer" and Section "Consequential damage waiver" cannot be given legal effect under applicable local law, reviewing courts shall apply local law that most closely approximates an absolute waiver of all civil or contractual liability in connection with the Contribution.**
 
 ### Term
 
 This Agreement shall come into effect upon Your acceptance of the terms and conditions.
 
-In the event of a termination of this Agreement Sections "Disclaimer", "Term" and "Miscellaneous" shall survive such termination and shall remain in full force thereafter. For the avoidance of doubt, Free and Open Source Software (sub)licenses that have already been granted for Contributions at the date of the termination shall remain in full force after the termination of this Agreement.
+In the event of a termination of this Agreement Sections "Your representations", "Disclaimer", "Term" and "Miscellaneous" shall survive such termination and shall remain in full force thereafter. For the avoidance of doubt, Free and Open Source Software (sub)licenses that have already been granted for Contributions at the date of the termination shall remain in full force after the termination of this Agreement.
 
 ### Miscellaneous
 
@@ -88,26 +96,12 @@ If any provision of this Agreement is found void and unenforceable, such provisi
 
 You agree to notify Us of any facts or circumstances of which you become aware that would make Your representations under this Agreement inaccurate in any respect.
 
-### You
+### Accepting this Agreement
 
-Date:
+You accept this Agreement electronically through the process at https://cla-assistant.io/kurra-dev/kurra, which records who accepted it and when.
 
-Name:
+#### Source
 
-Title:
-
-Address:
-
-### Us
-
-Date:
-
-Name:
-
-Title:
-
-Address:
-
-#### Recreate this Contributor License Agreement
+This Agreement is based on the Contributor Agreements 1.2 template, generated with the settings in the link below. Kurra Tech Limited added Section "Your representations" (adapted from the Apache Software Foundation's Individual Contributor License Agreement), corrected a section reference, and replaced the signature blocks with Section "Accepting this Agreement".
 
 [https://www.contributoragreements.org/ca-cla-chooser/?beneficiary-name=Kurra+Tech+Limited&project-name=Kurra&project-website=https%3A%2F%2Fkurra.dev&project-email=legal%40kurra.dev&process-url=https%3A%2F%2Fcla-assistant.io%2Fkurra-dev%2Fkurra&project-jurisdiction=England+and+Wales&fsfe-compliance=non-fsfe-compliance&agreement-exclusivity=non-exclusive&outbound-option=no-commitment&outboundlist=&outboundlist-custom=&license-policy-location=&medialist=None&patent-option=Traditional&your-name=&your-date=&your-title=&your-address=&your-patents=&pos=apply&action=](https://www.contributoragreements.org/ca-cla-chooser/?beneficiary-name=Kurra+Tech+Limited&project-name=Kurra&project-website=https%3A%2F%2Fkurra.dev&project-email=legal%40kurra.dev&process-url=https%3A%2F%2Fcla-assistant.io%2Fkurra-dev%2Fkurra&project-jurisdiction=England+and+Wales&fsfe-compliance=non-fsfe-compliance&agreement-exclusivity=non-exclusive&outbound-option=no-commitment&outboundlist=&outboundlist-custom=&license-policy-location=&medialist=None&patent-option=Traditional&your-name=&your-date=&your-title=&your-address=&your-patents=&pos=apply&action=)
