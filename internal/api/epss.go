@@ -304,10 +304,10 @@ func enrichSecurityAdvisories(ctx context.Context, deps Deps, rows []securityAdv
 	for i := range rows {
 		for _, a := range advisory.ParseRawAdvisories(rows[i].rawAdvisories) {
 			id := a.ID.String()
-			subjects = append(subjects, cveSubject{Ecosystem: rows[i].Ecosystem, IDs: append([]string{id}, a.AliasIDs()...)})
+			subjects = append(subjects, cveSubject{Ecosystem: rows[i].Ecosystem, IDs: append([]string{id}, a.AliasIDs()...)}) //nolint:gosec // i ranges over rows
 			owners = append(owners, owner{i, id})
 		}
-		rows[i].rawAdvisories = nil
+		rows[i].rawAdvisories = nil //nolint:gosec // i ranges over rows
 	}
 	sig := lookupSignals(ctx, deps, syncs, kv, subjects)
 	// A failed catalogue lookup withdraws its freshness too.
@@ -333,14 +333,14 @@ func enrichSecurityAdvisories(ctx context.Context, deps Deps, rows []securityAdv
 	for i := range rows {
 		rows[i].WorstEPSS = worstEPSS(perRow[i])
 		for j := range rows[i].Advisories {
-			rows[i].Advisories[j].EPSS = byAdvisory[owner{i, rows[i].Advisories[j].ID}]
+			rows[i].Advisories[j].EPSS = byAdvisory[owner{i, rows[i].Advisories[j].ID}] //nolint:gosec // i ranges over rows
 		}
 		// The row only claims a reading when the catalogue was read and at least
 		// one of its advisories resolved to a CVE: otherwise "checked, none"
 		// would be a stronger claim than was made.
 		if sig.kev != nil && resolved[i] {
 			r := summariseKEV(kevPerRow[i])
-			rows[i].KEVCount, rows[i].KEVRansomware, rows[i].WorstKEV = &r.count, &r.ransomware, r.worst
+			rows[i].KEVCount, rows[i].KEVRansomware, rows[i].WorstKEV = &r.count, &r.ransomware, r.worst //nolint:gosec // i ranges over rows
 		}
 	}
 }
