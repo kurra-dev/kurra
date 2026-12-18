@@ -63,8 +63,8 @@ the suite names are the first column of the table below.
   validate against `deploy/dev-tls/cert.pem` (no verification skipped). The
   storage proxy logs every request it forwards, so a check can prove a
   client followed a presigned URL and sent storage no kurra credentials.
-  `.github/workflows/client-matrix.yml` runs the whole matrix nightly and on
-  demand (it needs the enterprise deploy key, like `ci-enterprise.yml`). Everything it
+  The stack is an enterprise build, so the enterprise repository's CI runs the
+  whole matrix, not this one's. Everything it
   creates is named `kurra-matrix-*`, labelled, and removed on exit.
 - Mirror checks that need real package bytes pull a tiny public package
   through the dev stack's mirror (the only external traffic besides image
