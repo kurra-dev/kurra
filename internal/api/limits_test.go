@@ -152,3 +152,31 @@ func TestRestoreRegistryHandler_RetentionVsQuotaOrder(t *testing.T) {
 		t.Fatalf("past retention while full: %d %s", rec.Code, rec.Body.String())
 	}
 }
+
+// A license that sets no limit leaves the deployment's ceilings in force, and a
+// ceiling of 0 is no limit.
+func TestEffectiveLimits_FallBackToCeilings(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		ceilings entitlement.Ceilings
+		want     [4]int
+	}{
+		{"default ceilings", entitlement.DefaultCeilings, [4]int{2, 3, 10, 3}},
+		{"no ceilings", entitlement.Ceilings{}, [4]int{}},
+	} {
+		deps := Deps{Entitlement: entitlement.Static{}, Ceilings: tc.ceilings}
+		var got [4]int
+		for i, limit := range []func(context.Context, Deps, string) (int, error){
+			effectiveMaxTenants, effectiveMaxHosted, effectiveMaxMirrors, effectiveMaxRegistryHostnames,
+		} {
+			n, err := limit(t.Context(), deps, "org")
+			if err != nil {
+				t.Fatal(err)
+			}
+			got[i] = n
+		}
+		if got != tc.want {
+			t.Errorf("%s: tenants/hosted/mirrors/hostnames = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
