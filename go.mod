@@ -1,6 +1,6 @@
 module github.com/kurra-dev/kurra
 
-go 1.26.8
+go 1.26.12
 
 require (
 	github.com/Masterminds/semver/v3 v3.5.0
