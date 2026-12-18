@@ -121,7 +121,7 @@ describe("SettingsRow", () => {
     const input = screen.getByRole("textbox", { name: "Package retention" });
     expect(input).toHaveAttribute("aria-disabled", "true");
     expect(input).toHaveAttribute("readonly");
-    input.focus();
+    act(() => input.focus());
     expect(input).toHaveFocus();
     await user.keyboard("abc");
     expect(onValue).not.toHaveBeenCalled();
@@ -138,7 +138,7 @@ describe("SettingsRow", () => {
     const { user } = raw(<SwitchRow inheritance={inherited()} />);
     const sw = screen.getByRole("switch", { name: LABEL });
     expect(sw).toHaveAttribute("aria-disabled", "true");
-    sw.focus();
+    act(() => sw.focus());
     expect(sw).toHaveFocus();
     await user.keyboard(" ");
     await user.click(sw);
@@ -280,7 +280,7 @@ describe("SettingsRow", () => {
 
   it("V6 SET-01 [unit] the inherited control names why it is read only", async () => {
     const { user } = raw(<TextRow inheritance={inherited()} />);
-    screen.getByRole("textbox").focus();
+    act(() => screen.getByRole("textbox").focus());
     await user.keyboard("{Escape}");
     await user.hover(screen.getByRole("textbox"));
     const tip = await screen.findByRole("tooltip");
