@@ -100,8 +100,8 @@ The REST API conventions are in [`contributing/api.md`](contributing/api.md), an
 
 ## Contributing
 
-Issues are welcome. Pull requests need a signed Contributor License Agreement
-before they can be merged, and signing isn't live yet; see
+Issues and pull requests are welcome. Pull requests need a signed Contributor
+License Agreement before they can be merged; see
 [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems privately as
 described in [SECURITY.md](SECURITY.md).
 

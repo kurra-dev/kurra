@@ -7,9 +7,8 @@ opening an issue.
 
 ## Pull requests and the Contributor License Agreement
 
-We're setting up signing for our Contributor License Agreement (CLA). Until
-it is live we can't merge pull requests from outside contributors. You're
-welcome to open one, and it will wait for the CLA.
+Pull requests are welcome. Before we can merge yours, you need to sign our
+Contributor License Agreement (CLA).
 
 Kurra is developed by Kurra Tech Limited. The server is open source under
 the [AGPL-3.0](LICENSE), and Kurra Tech Limited also sells a commercial
