@@ -98,6 +98,13 @@ Targets are grouped by domain under [`make/`](make) and variants are variables, 
 The REST API conventions are in [`contributing/api.md`](contributing/api.md), and
 [`tests/`](tests) has one folder per ecosystem exercising the cache with each ecosystem's real client.
 
+## Contributing
+
+Issues are welcome. Pull requests need a signed Contributor License Agreement
+before they can be merged, and signing isn't live yet; see
+[CONTRIBUTING.md](CONTRIBUTING.md). Report security problems privately as
+described in [SECURITY.md](SECURITY.md).
+
 ## Data attribution
 
 Advisory data synced from [OSV](https://osv.dev) is made available under
