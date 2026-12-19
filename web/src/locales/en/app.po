@@ -11259,7 +11259,7 @@ msgstr "Any identity"
 #. js-lingui-explicit-id
 #: src/app/screens/org-settings/sso/sso-links.messages.ts
 msgid "org-settings.sso.links.dialog-description"
-msgstr "The next time someone signs in through this connection with this email, they get this account: its tenants and its organization role. Any identity it had on the connection is replaced and its sessions end. The link works once and expires after 7 days."
+msgstr "The next time someone signs in through this connection with this email, they get this account: its tenants and its organization role. Any identity it had on the connection is replaced, and its sessions and API tokens end. The link works once and expires after 7 days."
 
 #. Title of the dialog. The placeholder is the sign-in connection's name.
 #. js-lingui-explicit-id
