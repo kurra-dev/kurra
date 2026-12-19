@@ -9,7 +9,7 @@ RUN --mount=type=cache,target=/root/.npm npm ci
 COPY web/ ./
 RUN npm run build:app
 
-FROM golang:1.26-alpine AS build
+FROM golang:1.27-alpine AS build
 RUN apk add --no-cache gcc musl-dev
 WORKDIR /src
 # Deps first, so a source-only change reuses the download layer; the cache
