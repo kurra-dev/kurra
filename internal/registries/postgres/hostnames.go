@@ -45,7 +45,8 @@ const hostnameWhere = "id IN (SELECT registry_id FROM registry_hostnames WHERE h
 
 // insertHostnames writes the hosts of a registry just inserted. A clash on
 // the platform host means the slug is taken (another registry's custom host
-// can hold the name); a clash on the custom host means that host is.
+// can hold the name, or another organization once did); a clash on the custom
+// host means that host is.
 func insertHostnames(ctx context.Context, idb bun.IDB, row *dbRegistry, hosts hostPlan) error {
 	if hosts.none() {
 		return nil
@@ -63,7 +64,7 @@ func insertHostnames(ctx context.Context, idb bun.IDB, row *dbRegistry, hosts ho
 	if hosts.custom == "" {
 		return nil
 	}
-	if err := claimCustom(ctx, idb, row, hosts.custom, hosts.customVerified); err != nil {
+	if err := claimCustom(ctx, idb, row, hosts.custom, hosts.customReserved, hosts.customVerified); err != nil {
 		return err
 	}
 	_, err := idb.NewUpdate().Model((*dbHostname)(nil)).
@@ -74,9 +75,19 @@ func insertHostnames(ctx context.Context, idb bun.IDB, row *dbRegistry, hosts ho
 // claimCustom makes the registry hold host as a custom host that is not yet
 // primary. The host is a free name, or a host the tenant released under the
 // base domain, which stays the tenant's. Anything else is ErrHostnameInUse.
+// reserved is for a host under the base domain, which is kept for the tenant's
+// organization from then on; a host elsewhere needs proof of its DNS each time.
 // verified stamps the host as proven to belong to the tenant, which is what
 // makes the recheck job look at it.
-func claimCustom(ctx context.Context, idb bun.IDB, row *dbRegistry, host string, verified bool) error {
+func claimCustom(ctx context.Context, idb bun.IDB, row *dbRegistry, host string, reserved, verified bool) error {
+	if reserved {
+		if _, err := idb.NewRaw("SELECT reserve_registry_hostname(?, ?)", host, row.TenantID).Exec(ctx); err != nil {
+			if isPgError(err, "23505") {
+				return registries.ErrHostnameInUse
+			}
+			return err
+		}
+	}
 	add := &dbHostname{
 		Hostname: host, RegistryID: row.ID, TenantID: row.TenantID,
 		Kind: string(registries.HostnameCustom),
@@ -197,7 +208,7 @@ func (s *Store) setPrimary(ctx context.Context, tenantID, registryID, hostname s
 			}); err != nil {
 				return err
 			}
-			if err := claimCustom(ctx, tx, row, host, s.verifies(host)); err != nil {
+			if err := claimCustom(ctx, tx, row, host, s.base.Contains(host), s.verifies(host)); err != nil {
 				return err
 			}
 		}
