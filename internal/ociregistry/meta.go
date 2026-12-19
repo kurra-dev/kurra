@@ -90,9 +90,14 @@ type Upload struct {
 	Offset    int64
 	Chunks    int
 	HashState []byte
-	CreatedAt time.Time
-	UpdatedAt time.Time
-	ExpiresAt time.Time
+	// ChunkKeys are the objects of the committed chunks, in order. It is nil
+	// for a session an older version wrote, whose keys derive from its id.
+	ChunkKeys []string
+	// ObjectKeys are all the objects ReserveObject recorded for the session.
+	ObjectKeys []string
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+	ExpiresAt  time.Time
 
 	// Actor is who started the session (WithActor's identity). Only that
 	// actor's context can read or lease it: an upload id names a session but
@@ -140,15 +145,18 @@ type MetaStore interface {
 	// CommitUpload stores the session's new progress and drops its lease, if
 	// the lease token and the previous offset still match, else ErrLeaseLost.
 	CommitUpload(ctx context.Context, s Scope, u Upload, prevOffset int64) error
+	// ReserveObject records that the holder of the session's lease is about to
+	// write an object under key, else ErrLeaseLost.
+	ReserveObject(ctx context.Context, s Scope, id, token, key string) error
 	// ReleaseUpload drops a lease without changing the session.
 	ReleaseUpload(ctx context.Context, s Scope, id, token string) error
 	// FinishUpload records b into repo and deletes the session in one
 	// transaction. Semantics of the returned blob are those of RecordBlob.
 	FinishUpload(ctx context.Context, s Scope, repo string, b Blob, id, token string) (Blob, error)
-	// DeleteUpload removes a session and reports whether it was there to
-	// remove. A session finished meanwhile is not, and whoever deleted it
-	// must then leave its chunks alone: one of them may now be a blob.
-	DeleteUpload(ctx context.Context, s Scope, id string) (bool, error)
+	// DeleteUpload removes a session and returns it as it was, or
+	// ErrUploadNotFound. A session finished meanwhile is not there, and its
+	// objects must then be left alone: one of them may now be a blob.
+	DeleteUpload(ctx context.Context, s Scope, id string) (Upload, error)
 	// ExpiredUploads lists up to limit sessions whose expiry has passed.
 	ExpiredUploads(ctx context.Context, s Scope, now time.Time, limit int) ([]Upload, error)
 

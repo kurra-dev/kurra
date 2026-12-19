@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/uptrace/bun"
+	"github.com/uptrace/bun/dialect/pgdialect"
 
 	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/ociregistry"
@@ -184,19 +185,22 @@ func (st *Store) BlobRefs(ctx context.Context, s ociregistry.Scope, digest strin
 }
 
 type uploadRow struct {
-	ID        string    `bun:"id"`
-	Repo      string    `bun:"repo"`
-	Actor     string    `bun:"actor"`
-	Offset    int64     `bun:"offset_bytes"`
-	Chunks    int       `bun:"chunks"`
-	HashState []byte    `bun:"hash_state"`
-	CreatedAt time.Time `bun:"created_at"`
-	UpdatedAt time.Time `bun:"updated_at"`
-	ExpiresAt time.Time `bun:"expires_at"`
+	ID         string    `bun:"id"`
+	Repo       string    `bun:"repo"`
+	Actor      string    `bun:"actor"`
+	Offset     int64     `bun:"offset_bytes"`
+	Chunks     int       `bun:"chunks"`
+	HashState  []byte    `bun:"hash_state"`
+	ChunkKeys  []string  `bun:"chunk_keys,array"`
+	ObjectKeys []string  `bun:"object_keys,array"`
+	CreatedAt  time.Time `bun:"created_at"`
+	UpdatedAt  time.Time `bun:"updated_at"`
+	ExpiresAt  time.Time `bun:"expires_at"`
 }
 
 func (r uploadRow) upload() ociregistry.Upload {
 	return ociregistry.Upload{ID: r.ID, Repo: r.Repo, Actor: r.Actor, Offset: r.Offset, Chunks: r.Chunks, HashState: r.HashState,
+		ChunkKeys: r.ChunkKeys, ObjectKeys: r.ObjectKeys,
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, ExpiresAt: r.ExpiresAt}
 }
 
@@ -204,7 +208,7 @@ func (r uploadRow) upload() ociregistry.Upload {
 // started, and those with no recorded actor (see Upload.Actor).
 const ownUpload = ` AND (u.actor = '' OR u.actor = ?)`
 
-const uploadColumns = `u.id, r.name AS repo, u.actor, u.offset_bytes, u.chunks, u.hash_state, u.created_at, u.updated_at, u.expires_at`
+const uploadColumns = `u.id, r.name AS repo, u.actor, u.offset_bytes, u.chunks, u.hash_state, u.chunk_keys, u.object_keys, u.created_at, u.updated_at, u.expires_at`
 
 func validID(id string) bool {
 	_, err := uuid.Parse(id)
@@ -266,10 +270,25 @@ func (st *Store) CommitUpload(ctx context.Context, s ociregistry.Scope, u ocireg
 	if !validID(u.ID) || !validID(u.LeaseToken) {
 		return ociregistry.ErrLeaseLost
 	}
-	res, err := st.db.NewRaw(`UPDATE oci_uploads SET offset_bytes = ?, chunks = ?, hash_state = ?, updated_at = ?, expires_at = ?,
+	res, err := st.db.NewRaw(`UPDATE oci_uploads SET offset_bytes = ?, chunks = ?, hash_state = ?, chunk_keys = ?, updated_at = ?, expires_at = ?,
 			lease_token = NULL, lease_until = NULL
 		WHERE id = ? AND tenant_id = ? AND registry_id = ? AND lease_token = ? AND offset_bytes = ?`,
-		u.Offset, u.Chunks, u.HashState, u.UpdatedAt, u.ExpiresAt, u.ID, s.TenantID, s.RegistryID, u.LeaseToken, prevOffset).Exec(ctx)
+		u.Offset, u.Chunks, u.HashState, pgdialect.Array(u.ChunkKeys), u.UpdatedAt, u.ExpiresAt, u.ID, s.TenantID, s.RegistryID, u.LeaseToken, prevOffset).Exec(ctx)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ociregistry.ErrLeaseLost
+	}
+	return nil
+}
+
+func (st *Store) ReserveObject(ctx context.Context, s ociregistry.Scope, id, token, key string) error {
+	if !validID(id) || !validID(token) {
+		return ociregistry.ErrLeaseLost
+	}
+	res, err := st.db.NewRaw(`UPDATE oci_uploads SET object_keys = array_append(object_keys, ?::text)
+		WHERE id = ? AND tenant_id = ? AND registry_id = ? AND lease_token = ?`, key, id, s.TenantID, s.RegistryID, token).Exec(ctx)
 	if err != nil {
 		return err
 	}
@@ -308,16 +327,18 @@ func (st *Store) FinishUpload(ctx context.Context, s ociregistry.Scope, repo str
 	return stored, err
 }
 
-func (st *Store) DeleteUpload(ctx context.Context, s ociregistry.Scope, id string) (bool, error) {
+func (st *Store) DeleteUpload(ctx context.Context, s ociregistry.Scope, id string) (ociregistry.Upload, error) {
 	if !validID(id) {
-		return false, nil
+		return ociregistry.Upload{}, ociregistry.ErrUploadNotFound
 	}
-	res, err := st.db.NewRaw(`DELETE FROM oci_uploads WHERE id = ? AND tenant_id = ? AND registry_id = ?`, id, s.TenantID, s.RegistryID).Exec(ctx)
-	if err != nil {
-		return false, err
+	var row uploadRow
+	err := st.db.NewRaw(`DELETE FROM oci_uploads u USING oci_repos r
+		WHERE r.id = u.repo_id AND u.id = ? AND u.tenant_id = ? AND u.registry_id = ?
+		RETURNING `+uploadColumns, id, s.TenantID, s.RegistryID).Scan(ctx, &row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ociregistry.Upload{}, ociregistry.ErrUploadNotFound
 	}
-	n, err := res.RowsAffected()
-	return n > 0, err
+	return row.upload(), err
 }
 
 func (st *Store) ExpiredUploads(ctx context.Context, s ociregistry.Scope, now time.Time, limit int) ([]ociregistry.Upload, error) {

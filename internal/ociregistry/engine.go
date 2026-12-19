@@ -150,9 +150,33 @@ func actorFrom(ctx context.Context) string {
 	return a
 }
 
-// chunkKey is where an upload's n-th chunk is stored. The first chunk lives
-// among the blobs so a single-chunk upload becomes its blob without a copy.
-func (e *Engine) chunkKey(uploadID string, n int) string {
+// newChunkKey is where one attempt to write an upload's n-th chunk stores it.
+// No other attempt is given the same key, so a request that lost its lease can
+// only write to and delete its own object. The first chunk lives among the
+// blobs so a single-chunk upload becomes its blob without a copy.
+func (e *Engine) newChunkKey(uploadID string, n int) string {
+	id := e.cfg.NewID()
+	if n == 0 {
+		return e.blobKey(id)
+	}
+	return fmt.Sprintf("%s/oci/uploads/%s/%s", e.cfg.RegistryID, uploadID, id)
+}
+
+// chunkKeys are the objects of an upload's committed chunks, in order.
+func (e *Engine) chunkKeys(u Upload) []string {
+	if u.ChunkKeys != nil {
+		return u.ChunkKeys
+	}
+	keys := make([]string, u.Chunks)
+	for i := range keys {
+		keys[i] = e.derivedChunkKey(u.ID, i)
+	}
+	return keys
+}
+
+// derivedChunkKey is where versions before ChunkKeys stored an upload's n-th
+// chunk.
+func (e *Engine) derivedChunkKey(uploadID string, n int) string {
 	if n == 0 {
 		return e.blobKey(uploadID)
 	}

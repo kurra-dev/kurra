@@ -4,6 +4,7 @@ package memory
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"strconv"
 	"sync"
@@ -259,9 +260,20 @@ func (s *Store) CommitUpload(_ context.Context, sc ociregistry.Scope, next ocire
 	if !ok || u.scope != sc || u.LeaseToken == "" || u.LeaseToken != next.LeaseToken || u.Offset != prevOffset {
 		return ociregistry.ErrLeaseLost
 	}
-	u.Offset, u.Chunks, u.HashState = next.Offset, next.Chunks, next.HashState
+	u.Offset, u.Chunks, u.HashState, u.ChunkKeys = next.Offset, next.Chunks, next.HashState, next.ChunkKeys
 	u.UpdatedAt, u.ExpiresAt = next.UpdatedAt, next.ExpiresAt
 	u.LeaseToken = ""
+	return nil
+}
+
+func (s *Store) ReserveObject(_ context.Context, sc ociregistry.Scope, id, token, key string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	u, ok := s.uploads[id]
+	if !ok || u.scope != sc || u.LeaseToken == "" || u.LeaseToken != token {
+		return ociregistry.ErrLeaseLost
+	}
+	u.ObjectKeys = append(slices.Clone(u.ObjectKeys), key)
 	return nil
 }
 
@@ -286,14 +298,17 @@ func (s *Store) FinishUpload(_ context.Context, sc ociregistry.Scope, repo strin
 	return stored, nil
 }
 
-func (s *Store) DeleteUpload(_ context.Context, sc ociregistry.Scope, id string) (bool, error) {
+func (s *Store) DeleteUpload(_ context.Context, sc ociregistry.Scope, id string) (ociregistry.Upload, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if u, ok := s.uploads[id]; ok && u.scope == sc {
-		delete(s.uploads, id)
-		return true, nil
+	u, ok := s.uploads[id]
+	if !ok || u.scope != sc {
+		return ociregistry.Upload{}, ociregistry.ErrUploadNotFound
 	}
-	return false, nil
+	delete(s.uploads, id)
+	out := u.Upload
+	out.LeaseToken = ""
+	return out, nil
 }
 
 func (s *Store) ExpiredUploads(_ context.Context, sc ociregistry.Scope, now time.Time, limit int) ([]ociregistry.Upload, error) {
