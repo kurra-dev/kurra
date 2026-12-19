@@ -263,7 +263,8 @@ jobs:
           --health-timeout 5s
           --health-retries 10
       rustfs:
-        image: rustfs/rustfs:latest
+        # 1.1.0 answers a HEAD on a GET-signed URL with 400, where S3 sends 403.
+        image: rustfs/rustfs:1.0.7
         env:
           RUSTFS_ACCESS_KEY: kurra
           RUSTFS_SECRET_KEY: kurra123
@@ -306,6 +307,9 @@ jobs:
       - if: needs.changes.outputs.backend == 'true'
         uses: golang/govulncheck-action@032d45514ae346b1db93c04b0c90b841c370344f # v1.1.0
         with:
+          # Its default, the latest stable Go, wins over go-version-file and
+          # hides vulnerabilities in the release we build with.
+          go-version-input: ""
           go-version-file: go.mod
 
       - if: needs.changes.outputs.web == 'true'
