@@ -51,7 +51,8 @@ type Metadata struct {
 
 // ParseArchive reads the Chart.yaml of a gzipped tar chart archive, the shape
 // `helm package` makes: one top-level directory with Chart.yaml directly
-// inside it. It reads at most maxInspectBytes of the decompressed archive.
+// inside it. It reads at most maxInspectBytes of the decompressed archive. An
+// entry Helm could take for another file than its name says is refused.
 func ParseArchive(r io.Reader) (Metadata, error) {
 	gz, err := gzip.NewReader(r)
 	if err != nil {
@@ -61,12 +62,16 @@ func ParseArchive(r io.Reader) (Metadata, error) {
 
 	// Helm merges every Chart.yaml it meets, so a second one at the chart
 	// root is refused rather than ignored: the archive is read to its end.
-	tr := tar.NewReader(io.LimitReader(gz, maxInspectBytes))
+	limited := &io.LimitedReader{R: gz, N: maxInspectBytes}
+	tr := tar.NewReader(limited)
 	var chartYAML []byte
 	found := false
 	for {
 		hdr, err := tr.Next()
 		if errors.Is(err, io.EOF) {
+			if limited.N <= 0 {
+				return Metadata{}, fmt.Errorf("helmhosted: the archive unpacks to more than %d bytes", maxInspectBytes)
+			}
 			if !found {
 				return Metadata{}, ErrNoChartYAML
 			}
@@ -75,10 +80,13 @@ func ParseArchive(r io.Reader) (Metadata, error) {
 		if err != nil {
 			return Metadata{}, fmt.Errorf("helmhosted: read archive: %w", err)
 		}
+		if err := plainEntry(hdr); err != nil {
+			return Metadata{}, err
+		}
 		if hdr.Typeflag != tar.TypeReg {
 			continue
 		}
-		parts := strings.Split(path.Clean(hdr.Name), "/")
+		parts := strings.Split(hdr.Name, "/")
 		if len(parts) != 2 || parts[1] != "Chart.yaml" {
 			continue
 		}
@@ -96,12 +104,47 @@ func ParseArchive(r io.Reader) (Metadata, error) {
 	}
 }
 
+// plainEntry refuses an archive entry that Helm reads otherwise than its name
+// and type say. Helm reads the content of every entry that is not a directory,
+// splits a name with a backslash on the backslash, and drops a name's first
+// element whatever it is. `helm package` writes none of what is refused here.
+func plainEntry(hdr *tar.Header) error {
+	switch hdr.Typeflag {
+	case tar.TypeXGlobalHeader:
+		return nil
+	case tar.TypeReg, tar.TypeDir:
+	default:
+		return fmt.Errorf("helmhosted: the archive entry %q is not a regular file or a directory", hdr.Name)
+	}
+	name := hdr.Name
+	if hdr.Typeflag == tar.TypeDir {
+		name = strings.TrimSuffix(name, "/")
+	}
+	if strings.Contains(name, `\`) || path.Clean(name) != name || path.IsAbs(name) || name == ".." || strings.HasPrefix(name, "../") {
+		return fmt.Errorf("helmhosted: the archive entry name %q is not a plain relative path", hdr.Name)
+	}
+	return nil
+}
+
 func parseChartYAML(body []byte) (Metadata, error) {
 	var raw map[string]any
 	if err := yaml.Unmarshal(body, &raw); err != nil {
 		return Metadata{}, fmt.Errorf("helmhosted: parse Chart.yaml: %w", err)
 	}
-	return metadataOf(raw)
+	md, err := metadataOf(raw)
+	if err != nil {
+		return Metadata{}, err
+	}
+	// Helm's YAML reader is another one, which resolves a merge key ("<<")
+	// differently, so the chart must be the same one to both.
+	var helm map[string]any
+	if err := yamlv3.Unmarshal(body, &helm); err != nil {
+		return Metadata{}, fmt.Errorf("helmhosted: parse Chart.yaml: %w", err)
+	}
+	if helm["name"] != md.Name || helm["version"] != md.Version {
+		return Metadata{}, errors.New("helmhosted: the name or version in Chart.yaml is ambiguous")
+	}
+	return md, nil
 }
 
 // parseConfig reads the config blob of a chart pushed as an OCI artifact,
@@ -115,6 +158,9 @@ func parseConfig(body []byte) (Metadata, error) {
 }
 
 func metadataOf(raw map[string]any) (Metadata, error) {
+	if err := exactKeys(raw); err != nil {
+		return Metadata{}, err
+	}
 	md := Metadata{Raw: raw}
 	md.Name, _ = raw["name"].(string)
 	md.Version, _ = raw["version"].(string)
@@ -125,6 +171,31 @@ func metadataOf(raw map[string]any) (Metadata, error) {
 		return Metadata{}, err
 	}
 	return md, nil
+}
+
+// metadataFields are the names of chartMetadata's fields in a Chart.yaml.
+var metadataFields = func() []string {
+	t := reflect.TypeFor[chartMetadata]()
+	names := make([]string, t.NumField())
+	for i := range names {
+		names[i], _, _ = strings.Cut(t.Field(i).Tag.Get("json"), ",")
+	}
+	return names
+}()
+
+// exactKeys refuses a key that is a metadata field in another letter case.
+// Helm matches keys ignoring case, so it would read such a key as the field.
+// Only an upload is held to this: a chart stored earlier must not break the
+// index it is listed in.
+func exactKeys(raw map[string]any) error {
+	for k := range raw {
+		for _, f := range metadataFields {
+			if k != f && strings.EqualFold(k, f) {
+				return fmt.Errorf("helmhosted: the chart metadata key %q must be spelled %q", k, f)
+			}
+		}
+	}
+	return nil
 }
 
 // indexable refuses chart metadata that, written into the registry's classic

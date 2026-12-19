@@ -133,6 +133,10 @@ install --verify` fetch. The file is named `<name>-<version>.tgz` because Helm
     or artifact type). A chart is never a referrer, so a chart manifest with a
     `subject` is refused, and provenance travels in the chart's own manifest, not
     as a referrer.
+  - The archive holds only regular files and directories under plain relative
+    paths, as `helm package` writes it, and a field of `Chart.yaml` is spelled in
+    its own letter case. A chart whose name or version Helm could read
+    differently is refused.
   - A chart manifest pushed by digest is served by digest only once its version
     has been tagged, which is when the version is published. The one exception
     is a token that may push, which reads it back for ten minutes after the push
