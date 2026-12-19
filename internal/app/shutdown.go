@@ -267,7 +267,7 @@ func shutdownListeners(ctx context.Context, listeners ...*listener) bool {
 			}
 			l.flush.wait(ctx.Done())
 			if !l.exited {
-				<-l.errc
+				<-l.errc //nolint:errcheck // only waits for Serve to return
 			}
 		}()
 	}
