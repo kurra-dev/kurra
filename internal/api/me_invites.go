@@ -115,6 +115,9 @@ func myInviteAction(deps Deps, auditAction string, act func(c *gin.Context, user
 		case errors.Is(err, githubauth.ErrInviteNotFound):
 			WriteError(c, http.StatusNotFound, CodeNotFound, "invite not found")
 			return
+		case errors.Is(err, errInviteWhileSSODecides):
+			WriteError(c, http.StatusConflict, CodeConflict, err.Error())
+			return
 		case errors.Is(err, githubauth.ErrEmailRequired), errors.Is(err, githubauth.ErrEmailClaimed):
 			WriteError(c, http.StatusForbidden, CodeForbidden, err.Error())
 			return
@@ -149,12 +152,28 @@ func myInviteAction(deps Deps, auditAction string, act func(c *gin.Context, user
 // @Success		200	{object}	acceptMyInviteResponse
 // @Failure		403	{object}	ErrorEnvelope	"forbidden: bearer token, or no verified email"
 // @Failure		404	{object}	ErrorEnvelope	"not_found: no such pending invite for the caller"
+// @Failure		409	{object}	ErrorEnvelope	"conflict: the organization's single sign-on rules decide tenant access"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/me/invites/{invite_id}/accept [post]
 func acceptMyInviteHandler(deps Deps) gin.HandlerFunc {
 	return myInviteAction(deps, audit.ActionTenantInviteAccept,
 		func(c *gin.Context, userID, inviteID string) (githubauth.UserInvite, error) {
-			return deps.GitHubAuth.AcceptInviteForUser(c.Request.Context(), userID, inviteID)
+			ctx := c.Request.Context()
+			if deps.SSOAccess != nil {
+				offers, err := deps.GitHubAuth.InvitesForUser(ctx, userID)
+				if err != nil {
+					return githubauth.UserInvite{}, err
+				}
+				for _, o := range offers {
+					if o.Invite.ID != inviteID {
+						continue
+					}
+					if err := inviteAcceptable(ctx, deps, o.Tenant.OrganizationID); err != nil {
+						return githubauth.UserInvite{}, err
+					}
+				}
+			}
+			return deps.GitHubAuth.AcceptInviteForUser(ctx, userID, inviteID)
 		},
 		func(c *gin.Context, o githubauth.UserInvite) {
 			c.JSON(http.StatusOK, acceptMyInviteResponse{

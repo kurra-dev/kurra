@@ -63,6 +63,26 @@ func refuseGrantWhileSSODecides(c *gin.Context, deps Deps, organizationID string
 	return false
 }
 
+// errInviteWhileSSODecides refuses an invite issued before single sign-on's
+// rules came to decide the organization's tenant access. The invite is kept.
+var errInviteWhileSSODecides = errors.New("this organization's single sign-on rules decide who gets into its tenants, so the invite cannot be accepted: ask its administrator for access")
+
+// inviteAcceptable is errInviteWhileSSODecides when an invite into
+// organizationID may not be accepted now.
+func inviteAcceptable(ctx context.Context, deps Deps, organizationID string) error {
+	if deps.SSOAccess == nil {
+		return nil
+	}
+	decides, err := deps.SSOAccess.RulesDecideTenantAccess(ctx, organizationID)
+	if err != nil {
+		return fmt.Errorf("single sign-on lookup: %w", err)
+	}
+	if decides {
+		return errInviteWhileSSODecides
+	}
+	return nil
+}
+
 // refuseRoleChangeOfSSOGrant writes a 409 and reports true when userID's
 // membership of tenantID was granted by single sign-on and its rules decide the
 // organization's tenant access: a role set by hand would stop the rules

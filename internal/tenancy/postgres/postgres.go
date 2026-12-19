@@ -365,7 +365,7 @@ func (s *Store) CreateUser(ctx context.Context, organizationID, email string) (t
 	}
 	row := &dbUser{OrganizationID: organizationID, Email: email}
 	if _, err := s.db.NewInsert().Model(row).Returning("*").Exec(ctx); err != nil {
-		return tenancy.User{}, err
+		return tenancy.User{}, userWriteError(err)
 	}
 	return row.toDomain(), nil
 }
@@ -758,6 +758,14 @@ func (s *Store) RestoreInvite(ctx context.Context, inviteID string) error {
 func isUniqueViolation(err error) bool {
 	var pgErr pgdriver.Error
 	return errors.As(err, &pgErr) && pgErr.Field('C') == "23505"
+}
+
+// userWriteError names a users insert that lost to another of the same email.
+func userWriteError(err error) error {
+	if isUniqueViolation(err) {
+		return fmt.Errorf("%w: %w", tenancy.ErrUserExists, err)
+	}
+	return err
 }
 
 var _ tenancy.Store = (*Store)(nil)

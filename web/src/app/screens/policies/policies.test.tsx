@@ -665,7 +665,7 @@ describe("Policies (minimum release age)", () => {
       within(row("Unknown age")).getByText(/Go and Composer report a time/),
     ).toBeTruthy();
     expect(row("Security fix bypass").getAttribute("data-setting-kind")).toBe(
-      "inherited",
+      "locked",
     );
   });
 

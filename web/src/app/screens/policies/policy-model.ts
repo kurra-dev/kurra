@@ -219,7 +219,21 @@ const isAction = (v: unknown): v is "block" | "allow" =>
 const isBypass = (v: unknown): v is "off" | "auto" =>
   v === "off" || v === "auto";
 
-/** The four release age rows of a tenant. The organization's block and off are locked in; its allow and auto are defaults. */
+/** Whether the organization holds its tenants to a setting's strict value: it set it, or it requires an age and has not set the loose one. */
+const orgHoldsStrict = (
+  org: SettingsMap,
+  key: string,
+  strict: string,
+  loose: string,
+): boolean =>
+  org[key] === strict ||
+  (org[key] !== loose &&
+    (daysOf(org[MIN_AGE_KEYS.days]) > 0 ||
+      Object.values(overridesOf(org[MIN_AGE_KEYS.overrides])).some(
+        (n) => n > 0,
+      )));
+
+/** The four release age rows of a tenant. The organization's block and off are locked in, and so are those defaults while it requires an age; its allow and auto are defaults. */
 function tenantMinAgeStates(own: SettingsMap, org: SettingsMap): States {
   const orgDays = daysOf(org[MIN_AGE_KEYS.days]);
   const ownDays = daysOf(own[MIN_AGE_KEYS.days]);
@@ -252,7 +266,7 @@ function tenantMinAgeStates(own: SettingsMap, org: SettingsMap): States {
     loose: string,
     valid: (v: unknown) => boolean,
   ): SettingState => {
-    if (org[key] === strict)
+    if (orgHoldsStrict(org, key, strict, loose))
       return { kind: "locked", value: strict, lockedBy: "organization" };
     const inherited = org[key] === loose ? loose : strict;
     return valid(own[key])
@@ -511,12 +525,15 @@ export function applyTenantChanges(
       Object.keys(written).length ? written : undefined,
     );
   }
-  for (const [id, key] of [
-    [MIN_AGE_IDS.unknown, MIN_AGE_KEYS.unknown],
-    [MIN_AGE_IDS.bypass, MIN_AGE_KEYS.bypass],
+  for (const [id, key, strict, loose] of [
+    [MIN_AGE_IDS.unknown, MIN_AGE_KEYS.unknown, "block", "allow"],
+    [MIN_AGE_IDS.bypass, MIN_AGE_KEYS.bypass, "off", "auto"],
   ] as const) {
     const v = byId.get(id);
     if (v !== undefined) next[key] = v;
+    // A looser value stored before the organization's rule is refused on save.
+    if (next[key] === loose && orgHoldsStrict(org, key, strict, loose))
+      delete next[key];
   }
   const verification = applyTenantVerification(next, own, org, byId, m);
   if (!verification.ok) return verification;

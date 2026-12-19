@@ -715,3 +715,27 @@ func TestListInvites_InviterEmailAndExpired(t *testing.T) {
 		}
 	}
 }
+
+// NewUserOnly never joins a user who is already there, whatever the email's
+// case, and CreateUser names the same conflict.
+func TestAddMember_NewUserOnly(t *testing.T) {
+	e := newMembersEnv(t)
+	ctx := context.Background()
+	orgID, t1 := e.orgAndTenant(t)
+	t2 := e.tenantIn(t, orgID)
+	p := tenancy.AddMemberParams{OrganizationID: orgID, TenantID: t1, Email: "new@example.com", Role: tenancy.RoleReader, NewUserOnly: true}
+	user, err := e.tenancy.AddMember(ctx, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.TenantID, p.Email = t2, "NEW@example.com"
+	if _, err := e.tenancy.AddMember(ctx, p); !errors.Is(err, tenancy.ErrUserExists) {
+		t.Fatalf("existing user: %v, want ErrUserExists", err)
+	}
+	if _, err := e.tenancy.GetMembership(ctx, user.ID, t2); !errors.Is(err, tenancy.ErrNotFound) {
+		t.Fatalf("the refused add made a membership: %v", err)
+	}
+	if _, err := e.tenancy.CreateUser(ctx, orgID, "new@example.com"); !errors.Is(err, tenancy.ErrUserExists) {
+		t.Fatalf("CreateUser twice: %v, want ErrUserExists", err)
+	}
+}

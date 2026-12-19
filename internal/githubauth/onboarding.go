@@ -93,10 +93,12 @@ type OnboardingToken struct {
 	// "add an organization" case): the session redeeming it inherits this
 	// lineage, so the new org's session is no newer than the one it came
 	// from and cannot pivot cross-org to an identity minted at redemption.
-	// Zero for a token minted at a genuine fresh GitHub sign-in.
+	// Also set to the GitHub sign-in's time for a token exchanged for a
+	// select-organization token. Zero for a token minted at a genuine fresh
+	// GitHub sign-in.
 	AuthTime time.Time
-	// RootUserID, set with AuthTime, is the user whose sign-in the minting
-	// session descends from; the session redeeming the token is derived from
+	// RootUserID, set when a session minted the token, is the user whose
+	// sign-in that session descends from; the session redeeming the token is derived from
 	// that user, so revoking them ends it. Empty for a fresh sign-in.
 	RootUserID string
 	ExpiresAt  time.Time

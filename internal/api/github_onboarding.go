@@ -95,6 +95,7 @@ type acceptInviteBody struct {
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: invalid request body"
 // @Failure		403	{object}	ErrorEnvelope	"forbidden: no verified email on the GitHub account"
 // @Failure		404	{object}	ErrorEnvelope	"not_found: no such pending invite"
+// @Failure		409	{object}	ErrorEnvelope	"conflict: the organization's single sign-on rules decide tenant access"
 // @Failure		422	{object}	ErrorEnvelope	"validation_error: invalid/expired/already-used token"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error: the single-use store is unavailable"
 // @Router			/oauth/github/onboarding/accept-invite [post]
@@ -112,8 +113,17 @@ func githubAcceptInviteHandler(deps Deps) gin.HandlerFunc {
 				FieldError{Field: "token", Message: err.Error()})
 			return
 		}
-		if invite, _, ok := deps.GitHubAuth.PendingInvite(ctx, peeked); !ok || body.InviteID == "" || invite.ID != body.InviteID {
+		invite, tenant, ok := deps.GitHubAuth.PendingInvite(ctx, peeked)
+		if !ok || body.InviteID == "" || invite.ID != body.InviteID {
 			WriteError(c, http.StatusNotFound, CodeNotFound, "no such pending invite")
+			return
+		}
+		switch err := inviteAcceptable(ctx, deps, tenant.OrganizationID); {
+		case errors.Is(err, errInviteWhileSSODecides):
+			WriteError(c, http.StatusConflict, CodeConflict, err.Error())
+			return
+		case err != nil:
+			WriteInternalError(c, err, "github onboarding: accept invite")
 			return
 		}
 		t, err := githubauth.ParseAndConsumeOnboardingToken(ctx, deps.OAuthCodes, body.Token)
@@ -452,6 +462,8 @@ func githubSelectOrganizationNewOrgHandler(deps Deps) gin.HandlerFunc {
 			Name:                     t.Name,
 			AvatarURL:                t.AvatarURL,
 			IsAdditionalOrganization: true,
+			// As in githubSelectOrganizationHandler: no newer than the sign-in.
+			AuthTime: clampToNow(t.IssuedAt, time.Now()),
 		})
 		setNoStore(c)
 		c.JSON(http.StatusOK, gin.H{"onboarding_token": onboardingToken})

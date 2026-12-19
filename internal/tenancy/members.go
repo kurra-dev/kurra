@@ -35,6 +35,9 @@ func AddMemberWithinLimit(ctx context.Context, store Store, ent entitlement.Chec
 	ms, ok := store.(MemberStore)
 	if !ok {
 		user, err := store.GetUserByEmail(ctx, p.OrganizationID, p.Email)
+		if err == nil && p.NewUserOnly {
+			return User{}, ErrUserExists
+		}
 		if errors.Is(err, ErrNotFound) {
 			user, err = store.CreateUser(ctx, p.OrganizationID, p.Email)
 		}
@@ -71,6 +74,10 @@ var ErrEmailRequired = errors.New("tenancy: an email address is required")
 // ErrMemberExists is returned by AddMember when the email already has a
 // membership in the tenant.
 var ErrMemberExists = errors.New("tenancy: already a member of this tenant")
+
+// ErrUserExists is returned by CreateUser, and by AddMember with NewUserOnly,
+// when the organization already has a user with the email.
+var ErrUserExists = errors.New("tenancy: the organization already has a user with this email")
 
 // SeatLimitError is returned when adding a member or an invite would pass
 // the organization's seat limit. Limit is the cap, Used the seats taken
@@ -186,6 +193,9 @@ type AddMemberParams struct {
 	Email          string
 	Role           Role
 	MaxMembers     int
+	// NewUserOnly refuses an email that already has a user in the
+	// organization, with ErrUserExists, instead of adding that user.
+	NewUserOnly bool
 }
 
 // RoleChange is ChangeMemberRole's outcome. TokensRevoked counts the

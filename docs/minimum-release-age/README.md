@@ -27,6 +27,8 @@ The organization sets a **floor**; a tenant may match it or be stricter, never l
 - Days: the larger of the organization's and the tenant's value wins. An ecosystem override only ever tightens the base.
 - Unknown age: `block` on either side wins.
 - Security-fix bypass: `off` on either side wins.
+- An organization that requires an age, for every ecosystem or for one, and leaves either of those two unset holds its tenants to
+  the default (`block`, `off`). To let tenants choose, the organization sets `allow` or `auto` itself.
 - `min_age_first_seen` is not merged: only the organization can set it, a tenant write that includes it is rejected with a 422, and
   a value stored on a tenant is ignored. Changing it is recorded in the audit trail with its value.
 

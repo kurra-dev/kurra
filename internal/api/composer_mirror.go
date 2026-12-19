@@ -501,10 +501,10 @@ func composerServeAdvisories(c *gin.Context, deps Deps, adapter *composerregistr
 		return
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	// The api-url can name another host; the registry credential only goes
-	// to the registry's own host.
+	// The api-url can name another host, or plain http on the same one; the
+	// registry credential only goes to the registry's own origin.
 	call := cache.UpstreamCall{Principal: principal, Artifact: art, Adapter: adapter, Kind: cache.UpstreamMetadata, Throttled: true,
-		Anonymous: req.URL.Host != hostOfUpstream(reg.UpstreamURL)}
+		Anonymous: !sameOriginAsUpstream(req.URL, reg.UpstreamURL)}
 	body, err := cache.CallUpstream(ctx, deps.Gateway, call, func(ctx context.Context, cred *registry.Credential) ([]byte, error) {
 		req := req.WithContext(ctx)
 		if cred != nil {
@@ -536,12 +536,11 @@ func composerServeAdvisories(c *gin.Context, deps Deps, adapter *composerregistr
 	c.Data(http.StatusOK, "application/json", body)
 }
 
-func hostOfUpstream(raw string) string {
-	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil {
-		return ""
-	}
-	return u.Host
+// sameOriginAsUpstream reports whether u has the upstream URL's scheme and
+// host, port included.
+func sameOriginAsUpstream(u *url.URL, upstream string) bool {
+	base, err := url.Parse(strings.TrimSpace(upstream))
+	return err == nil && base.Host != "" && strings.EqualFold(u.Scheme, base.Scheme) && strings.EqualFold(u.Host, base.Host)
 }
 
 // composerDropDenied removes the names a mirror of the tenant must refuse. A
