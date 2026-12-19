@@ -23,8 +23,8 @@ func fakePool(max int, keep bool) (*pool, *atomic.Int32) {
 }
 
 var (
-	defaultProfile, _    = stack.ProfileByName("default")
-	enterpriseProfile, _ = stack.ProfileByName("enterprise")
+	defaultProfile, _ = stack.ProfileByName("default")
+	otherProfile, _   = stack.ProfileByName("enterprise-public")
 )
 
 func TestPoolReusesAStackForTheSameProfile(t *testing.T) {
@@ -53,7 +53,7 @@ func TestPoolKeysOnProfileAndCanaryHosts(t *testing.T) {
 	for _, c := range []struct {
 		profile stack.Profile
 		hosts   []string
-	}{{enterpriseProfile, []string{"h"}}, {defaultProfile, []string{"other"}}} {
+	}{{otherProfile, []string{"h"}}, {defaultProfile, []string{"other"}}} {
 		l, _ := p.acquire(ctx, c.profile, c.hosts, &recorder{})
 		if l == a {
 			t.Errorf("a %s/%v cell was handed a stack built for default/[h]", c.profile.Name, c.hosts)
@@ -70,7 +70,7 @@ func TestPoolReplacesAnIdleStackOfAnotherKindWhenFull(t *testing.T) {
 	a, _ := p.acquire(ctx, defaultProfile, nil, &recorder{})
 	p.release(ctx, a, true)
 
-	b, err := p.acquire(ctx, enterpriseProfile, nil, &recorder{})
+	b, err := p.acquire(ctx, otherProfile, nil, &recorder{})
 	if err != nil || b == a {
 		t.Fatalf("acquire = %v, %v; want a new stack replacing the idle one", b, err)
 	}
