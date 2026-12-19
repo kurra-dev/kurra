@@ -32,8 +32,8 @@ The console is organized by perspective:
 A new identity provider subject whose email names an existing account is refused unless an owner linked that account to the
 connection first: an email match alone never grants an account. A link is used by one sign-in, then gone; it expires after 7 days;
 with a subject (OpenID Connect `sub`, SAML NameID) only that identity may use it. Using it replaces the account's earlier identity on
-the connection and ends its sessions, which is also how an account whose identity provider user was re-created gets back in. Links
-are runtime data, so they are editable on a config file's connection too. The dialog is the `ssoLink` param (the connection's id);
+the connection and ends its sessions and API tokens, which is also how an account whose identity provider user was re-created gets
+back in. Links are runtime data, so they are editable on a config file's connection too. The dialog is the `ssoLink` param (the connection's id);
 owners only. On a self-hosted server nobody may be able to sign in yet after a switch of login type: the operator arms the first
 links with `kurra sso link --email ...` on the host.
 

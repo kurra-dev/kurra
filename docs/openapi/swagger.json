@@ -3605,7 +3605,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `sso_connections:write` permission on `org_id`, held by the owner organization role, and the `sso` entitlement. Allowed on a connection the config file manages too.\nArms a single-use link: the next sign-in through this connection of a new identity provider subject whose email is the user's signs in as the user, replacing any identity they had on the connection and ending their sessions. Without a link such a sign-in is refused.\nName the user by `user_id` or by `email` (one of the organization's accounts). `external_subject`, when set, is the only subject that may use it. The link lasts `expires_in_hours` (1 to 720, 168 when omitted) and replaces the user's earlier live link on the connection.",
+                "description": "Requires the `sso_connections:write` permission on `org_id`, held by the owner organization role, and the `sso` entitlement. Allowed on a connection the config file manages too.\nArms a single-use link: the next sign-in through this connection of a new identity provider subject whose email is the user's signs in as the user, replacing any identity they had on the connection and ending their sessions and API tokens. Without a link such a sign-in is refused.\nName the user by `user_id` or by `email` (one of the organization's accounts). `external_subject`, when set, is the only subject that may use it. The link lasts `expires_in_hours` (1 to 720, 168 when omitted) and replaces the user's earlier live link on the connection.",
                 "consumes": [
                     "application/json"
                 ],

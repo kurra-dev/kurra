@@ -147,7 +147,7 @@ export function useSsoLinksMessages() {
       dialogDescription: t({
         id: "org-settings.sso.links.dialog-description",
         message:
-          "The next time someone signs in through this connection with this email, they get this account: its tenants and its organization role. Any identity it had on the connection is replaced and its sessions end. The link works once and expires after 7 days.",
+          "The next time someone signs in through this connection with this email, they get this account: its tenants and its organization role. Any identity it had on the connection is replaced, and its sessions and API tokens end. The link works once and expires after 7 days.",
         comment: "Explains what linking does, in the Link an account dialog.",
       }),
       emailLabel: t({
