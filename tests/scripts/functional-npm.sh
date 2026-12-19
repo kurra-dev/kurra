@@ -48,7 +48,7 @@ env "${tls[@]}" NPM_CONFIG_REGISTRY="$registry" \
 echo "3. Asserting cache hit via Kurra"
 # A tarball the install above fetched, so this is a hit on a fresh tenant.
 assert_status 200 -H "Authorization: Bearer ${KURRA_TOKEN}" \
-  "${registry}morgan/-/morgan-1.11.0.tgz" # cache hit
+  "${registry}morgan/-/morgan-1.12.1.tgz" # cache hit
 
 assert_cache_hit npm
 
