@@ -1740,16 +1740,21 @@ describe("Mirrors: custom hostnames", () => {
     expect(within(npm).queryByLabelText(/^Custom hostname/)).toBeNull();
   });
 
-  it("shows the DNS record to add for a name on the organisation's own domain, aimed at the platform hostname made from it", async () => {
+  it("shows the DNS records to add for a name on the organisation's own domain, aimed at the platform hostname made from it", async () => {
     stubRegistriesApi(world());
     const { user } = renderPage(admin, { new: "docker" });
     const page = await formPage("Add mirror");
     await user.type(await customField(page), "Docker.Acme.com");
     expect(
-      await within(page).findByText("Add this DNS record first"),
+      await within(page).findByText("Add these DNS records first"),
     ).toBeInTheDocument();
     expect(page).toHaveTextContent(
       "docker.acme.com CNAME docker-acme-com.registry.example.com",
+    );
+    await waitFor(() =>
+      expect(page).toHaveTextContent(
+        "_kurra-challenge.docker.acme.com TXT kurra-verify=t1token",
+      ),
     );
     expect(page).toHaveTextContent("It must already resolve to Kurra");
 
@@ -1766,7 +1771,7 @@ describe("Mirrors: custom hostnames", () => {
     let page = await formPage("Add mirror");
     await first.user.type(await customField(page), "acme.registry.example.com");
     expect(page).toHaveTextContent("so nothing else needs setting up");
-    expect(within(page).queryByText("Add this DNS record first")).toBeNull();
+    expect(within(page).queryByText("Add these DNS records first")).toBeNull();
     first.unmount();
 
     stubRegistriesApi(
@@ -1783,7 +1788,7 @@ describe("Mirrors: custom hostnames", () => {
     const second = renderPage(admin, { new: "docker" });
     page = await formPage("Add mirror");
     await second.user.type(await customField(page), "docker.acme.com");
-    expect(within(page).queryByText("Add this DNS record first")).toBeNull();
+    expect(within(page).queryByText("Add these DNS records first")).toBeNull();
   });
 
   it("makes the platform hostname optional beside a custom one, and sends the hostname without a slug", async () => {

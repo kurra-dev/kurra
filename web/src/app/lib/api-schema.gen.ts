@@ -776,8 +776,8 @@ export interface components {
              *     primary hostname; the platform hostname is created too and keeps
              *     serving. A name under the registry base domain must be one label.
              *     Any other name must be one the deployment can verify (a CNAME to the
-             *     platform hostname) and counts against the registry's custom hostname
-             *     limit.
+             *     platform hostname and the tenant's TXT record) and counts against the
+             *     registry's custom hostname limit.
              */
             hostname?: string;
             /** @description "mirror" | "hosted" */
@@ -1046,8 +1046,9 @@ export interface components {
             /**
              * @description RegistryHostnameVerify says how a custom registry hostname outside the
              *     registry base domain is proven to belong to whoever claims it: "cname"
-             *     wants a CNAME record to the registry's platform hostname, checked when
-             *     the hostname is claimed; "off" accepts any valid name.
+             *     wants a CNAME record to the registry's platform hostname and the
+             *     tenant's TXT record, checked when the hostname is claimed; "off"
+             *     accepts any valid name.
              * @enum {string}
              */
             registry_hostname_verify: "cname" | "off";
@@ -1319,6 +1320,19 @@ export interface components {
             repository: string;
             size_bytes: number;
             version: string;
+        };
+        HostnameChallenge: {
+            /**
+             * @description RecordLabel goes in front of the hostname to make the record's name:
+             *     "_kurra-challenge" for "docker.example.com" is
+             *     "_kurra-challenge.docker.example.com".
+             */
+            record_label: string;
+            /**
+             * @description RecordValue is the record's content. It is the tenant's own, the same
+             *     for every hostname, and never changes.
+             */
+            record_value: string;
         };
         "imageadvisory.AffectedPackage": {
             fixed_in?: string;

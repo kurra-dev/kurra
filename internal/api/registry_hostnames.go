@@ -71,7 +71,8 @@ func platformHostname(deps Deps, slug string) string {
 // verifyHostname decides whether tenantID may claim host for a registry whose
 // platform hostname is platform. A name under the base domain needs no proof;
 // any other name needs the proof the deployment asks for: with "cname" a CNAME
-// to the platform hostname, which is checked now.
+// to the platform hostname and a TXT record with the tenant's token, which are
+// checked now.
 func verifyHostname(c *gin.Context, deps Deps, tenantID, host, platform string) bool {
 	if registryBaseDomain(deps).Contains(host) || deps.RegistryHostnameVerify == hostnameVerifyOff {
 		return true
@@ -80,7 +81,18 @@ func verifyHostname(c *gin.Context, deps Deps, tenantID, host, platform string) 
 		validationFailure(c, "hostname", "cannot be verified on this server; use a name under "+string(registryBaseDomain(deps)))
 		return false
 	}
-	err := deps.RegistryHostnameVerifier.Verify(c.Request.Context(), tenantID, host, platform)
+	if deps.RegistryHostnames == nil {
+		WriteInternalError(c, errors.New("registry hostname store not configured"), "verify registry hostname")
+		return false
+	}
+	token, err := deps.RegistryHostnames.HostnameChallenge(c.Request.Context(), tenantID)
+	if err != nil {
+		writeRegistryError(c, err, "read hostname challenge")
+		return false
+	}
+	err = deps.RegistryHostnameVerifier.VerifyClaim(c.Request.Context(), registries.HostnameClaim{
+		TenantID: tenantID, Hostname: host, Target: platform, Token: token,
+	})
 	var limited *registries.RateLimitedError
 	switch {
 	case err == nil:
@@ -234,6 +246,55 @@ func respondRegistryWithHostnames(c *gin.Context, deps Deps, r registries.Regist
 	}
 	r.Environment = registryEnvironment(c.Request.Context(), deps, r.TenantID)
 	c.JSON(http.StatusOK, r)
+}
+
+// hostnameChallengeResponse is the TXT record a tenant adds for each custom
+// hostname it claims.
+type hostnameChallengeResponse struct {
+	// RecordLabel goes in front of the hostname to make the record's name:
+	// "_kurra-challenge" for "docker.example.com" is
+	// "_kurra-challenge.docker.example.com".
+	RecordLabel string `json:"record_label"`
+	// RecordValue is the record's content. It is the tenant's own, the same
+	// for every hostname, and never changes.
+	RecordValue string `json:"record_value"`
+} //@name HostnameChallenge
+
+// getHostnameChallengeHandler returns a tenant's hostname challenge.
+//
+// @Summary		Get the tenant's hostname challenge
+// @Description	Requires the `registries:read` permission on `tenant_id`. Returns the TXT record that shows a custom
+// @Description	hostname outside the registry base domain is claimed by this tenant. Its value is the same for every
+// @Description	hostname and never changes, so the record can be created before the registry is.
+// @Tags			registries
+// @Produce		json
+// @Security		BearerAuth
+// @Param			tenant_id	path	string	true	"Tenant ID"
+// @Success		200	{object}	hostnameChallengeResponse
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission"
+// @Failure		404	{object}	ErrorEnvelope	"not_found"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
+// @Router			/api/v1/tenants/{tenant_id}/registry-hostnames/challenge [get]
+func getHostnameChallengeHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		tenantID := c.Param("tenant_id")
+		if !SameAdminTenant(c, tenantID) {
+			return
+		}
+		if deps.RegistryHostnames == nil {
+			WriteInternalError(c, errors.New("registry hostname store not configured"), "read hostname challenge")
+			return
+		}
+		token, err := deps.RegistryHostnames.HostnameChallenge(c.Request.Context(), tenantID)
+		if err != nil {
+			writeRegistryError(c, err, "read hostname challenge")
+			return
+		}
+		c.JSON(http.StatusOK, hostnameChallengeResponse{
+			RecordLabel: registries.HostnameChallengeLabel,
+			RecordValue: registries.HostnameChallengeRecord(token),
+		})
+	}
 }
 
 // releaseRegistryHostnameHandler releases a custom hostname of a registry.

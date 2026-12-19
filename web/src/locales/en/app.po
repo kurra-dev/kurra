@@ -16517,29 +16517,29 @@ msgstr "Custom hostname"
 msgid "registry-common.hostnames.custom-placeholder"
 msgstr "docker.example.com"
 
-#. Explanation under a DNS record the person must create. Kurra is the product name.
+#. Explanation under the DNS records the person must create. CNAME and TXT are kinds of DNS record. Kurra is the product name.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/hostnames.messages.ts
 msgid "registry-common.hostnames.dns-explain"
-msgstr "Kurra checks it when you save, and again regularly. If the record stops pointing at this registry for long enough, Kurra releases the hostname."
+msgstr "Kurra checks them when you save. The CNAME record shows where the name points, and the TXT record shows that your tenant is the one claiming it. Kurra checks the CNAME record again regularly, and releases the hostname if it stops pointing at this registry for long enough."
 
-#. Shown instead of a DNS record when the target of the record is not known yet.
+#. Shown instead of the DNS records when the target of the CNAME record is not known yet.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/hostnames.messages.ts
 msgid "registry-common.hostnames.dns-needs-slug"
 msgstr "Enter the platform hostname above, or leave it empty to use the one made from this name."
 
-#. Accessible label of the code block that shows a DNS record to create.
+#. Accessible label of the code block that shows the DNS records to create.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/hostnames.messages.ts
 msgid "registry-common.hostnames.dns-record-label"
-msgstr "DNS record"
+msgstr "DNS records"
 
-#. Heading above the DNS record a person must create before Kurra accepts a hostname on their own domain.
+#. Heading above the DNS records a person must create before Kurra accepts a hostname on their own domain.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/hostnames.messages.ts
 msgid "registry-common.hostnames.dns-title"
-msgstr "Add this DNS record first"
+msgstr "Add these DNS records first"
 
 #. Description in the side panel that lists a registry's hostnames. Kurra is the product name.
 #. js-lingui-explicit-id

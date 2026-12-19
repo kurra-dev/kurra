@@ -26,6 +26,7 @@ import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useAuth } from "../../lib/auth";
 import {
   useDiscovery,
+  useHostnameChallenge,
   useReleaseRegistryHostname,
   useUpdateRegistry,
 } from "../../lib/queries/registries";
@@ -34,9 +35,8 @@ import { formatInstant } from "../../lib/time";
 import type { Registry } from "../../lib/types-registries";
 import {
   canRelease,
-  cnameRecord,
   customHostCount,
-  dnsLine,
+  dnsLines,
   hasRoomForHost,
   hostStatus,
   hostsOf,
@@ -127,7 +127,7 @@ export function HostnamesDrawer({
     problem === null &&
     !held &&
     needsDnsRecord(typed, baseDomain, verify);
-  const record = cnameRecord(typed, platform);
+  const challenge = useHostnameChallenge(tenantId, showDns);
 
   const close = (next: boolean) => {
     if (!next) {
@@ -244,7 +244,7 @@ export function HostnamesDrawer({
                 <div className="flex flex-col gap-2">
                   <h4 className="m-0 text-body-strong">{t.dnsTitle}</h4>
                   <CodeBlock
-                    code={dnsLine(record)}
+                    code={dnsLines(typed, platform, challenge.data)}
                     label={t.dnsRecordLabel}
                     lineNumbers="off"
                     defaultWrap

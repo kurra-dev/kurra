@@ -21,6 +21,7 @@ import type {
   DeliveryCapabilityEntry,
   DeliveryMode,
   Discovery,
+  HostnameChallenge,
   Registry,
   RegistryKind,
   RegistryState,
@@ -71,6 +72,8 @@ export const registryKeys = {
   credentials: (tenantId: string) => ["credentials", tenantId] as const,
   deliveryCapabilities: ["delivery-capabilities"] as const,
   discovery: ["discovery"] as const,
+  hostnameChallenge: (tenantId: string) =>
+    ["hostname-challenge", tenantId] as const,
   tenantSettings: (tenantId: string) => ["tenant-settings", tenantId] as const,
 };
 
@@ -86,6 +89,14 @@ export const registriesApi = {
   /** The registry base domain and scheme hostname-addressed registries are reached on (any signed-in person). */
   discovery: (signal?: AbortSignal) =>
     request<Discovery>("GET", "/api/v1/discovery", undefined, { signal }),
+  /** The TXT record that shows the tenant is the one claiming a custom hostname. Needs registries:read. */
+  hostnameChallenge: (tenantId: string, signal?: AbortSignal) =>
+    request<HostnameChallenge>(
+      "GET",
+      tenantPath(tenantId, "registry-hostnames/challenge"),
+      undefined,
+      { signal },
+    ),
   /** The tenant's effective settings (its own merged with the organization's). Needs settings:read. */
   tenantSettings: (tenantId: string, signal?: AbortSignal) =>
     request<Record<string, unknown>>(
@@ -284,6 +295,16 @@ export function useDiscovery(enabled = true) {
   return useQuery({
     queryKey: registryKeys.discovery,
     queryFn: ({ signal }) => registriesApi.discovery(signal),
+    enabled,
+    staleTime: Infinity,
+  });
+}
+
+/** The tenant's hostname challenge, read once a hostname needs it. It never changes. */
+export function useHostnameChallenge(tenantId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: registryKeys.hostnameChallenge(tenantId),
+    queryFn: ({ signal }) => registriesApi.hostnameChallenge(tenantId, signal),
     enabled,
     staleTime: Infinity,
   });

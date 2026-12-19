@@ -135,6 +135,10 @@ func (f *fakeRegistryStore) ListHostnamesFor(_ context.Context, tenantID string,
 	return out, nil
 }
 
+func (f *fakeRegistryStore) HostnameChallenge(_ context.Context, tenantID string) (string, error) {
+	return "token-of-" + tenantID, nil
+}
+
 func (f *fakeRegistryStore) SwitchPrimaryHostname(ctx context.Context, tenantID, registryID, hostname string) (registries.Registry, error) {
 	f.mu.Lock()
 	held, ok := f.hostRows[registries.NormalizeHostname(hostname)]

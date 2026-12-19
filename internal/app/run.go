@@ -495,10 +495,10 @@ func run(version string, ed Edition) int {
 	// keeps it honest. The admin API's verifier asks for a pause between one
 	// tenant's lookups; the job's does not.
 	var hostnameStoreOpts []registriespg.Option
-	var hostnameVerifier registries.HostnameVerifier
+	var hostnameVerifier registries.HostnameClaimVerifier
 	if cfg.RegistryHostnameVerify == "cname" {
 		hostnameStoreOpts = append(hostnameStoreOpts, registriespg.WithVerifiedHostnames())
-		hostnameVerifier = registries.NewDNSVerifier(nil, hostnameVerifyCooldown)
+		hostnameVerifier = registries.NewDNSVerifier(nil, nil, hostnameVerifyCooldown)
 	}
 	registryStore := registriespg.New(database, registryBaseDomain, hostnameStoreOpts...)
 	registryResolver := registries.NewResolver(registryStore)

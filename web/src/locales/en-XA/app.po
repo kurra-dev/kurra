@@ -16517,25 +16517,25 @@ msgstr ""
 msgid "registry-common.hostnames.custom-placeholder"
 msgstr ""
 
-#. Explanation under a DNS record the person must create. Kurra is the product name.
+#. Explanation under the DNS records the person must create. CNAME and TXT are kinds of DNS record. Kurra is the product name.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/hostnames.messages.ts
 msgid "registry-common.hostnames.dns-explain"
 msgstr ""
 
-#. Shown instead of a DNS record when the target of the record is not known yet.
+#. Shown instead of the DNS records when the target of the CNAME record is not known yet.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/hostnames.messages.ts
 msgid "registry-common.hostnames.dns-needs-slug"
 msgstr ""
 
-#. Accessible label of the code block that shows a DNS record to create.
+#. Accessible label of the code block that shows the DNS records to create.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/hostnames.messages.ts
 msgid "registry-common.hostnames.dns-record-label"
 msgstr ""
 
-#. Heading above the DNS record a person must create before Kurra accepts a hostname on their own domain.
+#. Heading above the DNS records a person must create before Kurra accepts a hostname on their own domain.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/hostnames.messages.ts
 msgid "registry-common.hostnames.dns-title"

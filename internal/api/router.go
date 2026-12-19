@@ -429,7 +429,7 @@ type Deps struct {
 	// instance's metadata documents are dropped.
 	RegistryUpstreamInvalidator RegistryUpstreamInvalidator `wire:"required"`
 	// RegistryHostnames keeps the hosts of hostname-addressed registries:
-	// the hostname on create and update, and the release route. The same
+	// the hostname on create and update, and the challenge and release routes. The same
 	// store as Registries.
 	RegistryHostnames registries.HostnameStore `wire:"required"`
 	// RegistryHostnameVerify is how a hostname outside RegistryBaseDomain is
@@ -437,7 +437,7 @@ type Deps struct {
 	RegistryHostnameVerify string `wire:"optional"`
 	// RegistryHostnameVerifier checks the proof when that is "cname". Nil
 	// when it is "off".
-	RegistryHostnameVerifier registries.HostnameVerifier `wire:"optional"`
+	RegistryHostnameVerifier registries.HostnameClaimVerifier `wire:"optional"`
 	// Reservations backs the per-registry name reservation routes
 	// (internal/reservations).
 	Reservations reservations.Store `wire:"required"`
@@ -1299,6 +1299,7 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.DELETE("/registries/:registry_id", RequireAdminPermission(rbac.PermissionRegistriesAdmin), deleteRegistryHandler(deps))
 	// A hostname is unique across all tenants, so it is addressed on its own
 	// rather than under one registry.
+	tenants.GET("/registry-hostnames/challenge", RequireAdminPermission(rbac.PermissionRegistriesRead), getHostnameChallengeHandler(deps))
 	tenants.DELETE("/registry-hostnames/:hostname", RequireAdminPermission(rbac.PermissionRegistriesAdmin), releaseRegistryHostnameHandler(deps))
 	// Gin cannot route a ":restore" suffix after a path parameter, so the
 	// lifecycle actions are sub-resources.

@@ -27,6 +27,7 @@ import {
   useCreateRegistry,
   useDeliveryCapabilities,
   useDiscovery,
+  useHostnameChallenge,
 } from "../../lib/queries/registries";
 import type {
   CreateRegistryInput,
@@ -39,8 +40,7 @@ import { copyFor, useCreateMessages } from "./create-copy";
 import { CREATE_FIELD_COUNT, settingName } from "./form-fields";
 import { RegistryFormShell } from "./form-shell";
 import {
-  cnameRecord,
-  dnsLine,
+  dnsLines,
   isUnderBaseDomain,
   needsDnsRecord,
   normalizeHostname,
@@ -160,6 +160,7 @@ export function CreateRegistryForm({
     hostnameAddressed &&
     customUsable &&
     needsDnsRecord(customTyped, baseDomain, verify);
+  const challenge = useHostnameChallenge(tenantId, showDns);
   const customAddress = `${discovery.data?.registry_scheme ?? "https"}://${customTyped}`;
   const customDescription = !customUsable
     ? hm.customDescriptionEmpty
@@ -367,7 +368,7 @@ export function CreateRegistryForm({
           <span className="text-body-strong">{hm.dnsTitle}</span>
           {platform ? (
             <CodeBlock
-              code={dnsLine(cnameRecord(customTyped, platform))}
+              code={dnsLines(customTyped, platform, challenge.data)}
               label={hm.dnsRecordLabel}
               lineNumbers="off"
               defaultWrap
