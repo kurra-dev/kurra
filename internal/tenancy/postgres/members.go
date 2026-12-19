@@ -387,6 +387,10 @@ func (s *Store) AddMember(ctx context.Context, p tenancy.AddMemberParams) (tenan
 			return err
 		}
 
+		if exists && p.NewUserOnly {
+			return tenancy.ErrUserExists
+		}
+
 		newSeat := true
 		if exists {
 			var inTenant bool
@@ -416,7 +420,7 @@ WHERE m.user_id = ? AND t.organization_id = ? AND t.deleted_at IS NULL)`, row.ID
 		if !exists {
 			row = &dbUser{OrganizationID: p.OrganizationID, Email: p.Email}
 			if _, err := tx.NewInsert().Model(row).Returning("*").Exec(ctx); err != nil {
-				return err
+				return userWriteError(err)
 			}
 		}
 		if _, err := tx.NewInsert().Model(&dbMembership{UserID: row.ID, TenantID: p.TenantID, RoleID: resolved.ID}).Exec(ctx); err != nil {
