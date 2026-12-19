@@ -119,6 +119,39 @@ func mergeMinAgeSetting(effective map[string]any, key string, orgVal any) bool {
 	return true
 }
 
+// orgRequiresMinAge reports whether an organization sets a minimum age, for
+// every ecosystem or for one.
+func orgRequiresMinAge(org map[string]any) bool {
+	if d, _ := nonNegativeDays(org[MinAgeDaysKey]); d > 0 {
+		return true
+	}
+	overrides, _ := org[MinAgeOverridesKey].(map[string]any)
+	for _, v := range overrides {
+		if d, _ := nonNegativeDays(v); d > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// orgHoldsStrict reports whether the organization holds its tenants to the
+// strict value of an enum key: it set it, or it requires a minimum age and has
+// not set the loose one, so its own policy runs on the strict default.
+func orgHoldsStrict(org map[string]any, key, strict, loose string) bool {
+	return org[key] == strict || org[key] != loose && orgRequiresMinAge(org)
+}
+
+// applyMinAgeDefaults overrides a tenant's loose enum value where the
+// organization relies on the strict default.
+func applyMinAgeDefaults(effective, org map[string]any) {
+	if effective[MinAgeUnknownActionKey] == MinAgeActionAllow && orgHoldsStrict(org, MinAgeUnknownActionKey, MinAgeActionBlock, MinAgeActionAllow) {
+		effective[MinAgeUnknownActionKey] = MinAgeActionBlock
+	}
+	if effective[MinAgeSecurityFixBypassKey] == MinAgeBypassAuto && orgHoldsStrict(org, MinAgeSecurityFixBypassKey, MinAgeBypassOff, MinAgeBypassAuto) {
+		effective[MinAgeSecurityFixBypassKey] = MinAgeBypassOff
+	}
+}
+
 func mergeMinAgeOverrides(orgVal, tenantVal any) map[string]any {
 	merged := map[string]any{}
 	for _, src := range []any{tenantVal, orgVal} {
@@ -206,10 +239,10 @@ func ValidateMinAgeFloors(proposedTenantSettings, orgSettings map[string]any) []
 			}
 		}
 	}
-	if proposedTenantSettings[MinAgeUnknownActionKey] == MinAgeActionAllow && orgSettings[MinAgeUnknownActionKey] == MinAgeActionBlock {
+	if proposedTenantSettings[MinAgeUnknownActionKey] == MinAgeActionAllow && orgHoldsStrict(orgSettings, MinAgeUnknownActionKey, MinAgeActionBlock, MinAgeActionAllow) {
 		issues = append(issues, MinAgeIssue{MinAgeUnknownActionKey, "must be block — your organization requires it"})
 	}
-	if proposedTenantSettings[MinAgeSecurityFixBypassKey] == MinAgeBypassAuto && orgSettings[MinAgeSecurityFixBypassKey] == MinAgeBypassOff {
+	if proposedTenantSettings[MinAgeSecurityFixBypassKey] == MinAgeBypassAuto && orgHoldsStrict(orgSettings, MinAgeSecurityFixBypassKey, MinAgeBypassOff, MinAgeBypassAuto) {
 		issues = append(issues, MinAgeIssue{MinAgeSecurityFixBypassKey, "must be off — your organization requires it"})
 	}
 	return issues

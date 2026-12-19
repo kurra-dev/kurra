@@ -187,3 +187,32 @@ func TestValidateMinAgeFloors(t *testing.T) {
 		t.Fatalf("no org floor means no violation: %v", got)
 	}
 }
+
+// An organization that requires an age and leaves the enum keys unset runs on
+// their strict defaults, and a tenant may not be looser than that.
+func TestMinAge_OrganizationAgeHoldsTheStrictDefaults(t *testing.T) {
+	loose := map[string]any{MinAgeUnknownActionKey: MinAgeActionAllow, MinAgeSecurityFixBypassKey: MinAgeBypassAuto}
+	for name, tc := range map[string]struct {
+		org                     map[string]any
+		blockUnknown, fixBypass bool
+		issues                  int
+	}{
+		"days":                 {map[string]any{MinAgeDaysKey: 14.0}, true, false, 2},
+		"one ecosystem":        {map[string]any{MinAgeOverridesKey: map[string]any{"npm": 14.0}}, true, false, 2},
+		"days, malformed enum": {map[string]any{MinAgeDaysKey: 14.0, MinAgeUnknownActionKey: "bogus"}, true, false, 2},
+		"days, allows unknown": {map[string]any{MinAgeDaysKey: 14.0, MinAgeUnknownActionKey: MinAgeActionAllow}, false, false, 1},
+		"days, allows both":    {map[string]any{MinAgeDaysKey: 14.0, MinAgeUnknownActionKey: MinAgeActionAllow, MinAgeSecurityFixBypassKey: MinAgeBypassAuto}, false, true, 0},
+		"no age":               {map[string]any{MinAgeDaysKey: 0.0, MinAgeOverridesKey: map[string]any{"npm": 0.0}}, false, true, 0},
+		"nothing set":          {nil, false, true, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := MinAge(effectiveSettingsFor(t, loose, tc.org), "npm")
+			if p.BlockUnknown != tc.blockUnknown || p.SecurityFixBypass != tc.fixBypass {
+				t.Errorf("effective policy = %+v, want block unknown %v, fix bypass %v", p, tc.blockUnknown, tc.fixBypass)
+			}
+			if got := ValidateMinAgeFloors(loose, tc.org); len(got) != tc.issues {
+				t.Errorf("issues = %v, want %d", got, tc.issues)
+			}
+		})
+	}
+}

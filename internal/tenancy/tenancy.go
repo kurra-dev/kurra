@@ -665,6 +665,7 @@ func resolveSettings(ctx context.Context, tenants Store, orgs org.Store, tenantI
 		}
 		effective[k] = v // organization always overrides
 	}
+	applyMinAgeDefaults(effective, organization.Settings)
 	return effective, orgSettings, nil
 }
 

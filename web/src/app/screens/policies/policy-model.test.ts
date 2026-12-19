@@ -340,6 +340,36 @@ describe("minimum release age", () => {
     ).toMatchObject({ kind: "locked", value: "off" });
   });
 
+  it("locks the strict defaults of an organization that requires an age, and drops a stored looser value on save", () => {
+    const own = {
+      min_age_unknown_action: "allow",
+      min_age_security_fix_bypass: "auto",
+    };
+    for (const org of [
+      { min_age_days: 14 },
+      { min_age_overrides: { npm: 14 } },
+    ]) {
+      const s = tenantStates(own, org);
+      expect(s[MIN_AGE_IDS.unknown]).toMatchObject({
+        kind: "locked",
+        value: "block",
+      });
+      expect(s[MIN_AGE_IDS.bypass]).toMatchObject({
+        kind: "locked",
+        value: "off",
+      });
+    }
+    expect(
+      tenantStates(own, { min_age_days: 14, min_age_unknown_action: "allow" })[
+        MIN_AGE_IDS.unknown
+      ],
+    ).toMatchObject({ kind: "overridden", value: "allow" });
+    expect(tenantStates(own, {})[MIN_AGE_IDS.bypass]).toMatchObject({
+      kind: "overridden",
+      value: "auto",
+    });
+  });
+
   it("treats an organization allow or auto as a default the tenant can tighten or keep", () => {
     const s = tenantStates(
       { min_age_unknown_action: "block" },
