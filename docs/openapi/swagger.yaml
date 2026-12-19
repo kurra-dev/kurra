@@ -6974,6 +6974,11 @@ paths:
           description: 'not_found: no such pending invite for the caller'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: the organization''s single sign-on rules decide
+            tenant access'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
@@ -23197,6 +23202,11 @@ paths:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: 'not_found: no such pending invite'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: the organization''s single sign-on rules decide
+            tenant access'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "422":
