@@ -8,6 +8,7 @@ import (
 	"text/tabwriter"
 
 	"github.com/kurra-dev/kurra/internal/config"
+	"github.com/kurra-dev/kurra/internal/db"
 	"github.com/kurra-dev/kurra/internal/githubauth"
 )
 
@@ -56,6 +57,9 @@ func runConfigCommand(args []string, stdout, stderr io.Writer) int {
 func validateConfig(cfg config.Config) error {
 	if err := cfg.Validate(); err != nil {
 		return err
+	}
+	if err := db.CheckDSN(cfg.DatabaseURL); err != nil {
+		return fmt.Errorf("KURRA_DATABASE_URL: %w", err)
 	}
 	_, err := githubauth.ParseJoinPolicy(cfg.GitHubJoinAny, cfg.GitHubJoinOrgs, cfg.GitHubJoinEmailDomains, cfg.GitHubJoinUsers)
 	return err

@@ -44,6 +44,10 @@ func TestConfigCommand_Check(t *testing.T) {
 	if code, _, errOut := runConfig(t, "check", join); code != 1 || !strings.Contains(errOut, "invalid configuration") {
 		t.Errorf("check join policy = %d, %q", code, errOut)
 	}
+	dsn := configFile(t, "database:\n  url: \"postgres://kurra:s3cr3tPW%zz@db/kurra\"\n")
+	if code, out, errOut := runConfig(t, "check", dsn); code != 1 || !strings.Contains(errOut, "KURRA_DATABASE_URL") || strings.Contains(out+errOut, "s3cr3tPW") {
+		t.Errorf("check database url = %d, %q, %q", code, out, errOut)
+	}
 }
 
 func TestConfigCommand_Print(t *testing.T) {

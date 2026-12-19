@@ -9,9 +9,12 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"io/fs"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/dialect/pgdialect"
@@ -61,9 +64,37 @@ func ConnectPool(ctx context.Context, dsn string, pool PoolConfig) (*bun.DB, err
 	return database, nil
 }
 
+// errInvalidDSN stands in for the drivers' own parse errors, which quote the
+// URL and with it the password.
+var errInvalidDSN = errors.New("the database URL is not a valid postgres:// URL (not shown, since it can hold a password); special characters in the user name and password must be percent-encoded")
+
+// CheckDSN reports whether dsn can be used, without connecting. Its error
+// never holds any part of dsn.
+func CheckDSN(dsn string) error {
+	_, err := newConnector(dsn)
+	return err
+}
+
+// newConnector turns pgdriver's panic on a bad dsn into an error.
+func newConnector(dsn string, opts ...pgdriver.Option) (c *pgdriver.Connector, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			c, err = nil, errInvalidDSN
+			var file *fs.PathError // an unreadable sslrootcert
+			if cause, ok := r.(error); ok && errors.As(cause, &file) {
+				err = fmt.Errorf("the database URL names a file that cannot be read: %w", file)
+			}
+		}
+	}()
+	return pgdriver.NewConnector(append([]pgdriver.Option{pgdriver.WithDSN(dsn)}, opts...)...), nil
+}
+
 func connect(ctx context.Context, dsn string, opts ...pgdriver.Option) (*bun.DB, error) {
-	sqldb := sql.OpenDB(pgdriver.NewConnector(append([]pgdriver.Option{pgdriver.WithDSN(dsn)}, opts...)...))
-	database := bun.NewDB(sqldb, pgdialect.New())
+	connector, err := newConnector(dsn, opts...)
+	if err != nil {
+		return nil, err
+	}
+	database := bun.NewDB(sql.OpenDB(connector), pgdialect.New())
 	if _, err := database.ExecContext(ctx, "SELECT 1"); err != nil {
 		_ = database.Close()
 		return nil, err
@@ -121,6 +152,10 @@ func ConnectBounded(ctx context.Context, dsn string, maxConns int) (*bun.DB, err
 // pgdriver can't share one connection.
 func ConnectPGX(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
 	pool, err := pgxpool.New(ctx, dsn)
+	var invalid *pgconn.ParseConfigError
+	if errors.As(err, &invalid) {
+		return nil, errInvalidDSN
+	}
 	if err != nil {
 		return nil, fmt.Errorf("db: build pgx pool: %w", err)
 	}
