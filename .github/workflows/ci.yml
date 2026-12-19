@@ -263,7 +263,8 @@ jobs:
           --health-timeout 5s
           --health-retries 10
       rustfs:
-        image: rustfs/rustfs:latest
+        # 1.1.0 answers a HEAD on a GET-signed URL with 400, where S3 sends 403.
+        image: rustfs/rustfs:1.0.7
         env:
           RUSTFS_ACCESS_KEY: kurra
           RUSTFS_SECRET_KEY: kurra123
