@@ -199,14 +199,22 @@ func uploadLifecycle(t *testing.T, e Env) {
 	if leased.LeaseToken == "" {
 		t.Fatal("lease returned no token")
 	}
+	must(t, e.Store.ReserveObject(ctx, e.A, u.ID, leased.LeaseToken, "k1"))
+	must(t, e.Store.ReserveObject(ctx, e.A, u.ID, leased.LeaseToken, "k2"))
 	next := leased
-	next.Offset, next.Chunks, next.HashState = 42, 1, []byte{1, 2, 3}
+	next.Offset, next.Chunks, next.HashState, next.ChunkKeys = 42, 1, []byte{1, 2, 3}, []string{"k2"}
 	next.UpdatedAt, next.ExpiresAt = now.Add(time.Second), now.Add(2*time.Hour)
 	must(t, e.Store.CommitUpload(ctx, e.A, next, 0))
 	after, err := e.Store.GetUpload(ctx, e.A, "app", u.ID, now)
 	must(t, err)
 	if after.Offset != 42 || after.Chunks != 1 || string(after.HashState) != "\x01\x02\x03" || after.LeaseToken != "" {
 		t.Fatalf("committed upload = %+v", after)
+	}
+	if !slices.Equal(after.ChunkKeys, []string{"k2"}) || !slices.Equal(after.ObjectKeys, []string{"k1", "k2"}) {
+		t.Fatalf("committed upload's keys = %q and %q", after.ChunkKeys, after.ObjectKeys)
+	}
+	if err := e.Store.ReserveObject(ctx, e.A, u.ID, next.LeaseToken, "k3"); !errors.Is(err, ociregistry.ErrLeaseLost) {
+		t.Fatalf("stale reserve = %v, want ErrLeaseLost", err)
 	}
 	// The lease was dropped by the commit; a stale commit is refused.
 	if err := e.Store.CommitUpload(ctx, e.A, next, 0); !errors.Is(err, ociregistry.ErrLeaseLost) {
@@ -285,10 +293,16 @@ func uploadExpiry(t *testing.T, e Env) {
 	if len(list) != 1 || list[0].ID != u.ID || list[0].Repo != "app" {
 		t.Fatalf("expired = %+v", list)
 	}
+	leased, err := e.Store.LeaseUpload(ctx, e.A, "app", u.ID, now, time.Minute)
+	must(t, err)
+	must(t, e.Store.ReserveObject(ctx, e.A, u.ID, leased.LeaseToken, "k1"))
+	if _, err := e.Store.DeleteUpload(ctx, e.B, u.ID); !errors.Is(err, ociregistry.ErrUploadNotFound) {
+		t.Fatalf("DeleteUpload from another registry = %v, want ErrUploadNotFound", err)
+	}
 	deleted, err := e.Store.DeleteUpload(ctx, e.A, u.ID)
 	must(t, err)
-	if !deleted {
-		t.Fatal("DeleteUpload of a live session reported nothing deleted")
+	if deleted.ID != u.ID || deleted.ChunkKeys != nil || !slices.Equal(deleted.ObjectKeys, []string{"k1"}) {
+		t.Fatalf("deleted upload = %+v, want it as it was", deleted)
 	}
 	list, _ = e.Store.ExpiredUploads(ctx, e.A, now.Add(2*time.Hour), 10)
 	if len(list) != 0 {
@@ -296,8 +310,8 @@ func uploadExpiry(t *testing.T, e Env) {
 	}
 	// Deleting it again, or one that finished meanwhile, deletes nothing: the
 	// caller then leaves the session's chunks alone.
-	if deleted, err := e.Store.DeleteUpload(ctx, e.A, u.ID); err != nil || deleted {
-		t.Fatalf("second DeleteUpload = %v, %v; want false, nil", deleted, err)
+	if _, err := e.Store.DeleteUpload(ctx, e.A, u.ID); !errors.Is(err, ociregistry.ErrUploadNotFound) {
+		t.Fatalf("second DeleteUpload = %v, want ErrUploadNotFound", err)
 	}
 }
 

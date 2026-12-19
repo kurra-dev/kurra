@@ -1,6 +1,7 @@
 package ociregistry
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding"
@@ -8,7 +9,7 @@ import (
 	"errors"
 	"hash"
 	"io"
-	"strings"
+	"slices"
 	"time"
 )
 
@@ -86,7 +87,7 @@ func (e *Engine) PutBlob(ctx context.Context, repo, digest string, body io.Reade
 	}
 	stored, err := e.meta.RecordBlob(ctx, e.scope, repo, Blob{Digest: digest, Size: n, StorageKey: key})
 	if err != nil {
-		e.discard(key)
+		e.discardUnlessRecorded(repo, digest, key)
 		return Blob{}, err
 	}
 	if stored.StorageKey != key {
@@ -159,13 +160,23 @@ func (e *Engine) lease(ctx context.Context, repo, id string) (Upload, error) {
 	return u, err
 }
 
+// keyedState prefixes the hash state of a session whose chunks are in its
+// ChunkKeys. A version that does not know them cannot read the state, and so
+// refuses to continue the session rather than look for its chunks elsewhere.
+var keyedState = []byte("keyed:")
+
 // loadHash returns the sha256 state saved in state, or a fresh one.
 func loadHash(state []byte) (hash.Hash, error) {
 	h := sha256.New()
 	if len(state) == 0 {
 		return h, nil
 	}
-	return h, h.(encoding.BinaryUnmarshaler).UnmarshalBinary(state)
+	return h, h.(encoding.BinaryUnmarshaler).UnmarshalBinary(bytes.TrimPrefix(state, keyedState))
+}
+
+func saveHash(h hash.Hash) ([]byte, error) {
+	b, err := h.(encoding.BinaryMarshaler).MarshalBinary()
+	return append(slices.Clone(keyedState), b...), err
 }
 
 // cleanupCtx is for cleanup that must run even when the request's context is
@@ -180,9 +191,20 @@ func (e *Engine) release(u Upload) {
 	_ = e.meta.ReleaseUpload(ctx, e.scope, u.ID, u.LeaseToken)
 }
 
-// appendChunk streams body into the session's next chunk object and returns
-// the session advanced by it, without committing. A body with no bytes adds
-// no chunk.
+// reserve records key as one the session is about to write.
+func (e *Engine) reserve(ctx context.Context, u *Upload, key string) error {
+	err := e.meta.ReserveObject(ctx, e.scope, u.ID, u.LeaseToken, key)
+	if errors.Is(err, ErrLeaseLost) {
+		return errRange(u.Offset, "the upload changed while this request was being served")
+	}
+	if err == nil {
+		u.ObjectKeys = append(slices.Clone(u.ObjectKeys), key)
+	}
+	return err
+}
+
+// appendChunk streams body into an object of its own and returns the session
+// advanced by it, without committing. A body with no bytes adds no chunk.
 func (e *Engine) appendChunk(ctx context.Context, u Upload, body io.Reader) (Upload, error) {
 	h, err := loadHash(u.HashState)
 	if err != nil {
@@ -195,7 +217,10 @@ func (e *Engine) appendChunk(ctx context.Context, u Upload, body io.Reader) (Upl
 	if !br.hasData() {
 		return u, br.err
 	}
-	key := e.chunkKey(u.ID, u.Chunks)
+	key := e.newChunkKey(u.ID, u.Chunks)
+	if err := e.reserve(ctx, &u, key); err != nil {
+		return u, err
+	}
 	n, err := e.blobs.Put(ctx, key, io.TeeReader(&boundedReader{r: br, n: e.cfg.MaxBlobBytes - u.Offset}, h))
 	if err != nil {
 		e.discard(key)
@@ -204,11 +229,12 @@ func (e *Engine) appendChunk(ctx context.Context, u Upload, body io.Reader) (Upl
 		}
 		return u, err
 	}
-	state, err := h.(encoding.BinaryMarshaler).MarshalBinary()
+	state, err := saveHash(h)
 	if err != nil {
 		e.discard(key)
 		return u, err
 	}
+	u.ChunkKeys = append(slices.Clone(e.chunkKeys(u)), key)
 	u.Offset += n
 	u.Chunks++
 	u.HashState = state
@@ -236,10 +262,12 @@ func (e *Engine) AppendUpload(ctx context.Context, repo, id string, body io.Read
 	next.UpdatedAt = now
 	next.ExpiresAt = now.Add(e.cfg.UploadTTL)
 	if err := e.meta.CommitUpload(ctx, e.scope, next, u.Offset); err != nil {
-		if next.Chunks != u.Chunks {
-			e.discard(e.chunkKey(u.ID, u.Chunks))
-		}
+		// Any other failure may hide a commit that went through. The chunk is
+		// then the session's, and goes when the session does if it is not.
 		if errors.Is(err, ErrLeaseLost) {
+			if next.Chunks != u.Chunks {
+				e.discard(next.ChunkKeys[u.Chunks])
+			}
 			return u, errRange(u.Offset, "the upload changed while this chunk was written")
 		}
 		return u, err
@@ -272,45 +300,45 @@ func (e *Engine) FinishUpload(ctx context.Context, repo, id, digest string, body
 		return Blob{}, err
 	}
 	if got := "sha256:" + hex.EncodeToString(h.Sum(nil)); got != digest {
-		e.abort(ctx, u2)
+		e.abort(ctx, u2.ID)
+		e.discardOwn(u, u2) // the session may have been gone already
 		return Blob{}, errDigestInvalid("the upload hashes to %s, not the digest %s", got, digest)
 	}
 
-	key := e.chunkKey(u2.ID, 0)
-	switch {
-	case u2.Chunks == 0:
-		if _, err := e.blobs.Put(ctx, key, strings.NewReader("")); err != nil {
-			e.release(u)
-			return Blob{}, err
-		}
-	case u2.Chunks > 1:
+	chunks := e.chunkKeys(u2)
+	var key string
+	if len(chunks) == 1 {
+		key = chunks[0]
+	} else {
 		key = e.blobKey(e.cfg.NewID())
-		if _, err := e.blobs.Put(ctx, key, &chunkReader{ctx: ctx, e: e, id: u2.ID, n: u2.Chunks}); err != nil {
-			e.discard(key)
+		err := e.reserve(ctx, &u2, key)
+		if err == nil {
+			if _, err = e.blobs.Put(ctx, key, &chunkReader{ctx: ctx, e: e, keys: chunks}); err != nil {
+				e.discard(key)
+			}
+		}
+		if err != nil {
 			e.release(u)
 			return Blob{}, err
 		}
 	}
 	stored, err := e.meta.FinishUpload(ctx, e.scope, repo, Blob{Digest: digest, Size: u2.Offset, StorageKey: key}, u2.ID, u.LeaseToken)
 	if err != nil {
-		if key != e.chunkKey(u2.ID, 0) {
-			e.discard(key)
-		}
-		e.release(u)
 		if errors.Is(err, ErrLeaseLost) {
+			e.discardOwn(u, u2)
 			return Blob{}, errRange(u.Offset, "the upload changed while it was being completed")
 		}
+		// The failure may hide a commit that went through, and key is then the
+		// blob. If not, the objects go when the session does.
+		e.release(u)
 		return Blob{}, err
 	}
-	// The session is gone. The chunks are leftovers unless one of them became
-	// the blob.
-	for i := 0; i < u2.Chunks; i++ {
-		if k := e.chunkKey(u2.ID, i); k != stored.StorageKey {
+	// The session is gone, and its objects are leftovers unless one of them
+	// became the blob.
+	for _, k := range e.objectKeys(u2) {
+		if k != stored.StorageKey {
 			e.discard(k)
 		}
-	}
-	if key != stored.StorageKey {
-		e.discard(key)
 	}
 	return stored, nil
 }
@@ -321,7 +349,7 @@ func (e *Engine) CancelUpload(ctx context.Context, repo, id string) error {
 	if err != nil {
 		return err
 	}
-	e.abort(ctx, u)
+	e.abort(ctx, u.ID)
 	return nil
 }
 
@@ -335,22 +363,49 @@ func (e *Engine) ReapUploads(ctx context.Context) (int, error) {
 			return total, err
 		}
 		for _, u := range expired {
-			e.abort(ctx, u)
+			e.abort(ctx, u.ID)
 			total++
 		}
 	}
 }
 
-// abort deletes the session row, then its chunk objects. When the row was
-// already gone the session finished (or another abort won), and a single-chunk
-// upload's chunk is then the blob itself: only the request that removed the
-// row may remove what it pointed at.
-func (e *Engine) abort(ctx context.Context, u Upload) {
-	if deleted, err := e.meta.DeleteUpload(ctx, e.scope, u.ID); err != nil || !deleted {
+// abort deletes the session row, then the objects the deleted row names. When
+// the row was already gone the session finished (or another abort won), and a
+// single-chunk upload's chunk is then the blob itself: only the request that
+// removed the row may remove what it pointed at.
+func (e *Engine) abort(ctx context.Context, id string) {
+	u, err := e.meta.DeleteUpload(ctx, e.scope, id)
+	if err != nil {
 		return
 	}
-	for i := 0; i < u.Chunks; i++ {
-		e.discard(e.chunkKey(u.ID, i))
+	for _, k := range e.objectKeys(u) {
+		e.discard(k)
+	}
+}
+
+// discardOwn deletes the objects a request wrote between leasing a session as
+// leased and reaching now. Nobody else's are its to delete.
+func (e *Engine) discardOwn(leased, now Upload) {
+	for _, k := range now.ObjectKeys[len(leased.ObjectKeys):] {
+		e.discard(k)
+	}
+}
+
+// objectKeys are all the objects that may exist for an upload.
+func (e *Engine) objectKeys(u Upload) []string {
+	keys := append(slices.Clone(e.chunkKeys(u)), u.ObjectKeys...)
+	slices.Sort(keys)
+	return slices.Compact(keys)
+}
+
+// discardUnlessRecorded deletes key after recording it as repo's blob failed,
+// unless the failure hid a commit that went through.
+func (e *Engine) discardUnlessRecorded(repo, digest, key string) {
+	ctx, cancel := cleanupCtx()
+	defer cancel()
+	b, err := e.meta.FindBlob(ctx, e.scope, repo, digest)
+	if errors.Is(err, ErrNotFound) || err == nil && b.StorageKey != key {
+		e.discard(key)
 	}
 }
 
@@ -398,26 +453,24 @@ func (p *peekReader) Read(b []byte) (int, error) {
 
 // chunkReader reads an upload's chunks back to back.
 type chunkReader struct {
-	ctx context.Context
-	e   *Engine
-	id  string
-	n   int
-	i   int
-	cur io.ReadCloser
+	ctx  context.Context
+	e    *Engine
+	keys []string
+	cur  io.ReadCloser
 }
 
 func (c *chunkReader) Read(p []byte) (int, error) {
 	for {
 		if c.cur == nil {
-			if c.i >= c.n {
+			if len(c.keys) == 0 {
 				return 0, io.EOF
 			}
-			rc, err := c.e.blobs.Get(c.ctx, c.e.chunkKey(c.id, c.i), 0, -1)
+			rc, err := c.e.blobs.Get(c.ctx, c.keys[0], 0, -1)
 			if err != nil {
 				return 0, err
 			}
 			c.cur = rc
-			c.i++
+			c.keys = c.keys[1:]
 		}
 		n, err := c.cur.Read(p)
 		if err == io.EOF {
