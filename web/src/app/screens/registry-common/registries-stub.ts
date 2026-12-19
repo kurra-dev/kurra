@@ -424,6 +424,11 @@ export function stubRegistriesApi(world: RegistryWorld) {
           registry_scheme: "https",
         },
       );
+    if (p === "/api/v1/tenants/t1/registry-hostnames/challenge")
+      return json({
+        record_label: "_kurra-challenge",
+        record_value: "kurra-verify=t1token",
+      });
     if (p === "/api/v1/tenants/t1/settings")
       return world.settingsStatus
         ? failure(world.settingsStatus, "forbidden", "no")

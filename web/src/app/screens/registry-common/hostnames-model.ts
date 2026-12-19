@@ -1,8 +1,8 @@
 // Hostnames of a hostname-addressed registry (Docker, Terraform, OCI Helm): the checks the console repeats before it asks the
-// server, and the DNS record a customer-owned name needs. The server stays the authority (internal/registries: hostname.go,
+// server, and the DNS records a customer-owned name needs. The server stays the authority (internal/registries: hostname.go,
 // hostname_verify.go; internal/api/registry_hostnames.go); it also refuses what needs the public suffix list, such as a bare
 // registrable domain, which the console does not ship.
-import type { Registry } from "../../lib/types-registries";
+import type { HostnameChallenge, Registry } from "../../lib/types-registries";
 import { RESERVED_LABELS, SLUG_MAX } from "./registry-model";
 
 export const HOSTNAME_MAX = 253; // a DNS name
@@ -89,7 +89,7 @@ export const platformHostname = (slug: string, baseDomain: string): string =>
 
 export interface DnsRecord {
   name: string;
-  type: "CNAME";
+  type: "CNAME" | "TXT";
   value: string;
 }
 
@@ -99,6 +99,29 @@ export const cnameRecord = (hostname: string, platform: string): DnsRecord => ({
   type: "CNAME",
   value: platform,
 });
+
+/** The record that shows which tenant is claiming the name: a CNAME alone does not say who asked. */
+export const challengeRecord = (
+  hostname: string,
+  challenge: HostnameChallenge,
+): DnsRecord => ({
+  name: `${challenge.record_label}.${normalizeHostname(hostname)}`,
+  type: "TXT",
+  value: challenge.record_value,
+});
+
+/** The records to add for `hostname`, one to a line. The second is left out while the challenge is not known. */
+export const dnsLines = (
+  hostname: string,
+  platform: string,
+  challenge: HostnameChallenge | undefined,
+): string =>
+  [
+    cnameRecord(hostname, platform),
+    ...(challenge ? [challengeRecord(hostname, challenge)] : []),
+  ]
+    .map(dnsLine)
+    .join("\n");
 
 /** A record as one line to copy: name, type, value. */
 export const dnsLine = (r: DnsRecord): string =>

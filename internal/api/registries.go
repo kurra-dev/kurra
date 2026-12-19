@@ -47,8 +47,8 @@ type createRegistryRequest struct {
 	// primary hostname; the platform hostname is created too and keeps
 	// serving. A name under the registry base domain must be one label.
 	// Any other name must be one the deployment can verify (a CNAME to the
-	// platform hostname) and counts against the registry's custom hostname
-	// limit.
+	// platform hostname and the tenant's TXT record) and counts against the
+	// registry's custom hostname limit.
 	Hostname    string `json:"hostname,omitempty"`
 	DisplayName string `json:"display_name,omitempty"` // defaults to the slug
 	// Settings is kind- and ecosystem-specific. A hosted PyPI, npm or Maven
@@ -352,8 +352,9 @@ func hostedEcosystemNames() string {
 // @Description	base domain>` always, and `hostname` as well when given, which becomes the primary one.
 // @Description	A 409 on `hostname` means another registry holds it; a registry holds a limited number of
 // @Description	custom hostnames (403 `quota_exceeded`). A `hostname` outside the registry base domain is
-// @Description	verified first: it needs a CNAME record to the platform hostname, and a 422 says which
-// @Description	record to add. Kurra rechecks it periodically and releases it if it keeps failing. A
+// @Description	verified first: it needs a CNAME record to the platform hostname and the tenant's TXT record
+// @Description	(`GET /api/v1/tenants/{tenant_id}/registry-hostnames/challenge`), and a 422 says which
+// @Description	records to add. Kurra rechecks the CNAME periodically and releases it if it keeps failing. A
 // @Description	deployment can turn verification off.
 // @Tags			registries
 // @Accept			json

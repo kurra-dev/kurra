@@ -350,7 +350,7 @@ registry:
   # TLS private key for the registry listener.
   tls_key_file: # KURRA_REGISTRY_TLS_KEY_FILE
   hostname:
-    # How a custom registry hostname is proven: cname (a CNAME to the registry) or off. Default: cname.
+    # How a custom registry hostname is proven: cname (a CNAME to the registry and the tenant's TXT record) or off. Default: cname.
     verify: # KURRA_REGISTRY_HOSTNAME_VERIFY
     # How often verified custom hostnames are checked again. Default: 6h.
     recheck_interval: # KURRA_REGISTRY_HOSTNAME_RECHECK_INTERVAL

@@ -52,29 +52,29 @@ export function useHostnamesMessages() {
       }),
       dnsTitle: t({
         id: "registry-common.hostnames.dns-title",
-        message: "Add this DNS record first",
+        message: "Add these DNS records first",
         comment:
-          "Heading above the DNS record a person must create before Kurra accepts a hostname on their own domain.",
+          "Heading above the DNS records a person must create before Kurra accepts a hostname on their own domain.",
       }),
       dnsExplain: t({
         id: "registry-common.hostnames.dns-explain",
         message:
-          "Kurra checks it when you save, and again regularly. If the record stops pointing at this registry for long enough, Kurra releases the hostname.",
+          "Kurra checks them when you save. The CNAME record shows where the name points, and the TXT record shows that your tenant is the one claiming it. Kurra checks the CNAME record again regularly, and releases the hostname if it stops pointing at this registry for long enough.",
         comment:
-          "Explanation under a DNS record the person must create. Kurra is the product name.",
+          "Explanation under the DNS records the person must create. CNAME and TXT are kinds of DNS record. Kurra is the product name.",
       }),
       dnsRecordLabel: t({
         id: "registry-common.hostnames.dns-record-label",
-        message: "DNS record",
+        message: "DNS records",
         comment:
-          "Accessible label of the code block that shows a DNS record to create.",
+          "Accessible label of the code block that shows the DNS records to create.",
       }),
       dnsNeedsSlug: t({
         id: "registry-common.hostnames.dns-needs-slug",
         message:
           "Enter the platform hostname above, or leave it empty to use the one made from this name.",
         comment:
-          "Shown instead of a DNS record when the target of the record is not known yet.",
+          "Shown instead of the DNS records when the target of the CNAME record is not known yet.",
       }),
       problem: (p: Exclude<HostnameProblem, null>, baseDomain: string) => {
         switch (p) {

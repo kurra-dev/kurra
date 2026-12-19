@@ -1356,8 +1356,8 @@ definitions:
           primary hostname; the platform hostname is created too and keeps
           serving. A name under the registry base domain must be one label.
           Any other name must be one the deployment can verify (a CNAME to the
-          platform hostname) and counts against the registry's custom hostname
-          limit.
+          platform hostname and the tenant's TXT record) and counts against the
+          registry's custom hostname limit.
         type: string
       kind:
         description: '"mirror" | "hosted"'
@@ -1802,8 +1802,9 @@ definitions:
         description: |-
           RegistryHostnameVerify says how a custom registry hostname outside the
           registry base domain is proven to belong to whoever claims it: "cname"
-          wants a CNAME record to the registry's platform hostname, checked when
-          the hostname is claimed; "off" accepts any valid name.
+          wants a CNAME record to the registry's platform hostname and the
+          tenant's TXT record, checked when the hostname is claimed; "off"
+          accepts any valid name.
         enum:
         - cname
         - "off"
@@ -2241,6 +2242,23 @@ definitions:
     - repository
     - size_bytes
     - version
+    type: object
+  HostnameChallenge:
+    properties:
+      record_label:
+        description: |-
+          RecordLabel goes in front of the hostname to make the record's name:
+          "_kurra-challenge" for "docker.example.com" is
+          "_kurra-challenge.docker.example.com".
+        type: string
+      record_value:
+        description: |-
+          RecordValue is the record's content. It is the tenant's own, the same
+          for every hostname, and never changes.
+        type: string
+    required:
+    - record_label
+    - record_value
     type: object
   ImageAdvisoryExceptions:
     properties:
@@ -12122,8 +12140,9 @@ paths:
         base domain>` always, and `hostname` as well when given, which becomes the primary one.
         A 409 on `hostname` means another registry holds it; a registry holds a limited number of
         custom hostnames (403 `quota_exceeded`). A `hostname` outside the registry base domain is
-        verified first: it needs a CNAME record to the platform hostname, and a 422 says which
-        record to add. Kurra rechecks it periodically and releases it if it keeps failing. A
+        verified first: it needs a CNAME record to the platform hostname and the tenant's TXT record
+        (`GET /api/v1/tenants/{tenant_id}/registry-hostnames/challenge`), and a 422 says which
+        records to add. Kurra rechecks the CNAME periodically and releases it if it keeps failing. A
         deployment can turn verification off.
       parameters:
       - description: Tenant ID
@@ -18224,6 +18243,42 @@ paths:
       security:
       - BearerAuth: []
       summary: Release a registry hostname
+      tags:
+      - registries
+  /api/v1/tenants/{tenant_id}/registry-hostnames/challenge:
+    get:
+      description: |-
+        Requires the `registries:read` permission on `tenant_id`. Returns the TXT record that shows a custom
+        hostname outside the registry base domain is claimed by this tenant. Its value is the same for every
+        hostname and never changes, so the record can be created before the registry is.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/HostnameChallenge'
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get the tenant's hostname challenge
       tags:
       - registries
   /api/v1/tenants/{tenant_id}/roles:

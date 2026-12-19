@@ -59,6 +59,9 @@ export type DeliveryCapabilityEntry = Schema<"DeliveryCapabilityEntry">;
 /** GET /api/v1/discovery: the registry base domain (empty when the deployment has none) and the scheme clients use for it. */
 export type Discovery = Schema<"Discovery">;
 
+/** GET /api/v1/tenants/{id}/registry-hostnames/challenge: the TXT record that shows which tenant claims a custom hostname. */
+export type HostnameChallenge = Schema<"HostnameChallenge">;
+
 /** The credential schemes the console offers; the spec types `scheme` as a plain string. */
 export type CredentialScheme = "basic" | "bearer" | "raw";
 

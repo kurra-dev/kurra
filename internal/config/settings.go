@@ -322,7 +322,7 @@ var coreSettings = []Setting{
 	{Env: "KURRA_REGISTRY_LISTEN_ADDR", Path: "registry.listen_addr", Description: "Address of the listener for hostname-addressed registries; empty turns it off."},
 	{Env: "KURRA_REGISTRY_TLS_CERT_FILE", Path: "registry.tls_cert_file", Description: "TLS certificate for the registry listener; without it the listener is plain HTTP."},
 	{Env: "KURRA_REGISTRY_TLS_KEY_FILE", Path: "registry.tls_key_file", Description: "TLS private key for the registry listener."},
-	{Env: "KURRA_REGISTRY_HOSTNAME_VERIFY", Path: "registry.hostname.verify", Description: "How a custom registry hostname is proven: cname (a CNAME to the registry) or off."},
+	{Env: "KURRA_REGISTRY_HOSTNAME_VERIFY", Path: "registry.hostname.verify", Description: "How a custom registry hostname is proven: cname (a CNAME to the registry and the tenant's TXT record) or off."},
 	{Env: "KURRA_REGISTRY_HOSTNAME_RECHECK_INTERVAL", Path: "registry.hostname.recheck_interval", Description: "How often verified custom hostnames are checked again."},
 	{Env: "KURRA_REGISTRY_HOSTNAME_RECHECK_GRACE", Path: "registry.hostname.recheck_grace", Description: "How long a custom hostname may keep failing its check before it is released."},
 

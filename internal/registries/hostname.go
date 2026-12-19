@@ -66,6 +66,11 @@ type RegistryHostname struct {
 // HostnameStore keeps the hosts of hostname-addressed registries. Store
 // implementations that have them also implement it.
 type HostnameStore interface {
+	// HostnameChallenge returns the token that shows in DNS that the tenant
+	// is the one claiming a hostname. It is the same every time.
+	// ErrNotFound if there is no such tenant.
+	HostnameChallenge(ctx context.Context, tenantID string) (string, error)
+
 	// ListHostnames returns every host of the registry, the primary first.
 	// ErrNotFound if the tenant has no such registry.
 	ListHostnames(ctx context.Context, tenantID, registryID string) ([]RegistryHostname, error)

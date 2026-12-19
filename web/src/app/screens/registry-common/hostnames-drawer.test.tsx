@@ -166,18 +166,23 @@ describe("HostnamesDrawer", () => {
     const submit = (d: HTMLElement) =>
       within(d).getByRole("button", { name: "Use this hostname" });
 
-    it("shows the CNAME to add for a name on the organisation's own domain, aimed at the platform hostname", async () => {
+    it("shows the records to add for a name on the organisation's own domain, aimed at the platform hostname", async () => {
       const { user } = renderDialog(
         dockerHub([{ ...PLATFORM, primary: true }]),
       );
       const d = await dialog();
       await user.type(addField(d), "Images.Acme.com");
       expect(
-        await within(d).findByText("Add this DNS record first"),
+        await within(d).findByText("Add these DNS records first"),
       ).toBeInTheDocument();
       // Text content collapses runs of spaces; the record is one line: name, type, value.
       expect(d).toHaveTextContent(
         "images.acme.com CNAME hub.registry.example.com",
+      );
+      await waitFor(() =>
+        expect(d).toHaveTextContent(
+          "_kurra-challenge.images.acme.com TXT kurra-verify=t1token",
+        ),
       );
       expect(isDisabled(submit(d))).toBe(false);
     });
@@ -187,7 +192,7 @@ describe("HostnamesDrawer", () => {
       let d = await dialog();
       await first.user.type(addField(d), "acme.registry.example.com");
       expect(isDisabled(submit(d))).toBe(false);
-      expect(screen.queryByText("Add this DNS record first")).toBeNull();
+      expect(screen.queryByText("Add these DNS records first")).toBeNull();
       first.unmount();
 
       const second = renderDialog(dockerHub([{ ...PLATFORM, primary: true }]), {
@@ -202,7 +207,7 @@ describe("HostnamesDrawer", () => {
       d = await dialog();
       await second.user.type(addField(d), "images.acme.com");
       expect(isDisabled(submit(d))).toBe(false);
-      expect(screen.queryByText("Add this DNS record first")).toBeNull();
+      expect(screen.queryByText("Add these DNS records first")).toBeNull();
     });
 
     it("holds a name to the hostname rules and keeps the button off", async () => {

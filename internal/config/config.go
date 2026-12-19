@@ -560,7 +560,8 @@ type Config struct {
 	// RegistryHostnameVerify says how a registry hostname outside
 	// RegistryBaseDomain is proven to belong to whoever claims it
 	// (KURRA_REGISTRY_HOSTNAME_VERIFY): "cname" (the default) wants a CNAME
-	// to the registry's own platform hostname; "off" accepts any valid name,
+	// to the registry's own platform hostname and a TXT record with the
+	// tenant's token; "off" accepts any valid name,
 	// for a deployment whose operator manages DNS themselves. Names under
 	// the base domain never need proof.
 	RegistryHostnameVerify string
