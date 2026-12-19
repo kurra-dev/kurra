@@ -462,6 +462,8 @@ func githubSelectOrganizationNewOrgHandler(deps Deps) gin.HandlerFunc {
 			Name:                     t.Name,
 			AvatarURL:                t.AvatarURL,
 			IsAdditionalOrganization: true,
+			// As in githubSelectOrganizationHandler: no newer than the sign-in.
+			AuthTime: clampToNow(t.IssuedAt, time.Now()),
 		})
 		setNoStore(c)
 		c.JSON(http.StatusOK, gin.H{"onboarding_token": onboardingToken})
