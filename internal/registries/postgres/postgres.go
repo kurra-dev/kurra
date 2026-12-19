@@ -114,6 +114,8 @@ func (s *Store) CreateWithinLimit(ctx context.Context, r registries.Registry, li
 // are empty for a path-addressed registry.
 type hostPlan struct {
 	platform, custom string
+	// customReserved is true for a custom host under the base domain.
+	customReserved bool
 	// customVerified stamps the custom host as verified.
 	customVerified bool
 }
@@ -169,6 +171,7 @@ func (s *Store) prepare(r registries.Registry) (*dbRegistry, hostPlan, error) {
 			}
 			if custom != host {
 				hosts.custom, r.Hostname = custom, custom
+				hosts.customReserved = s.base.Contains(custom)
 				hosts.customVerified = s.verifies(custom)
 			}
 		}

@@ -14,7 +14,7 @@ import (
 var ErrInvalidHostname = errors.New("registries: invalid hostname")
 
 // ErrHostnameInUse is returned when a hostname is held by another registry,
-// or reserved to another tenant.
+// or reserved to another tenant or organization.
 var ErrHostnameInUse = errors.New("registries: hostname already in use")
 
 // ErrHostnamePrimary is returned when releasing the registry's primary

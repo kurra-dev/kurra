@@ -47,7 +47,10 @@ Every tenant also starts with a mirror of Docker Hub whose slug is
 `docker-hub-` plus a random suffix. A tenant can add mirrors of `ghcr.io`,
 `quay.io`, a private registry or any other, each with its own upstream URL and
 optional shared upstream credential. The slug is the registry's identity and is
-never reused: image references in manifests and lock files carry it.
+never reused: image references in manifests and lock files carry it. A hostname
+under the base domain stays reserved to the organization that first had it, also
+after the tenant is purged: only a tenant of that organization can be given it
+again.
 
 ## Current features
 
