@@ -496,18 +496,25 @@ serving only when it is released
   listener and have a certificate in place. Kurra neither creates the DNS
   record nor obtains the certificate. `KURRA_REGISTRY_HOSTNAME_VERIFY` says
   how such a name is proven to belong to the tenant claiming it:
-  - `cname` (the default): the name must have a CNAME record to the
-    registry's platform hostname (`docker.example.com CNAME
-    <slug>.<base domain>`), checked when the name is claimed. Apex names
-    cannot be CNAMEs and are refused. A refusal says which record to add. A
-    tenant can verify once every 2 seconds.
+  - `cname` (the default): the name must have two records, checked when it is
+    claimed. A CNAME to the registry's platform hostname (`docker.example.com
+    CNAME <slug>.<base domain>`) shows where it points, and a TXT record with
+    the tenant's own value (`_kurra-challenge.docker.example.com TXT
+    kurra-verify=<token>`) shows which tenant is claiming it. The console
+    shows both, and `GET
+    /api/v1/tenants/{tenant_id}/registry-hostnames/challenge` returns the TXT
+    value, which is the same for every hostname of the tenant and never
+    changes. Apex names cannot be CNAMEs and are refused. A refusal says which
+    records to add. A tenant can verify once every 2 seconds.
   - `off`: any valid name is accepted without a lookup, for a deployment whose
     operator manages DNS themselves. Do not use it where tenants are not
     trusted: one tenant could claim a name another tenant's DNS already
     points at the shared listener.
 
-  With `cname`, Kurra rechecks every verified name every
-  `KURRA_REGISTRY_HOSTNAME_RECHECK_INTERVAL` (default 6h). A name whose CNAME
+  With `cname`, Kurra rechecks the CNAME of every verified name every
+  `KURRA_REGISTRY_HOSTNAME_RECHECK_INTERVAL` (default 6h). The TXT record is
+  only needed to claim a name, and names claimed before it was asked for stay
+  valid. A name whose CNAME
   stops pointing at its registry is flagged on the registry (a warning, and
   `verify_failing_since` on the hostname) and in the audit log. If it is still
   failing after `KURRA_REGISTRY_HOSTNAME_RECHECK_GRACE` (default 168h, 7 days)

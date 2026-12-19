@@ -2,9 +2,11 @@ package postgres
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/uptrace/bun"
@@ -111,6 +113,25 @@ func claimCustom(ctx context.Context, idb bun.IDB, row *dbRegistry, host string,
 		return registries.ErrHostnameInUse
 	}
 	return nil
+}
+
+func (s *Store) HostnameChallenge(ctx context.Context, tenantID string) (string, error) {
+	var token string
+	read := func() error {
+		return s.db.NewRaw("SELECT token FROM registry_hostname_challenges WHERE tenant_id = ?", tenantID).Scan(ctx, &token)
+	}
+	if err := read(); !errors.Is(err, sql.ErrNoRows) {
+		return token, err
+	}
+	_, err := s.db.NewRaw("INSERT INTO registry_hostname_challenges (tenant_id, token) VALUES (?, ?) ON CONFLICT (tenant_id) DO NOTHING",
+		tenantID, strings.ToLower(rand.Text())).Exec(ctx)
+	if isPgError(err, "23503") {
+		return "", registries.ErrNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	return token, read()
 }
 
 func (s *Store) ListHostnames(ctx context.Context, tenantID, registryID string) ([]registries.RegistryHostname, error) {

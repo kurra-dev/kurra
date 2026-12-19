@@ -25,8 +25,9 @@ type discoveryResponse struct {
 	RegistryScheme string `json:"registry_scheme" enums:"http,https"`
 	// RegistryHostnameVerify says how a custom registry hostname outside the
 	// registry base domain is proven to belong to whoever claims it: "cname"
-	// wants a CNAME record to the registry's platform hostname, checked when
-	// the hostname is claimed; "off" accepts any valid name.
+	// wants a CNAME record to the registry's platform hostname and the
+	// tenant's TXT record, checked when the hostname is claimed; "off"
+	// accepts any valid name.
 	RegistryHostnameVerify string `json:"registry_hostname_verify" enums:"cname,off"`
 	// HomebrewMetadata says whether <base_url>/homebrew/api/ serves Homebrew's
 	// signed metadata (KURRA_HOMEBREW_METADATA_ENABLED). When it does not,

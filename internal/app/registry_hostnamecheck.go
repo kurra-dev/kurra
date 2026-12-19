@@ -30,7 +30,7 @@ func newRegistryHostnameCheckExtension(
 ) {
 	job := (&hostnamecheck.Job{
 		Source:      store,
-		Verifier:    registries.NewDNSVerifier(nil, 0),
+		Verifier:    registries.NewDNSVerifier(nil, nil, 0),
 		Invalidator: invalidator,
 		Auditor:     auditor,
 		Grace:       grace,

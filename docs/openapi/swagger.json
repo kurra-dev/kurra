@@ -7530,7 +7530,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `registries:admin` permission on `tenant_id`. A mirror needs an\n`upstream_url` (checked against the private-network rules) and may reference an\n`upstream_credential_id`; a hosted registry has neither. A tenant holds a limited number of\nactive mirrors and of active hosted registries (403 `quota_exceeded`); a license can raise\neither. The slug is immutable and never reused, even after the registry is removed. `retention_days` (1 to 3650, default 30) is how long it\nstays restorable after removal. `strict_mode` (hosted only, default true) is\nwhether only names a reservation of the registry covers can be published.\nA docker, terraform or OCI helm registry is reached on a hostname: `\u003cslug\u003e.\u003cregistry\nbase domain\u003e` always, and `hostname` as well when given, which becomes the primary one.\nA 409 on `hostname` means another registry holds it; a registry holds a limited number of\ncustom hostnames (403 `quota_exceeded`). A `hostname` outside the registry base domain is\nverified first: it needs a CNAME record to the platform hostname, and a 422 says which\nrecord to add. Kurra rechecks it periodically and releases it if it keeps failing. A\ndeployment can turn verification off.",
+                "description": "Requires the `registries:admin` permission on `tenant_id`. A mirror needs an\n`upstream_url` (checked against the private-network rules) and may reference an\n`upstream_credential_id`; a hosted registry has neither. A tenant holds a limited number of\nactive mirrors and of active hosted registries (403 `quota_exceeded`); a license can raise\neither. The slug is immutable and never reused, even after the registry is removed. `retention_days` (1 to 3650, default 30) is how long it\nstays restorable after removal. `strict_mode` (hosted only, default true) is\nwhether only names a reservation of the registry covers can be published.\nA docker, terraform or OCI helm registry is reached on a hostname: `\u003cslug\u003e.\u003cregistry\nbase domain\u003e` always, and `hostname` as well when given, which becomes the primary one.\nA 409 on `hostname` means another registry holds it; a registry holds a limited number of\ncustom hostnames (403 `quota_exceeded`). A `hostname` outside the registry base domain is\nverified first: it needs a CNAME record to the platform hostname and the tenant's TXT record\n(`GET /api/v1/tenants/{tenant_id}/registry-hostnames/challenge`), and a 422 says which\nrecords to add. Kurra rechecks the CNAME periodically and releases it if it keeps failing. A\ndeployment can turn verification off.",
                 "consumes": [
                     "application/json"
                 ],
@@ -15534,6 +15534,58 @@
                     },
                     "422": {
                         "description": "validation_error: invalid kind",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registry-hostnames/challenge": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `registries:read` permission on `tenant_id`. Returns the TXT record that shows a custom\nhostname outside the registry base domain is claimed by this tenant. Its value is the same for every\nhostname and never changes, so the record can be created before the registry is.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registries"
+                ],
+                "summary": "Get the tenant's hostname challenge",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/HostnameChallenge"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -26308,7 +26360,7 @@
                     "type": "string"
                 },
                 "hostname": {
-                    "description": "Hostname is the host a docker, terraform or OCI helm registry is\nreached on, such as docker.example.com. It becomes the registry's\nprimary hostname; the platform hostname is created too and keeps\nserving. A name under the registry base domain must be one label.\nAny other name must be one the deployment can verify (a CNAME to the\nplatform hostname) and counts against the registry's custom hostname\nlimit.",
+                    "description": "Hostname is the host a docker, terraform or OCI helm registry is\nreached on, such as docker.example.com. It becomes the registry's\nprimary hostname; the platform hostname is created too and keeps\nserving. A name under the registry base domain must be one label.\nAny other name must be one the deployment can verify (a CNAME to the\nplatform hostname and the tenant's TXT record) and counts against the\nregistry's custom hostname limit.",
                     "type": "string"
                 },
                 "kind": {
@@ -26804,7 +26856,7 @@
                     "type": "string"
                 },
                 "registry_hostname_verify": {
-                    "description": "RegistryHostnameVerify says how a custom registry hostname outside the\nregistry base domain is proven to belong to whoever claims it: \"cname\"\nwants a CNAME record to the registry's platform hostname, checked when\nthe hostname is claimed; \"off\" accepts any valid name.",
+                    "description": "RegistryHostnameVerify says how a custom registry hostname outside the\nregistry base domain is proven to belong to whoever claims it: \"cname\"\nwants a CNAME record to the registry's platform hostname and the\ntenant's TXT record, checked when the hostname is claimed; \"off\"\naccepts any valid name.",
                     "type": "string",
                     "enum": [
                         "cname",
@@ -27344,6 +27396,23 @@
                     "type": "integer"
                 },
                 "version": {
+                    "type": "string"
+                }
+            }
+        },
+        "HostnameChallenge": {
+            "type": "object",
+            "required": [
+                "record_label",
+                "record_value"
+            ],
+            "properties": {
+                "record_label": {
+                    "description": "RecordLabel goes in front of the hostname to make the record's name:\n\"_kurra-challenge\" for \"docker.example.com\" is\n\"_kurra-challenge.docker.example.com\".",
+                    "type": "string"
+                },
+                "record_value": {
+                    "description": "RecordValue is the record's content. It is the tenant's own, the same\nfor every hostname, and never changes.",
                     "type": "string"
                 }
             }

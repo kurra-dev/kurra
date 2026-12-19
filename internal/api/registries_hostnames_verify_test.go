@@ -21,7 +21,8 @@ type fakeHostnameVerifier struct {
 	checked []string
 }
 
-func (f *fakeHostnameVerifier) Verify(_ context.Context, tenantID, hostname, target string) error {
+func (f *fakeHostnameVerifier) VerifyClaim(_ context.Context, c registries.HostnameClaim) error {
+	tenantID, hostname, target := c.TenantID, c.Hostname, c.Target
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.checked = append(f.checked, tenantID+"/"+hostname+"->"+target)
@@ -29,7 +30,7 @@ func (f *fakeHostnameVerifier) Verify(_ context.Context, tenantID, hostname, tar
 		return &registries.RateLimitedError{Wait: f.wait}
 	}
 	if f.records[hostname] != target {
-		return &registries.VerifyError{Hostname: hostname, Target: target, Reason: "the name has no CNAME record"}
+		return &registries.VerifyError{Hostname: hostname, Target: target, Challenge: registries.HostnameChallengeRecord(c.Token), Reason: "the name has no CNAME record"}
 	}
 	return nil
 }
@@ -55,7 +56,8 @@ func TestRegistryHostnames_CreateVerifiesTheCNAME(t *testing.T) {
 	// The record is not there: the 422 says what to add, naming the target.
 	rec := e.do(http.MethodPost, registriesPath, "tok-admin", dockerBody("other", "docker.acme.com"))
 	if rec.Code != http.StatusUnprocessableEntity || decodeErr(t, rec).Error.Details[0].Field != "hostname" ||
-		!strings.Contains(rec.Body.String(), "docker.acme.com CNAME other.registry.example.com") {
+		!strings.Contains(rec.Body.String(), "docker.acme.com CNAME other.registry.example.com") ||
+		!strings.Contains(rec.Body.String(), "_kurra-challenge.docker.acme.com TXT kurra-verify=token-of-t1") {
 		t.Fatalf("wrong target: %d %s", rec.Code, rec.Body.String())
 	}
 	if _, err := e.store.FindByHostname(t.Context(), "docker.acme.com"); err == nil {
@@ -138,5 +140,18 @@ func TestRegistryHostnames_VerificationRateLimitIs429(t *testing.T) {
 	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") != "2" ||
 		decodeErr(t, rec).Error.Code != CodeRateLimited {
 		t.Fatalf("%d retry-after %q: %s", rec.Code, rec.Header().Get("Retry-After"), rec.Body.String())
+	}
+}
+
+func TestRegistryHostnames_ChallengeIsTheTenantsOwn(t *testing.T) {
+	e := verifyingEnv(t, &fakeHostnameVerifier{})
+	rec := e.do(http.MethodGet, hostnamesPath+"challenge", "tok-admin", nil)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"record_label":"_kurra-challenge"`) ||
+		!strings.Contains(rec.Body.String(), `"record_value":"kurra-verify=token-of-t1"`) {
+		t.Errorf("%d %s", rec.Code, rec.Body.String())
+	}
+	other := strings.Replace(hostnamesPath, "/t1/", "/t2/", 1)
+	if rec := e.do(http.MethodGet, other+"challenge", "tok-admin", nil); rec.Code != http.StatusForbidden {
+		t.Errorf("another tenant's challenge: %d %s", rec.Code, rec.Body.String())
 	}
 }
