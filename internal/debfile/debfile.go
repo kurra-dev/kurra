@@ -409,16 +409,24 @@ type zstdCloser struct{ *zstd.Decoder }
 
 func (z zstdCloser) Close() error { z.Decoder.Close(); return nil }
 
-// controlFromTar returns the file named control from a tar stream.
+// controlFromTar returns the file named control from a tar stream. dpkg
+// unpacks the whole archive and reads the file left on disk, so the archive is
+// read to its end: a second control file, or a link something could be
+// written through, would let dpkg read another file than this one.
 func controlFromTar(r io.Reader) ([]byte, error) {
 	tr := tar.NewReader(r)
+	var control []byte
+	found := false
 	for n := 0; ; n++ {
 		if n >= maxTarEntries {
 			return nil, invalid("the control archive has more than %d entries", maxTarEntries)
 		}
 		h, err := tr.Next()
 		if errors.Is(err, io.EOF) {
-			return nil, invalid("the control archive has no control file")
+			if !found {
+				return nil, invalid("the control archive has no control file")
+			}
+			return control, nil
 		}
 		if err != nil {
 			var inv error
@@ -429,8 +437,15 @@ func controlFromTar(r io.Reader) ([]byte, error) {
 			}
 			return nil, inv
 		}
-		if path.Clean(h.Name) != "control" {
+		if h.Typeflag == tar.TypeSymlink || h.Typeflag == tar.TypeLink {
+			return nil, invalid("the control archive has a link")
+		}
+		// Unpacking drops a leading slash.
+		if path.Clean("/"+h.Name) != "/control" {
 			continue
+		}
+		if found {
+			return nil, invalid("the control archive has two control files")
 		}
 		if h.Typeflag != tar.TypeReg {
 			return nil, invalid("control is not a regular file")
@@ -438,10 +453,10 @@ func controlFromTar(r io.Reader) ([]byte, error) {
 		if h.Size > MaxControlBytes {
 			return nil, invalid("control file is larger than %d bytes", MaxControlBytes)
 		}
-		data, err := io.ReadAll(io.LimitReader(tr, MaxControlBytes+1))
+		control, err = io.ReadAll(io.LimitReader(tr, MaxControlBytes+1))
 		if err != nil {
 			return nil, invalid("the control file cannot be read: %v", err)
 		}
-		return data, nil
+		found = true
 	}
 }
