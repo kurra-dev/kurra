@@ -887,8 +887,8 @@ func ociProxyGetAuthenticated(c *gin.Context, deps Deps, adapter registry.Adapte
 	sum := sha256.Sum256(body)
 	digest := "sha256:" + hex.EncodeToString(sum[:])
 	contentType := res.ContentType
-	// The manifest a tag resolves to is judged by the registry signature and
-	// build attestation policies before it is relayed, as the same manifest
+	// The manifest a tag resolves to is judged by the blocklist and by the registry
+	// signature and build attestation policies before it is relayed, as the same manifest
 	// pulled by digest would be: a client that pulls by tag never asks for it by
 	// digest, so this is the only place those policies reach it. When the
 	// upstream only confirmed the tag still names a manifest held here, the
@@ -897,6 +897,11 @@ func ociProxyGetAuthenticated(c *gin.Context, deps Deps, adapter registry.Adapte
 	recorded := false
 	if isManifest && !OCIIsDigest(tag) {
 		judged = scopeOCIArtifact(c, registry.Artifact{Ecosystem: string(ecosystem), Name: repo, Path: "manifests/" + digest, UpstreamID: upstreamID, ExpectedSHA256: ociExpectedSHA256(digest)})
+		// The check above saw only the tag; a block can name the manifest.
+		if err := deps.Gateway.CheckBlocklist(ctx, principal, judged); err != nil {
+			ociFetchError(c, deps, judged, err)
+			return
+		}
 		// The verdict is read back by the digest-addressed manifest GET, which
 		// has no tag, so pin it to the version-less storage key (computed as
 		// the gateway computes it) before carrying the tag on the artifact for
