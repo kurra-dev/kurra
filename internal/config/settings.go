@@ -192,7 +192,7 @@ var coreSettings = []Setting{
 	{Env: "KURRA_CREDENTIAL_ENCRYPTION_KEY", Path: "security.credential_encryption_key", Secret: true, DefaultDoc: "random per process", Description: "Key that encrypts stored upstream credentials; every replica needs the same value."},
 	{Env: "KURRA_ALLOW_PRIVATE_UPSTREAMS", Path: "security.allow_private_upstreams", Description: "Let upstream URLs resolve to loopback or private addresses. For dev and test stacks only."},
 
-	{Env: "KURRA_BOOTSTRAP_TOKEN_FILE", Path: "bootstrap.token_file", Description: "Where the one-time admin token minted on an empty database is written (mode 0600)."},
+	{Env: "KURRA_BOOTSTRAP_TOKEN_FILE", Path: "bootstrap.token_file", Description: "Where the one-time admin token minted on an empty database is written (mode 0600). A relative path is under the working directory; the container image sets /var/lib/kurra/bootstrap-admin-token."},
 	{Env: "KURRA_BOOTSTRAP_TOKEN_TTL", Path: "bootstrap.token_ttl", Description: "How long the bootstrap admin token stays valid if unused."},
 
 	{Env: "KURRA_AUTH_MODE", Path: "auth.mode", DefaultDoc: "github when auth.github.client_id is set, else none", Description: "The one way people sign in outside SaaS: github, or oidc or saml with the enterprise build. API tokens work whatever it is."},

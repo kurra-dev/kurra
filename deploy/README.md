@@ -1,5 +1,9 @@
 # Self-hosted deployment
 
+To run the release binary on a VM instead, follow
+[`docs/aws-quickstart.md`](../docs/aws-quickstart.md) (EC2, RDS and S3 under
+systemd; the steps carry over to any Linux host).
+
 kurra is deployed with its Helm chart, [`helm/kurra`](helm/kurra/README.md):
 kurra itself, and by default a single-node Postgres and rustfs (an
 S3-compatible store you register as a tenant's bucket — kurra has no
@@ -55,8 +59,11 @@ kurra bootstraps a default organization/tenant and a one-time admin token
 the first time it starts against an empty database. The token is never
 logged: its plaintext is written to a file (mode 0600, owned by the
 container user) inside the pod, at `/var/lib/kurra/bootstrap-admin-token`
-unless you set `KURRA_BOOTSTRAP_TOKEN_FILE`. Read it right away, because the
-file lives on that pod's filesystem and goes away with it:
+unless you set `KURRA_BOOTSTRAP_TOKEN_FILE` (`bootstrap.token_file`). That
+path is the container image's own setting: the release binary run outside the
+image writes `./bootstrap-admin-token`, relative to its working directory,
+unless the setting says otherwise. Read it right away, because the file lives
+on that pod's filesystem and goes away with it:
 
 ```sh
 kubectl -n kurra exec deploy/kurra -- cat /var/lib/kurra/bootstrap-admin-token

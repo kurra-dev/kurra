@@ -62,7 +62,11 @@ always stream through kurra:
 - anything for a client known to mishandle a redirect, recognised by its `User-Agent`: today only Yarn 1 on npm
   registries, which would send its registry token to storage too. Its bytes are metered as served.
 
-A mirror miss is fetched, checked and stored first, and then redirected like a hit, unless it is tailed.
+A mirror miss is fetched, checked and stored first, and then redirected like a hit, unless it is tailed. Most misses
+worth redirecting are tailed: an npm tarball, a PyPI file, an OCI blob, a Go module, a crate or a Terraform provider over
+256 KiB whose size the upstream states. So the first request for such a file is usually answered `200` with the body,
+streamed as it arrives, and only the next request, once the file is stored, gets the `307`. Maven, NuGet, RubyGems,
+Composer, classic Helm, RPM and Alpine files are never tailed, so their first request is redirected once the fill commits.
 
 | Ecosystem | Kind | Redirects | Always proxied | Note |
 |---|---|---|---|---|
