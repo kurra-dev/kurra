@@ -324,7 +324,7 @@ curl -s -X POST localhost:8080/api/v1/tenants/$TENANT/bucket/test-connection \
 `ok: true` means Kurra read and wrote the bucket (it leaves a
 `.kurra/tenant` ownership marker). `cannot_presign` is expected: downloads
 stream through Kurra unless you set a `public_endpoint` and switch a
-registry to redirect delivery ([docs/delivery-mode.md](delivery-mode.md)).
+registry to redirect delivery (step 8).
 
 ## 7. Point clients at Kurra
 
@@ -355,7 +355,7 @@ pip install --index-url "http://kurra:$KURRA_TOKEN@kurra.example.com:8080/pypi/p
 
 Over plain HTTP pip ignores the index unless you add `--trusted-host
 kurra.example.com` (it then reports "No matching distribution"). Use TLS
-instead (step 8).
+instead (step 9).
 
 **Docker** (needs the `registry.*` settings from step 5). The Docker Hub
 mirror's slug is `docker-hub-<suffix>`, as listed above:
@@ -372,7 +372,88 @@ only) and include the port (`:8443`).
 Each ecosystem's own client setup is under [docs/](.), for example
 [docs/npm/README.md](npm/README.md).
 
-## 8. Before real use
+## 8. Optional: download straight from S3
+
+By default every byte streams through Kurra (delivery mode `proxy`). In
+`redirect` mode Kurra answers a request for a large cached artifact with a
+`307` to a short-lived presigned S3 URL, and the client downloads from S3
+directly, which takes the transfer off the instance. Use it when clients can
+reach S3 over HTTPS; keep `proxy` for build networks that may only reach
+Kurra.
+
+Give the bucket a public endpoint. A `PUT` replaces the whole configuration,
+so resend every field; the public endpoint can be changed even after the
+tenant has content, and the external ID is kept:
+
+```sh
+curl -s -X PUT localhost:8080/api/v1/tenants/$TENANT/bucket \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d "{
+    \"auth_mode\": \"assume_role\",
+    \"bucket\": \"$BUCKET\",
+    \"region\": \"$AWS_REGION\",
+    \"role_arn\": \"arn:aws:iam::$ACCOUNT_ID:role/kurra-bucket\",
+    \"public_endpoint\": \"https://s3.$AWS_REGION.amazonaws.com\"
+  }" | jq '{public_endpoint, can_presign}'      # can_presign: true
+
+curl -s -X POST localhost:8080/api/v1/tenants/$TENANT/bucket/test-connection \
+  -H "Authorization: Bearer $TOKEN" | jq -r '.public_endpoint.status, .public_endpoint.curl_command'
+```
+
+The status should be `signed`. Kurra never fetches the URL itself: run the
+printed `curl_command` from a client machine, where `200` proves clients can
+download from S3. The URL is a credential for one small object, so don't
+paste it anywhere public.
+
+Then switch registries to `redirect`, one at a time:
+
+```sh
+REG=$(curl -s -H "Authorization: Bearer $TOKEN" localhost:8080/api/v1/tenants/$TENANT/registries \
+  | jq -r '.data[] | select(.slug=="npmjs") | .id')
+curl -s -X PATCH localhost:8080/api/v1/tenants/$TENANT/registries/$REG \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"settings":{"delivery_mode":"redirect"}}' | jq .delivery
+# {"mode":"redirect","source":"registry","effective":"redirect"}
+```
+
+Or set `delivery_mode` for every registry of the tenant with `PUT
+/api/v1/tenants/$TENANT/settings`. An `effective` of `proxy` comes with a
+`reason` (no public endpoint, or the ecosystem's clients can't follow a
+redirect).
+
+What redirects, and what still streams:
+
+- Only artifact files (npm tarballs, wheels and sdists, OCI layer blobs, ...)
+  of at least `delivery.redirect_min_bytes` (1 MiB).
+- Only once cached: the first request for a file streams through Kurra
+  while Kurra stores it; later requests redirect.
+- Metadata, indexes, manifests and small files always stream, and so does
+  everything for Yarn 1, which would send its registry token to S3.
+
+A presigned URL is valid for `delivery.presign_ttl` (15 minutes; at most 45
+minutes for a bucket reached through an assumed role, whose session lasts an
+hour). To bound what a leaked URL can do, add a deny on signature age to the
+bucket policy, merged into the statements Kurra generated:
+
+```sh
+aws s3api get-bucket-policy --bucket $BUCKET --query Policy --output text \
+| jq --arg b "$BUCKET" '.Statement += [{
+    "Sid": "LimitPresignedUrlAge", "Effect": "Deny", "Principal": "*",
+    "Action": "s3:GetObject", "Resource": "arn:aws:s3:::\($b)/*",
+    "Condition": {"NumericGreaterThan": {"s3:signatureAge": 900000}}}]' > policy.json
+aws s3api put-bucket-policy --bucket $BUCKET --policy file://policy.json
+```
+
+`s3:signatureAge` is in milliseconds; keep it at least the presign TTL. An
+`aws:SourceIp` or `aws:SourceVpce` condition must allow your clients, not
+only Kurra, since they are the ones fetching from S3.
+
+Go module clients forward their Kurra `Authorization` header to a redirect
+target on the same host or below it, and S3 refuses a request with two kinds
+of authentication. The regional S3 endpoint is never under Kurra's host, so
+this only matters if you put S3 behind a custom domain: keep it beside
+Kurra's host (`s3.example.com` for `kurra.example.com`), not under it.
+
+## 9. Before real use
 
 - **TLS.** Put an Application Load Balancer with an ACM certificate in
   front (HTTPS 443 → instance 8080, and a second listener or host rule for
@@ -405,3 +486,6 @@ Kurra`; migrations run at start. Read the release notes first: no upgrade
 | `409` switching a bucket from `static` to `assume_role`                         | Known limitation: once the tenant has content, the switch is checked with an empty external ID and STS rejects it. Choose the mode before first use.                   |
 | `assume_role` refused with "this deployment has no AWS assumer role configured" | `aws.assumer_role_arn` isn't set.                                                                                                                                      |
 | Test connection fails with `AccessDenied`                                       | The trust policy or bucket policy from the `PUT` response wasn't applied, or IAM hasn't propagated yet (wait ~10 s).                                                   |
+| Downloads never redirect                                                        | The bucket has no `public_endpoint`, the file is under 1 MiB, or it is a first (cold) request. Check the registry's `delivery.effective` and `reason`.                 |
+| `403 AccessDenied` from S3 on a redirect                                        | A bucket policy condition (signature age, source IP, VPC endpoint) refuses the client.                                                                                  |
+| `SignatureDoesNotMatch` from S3 on a redirect                                   | A proxy between the client and S3 rewrote the URL's query string or `Host` header.                                                                                      |
