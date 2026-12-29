@@ -113,8 +113,36 @@ func (w *BootstrapWorker) Work(ctx context.Context, job *river.Job[BootstrapArgs
 		return fmt.Errorf("osvingest: bootstrap: record sync for %s: %w", eco, err)
 	}
 	w.Metrics.bootstrapped(ctx, eco, now.Sub(started))
-	slog.InfoContext(ctx, "osvingest: bootstrap complete", "ecosystem", eco, "duration", now.Sub(started))
+	remaining, err := pendingBootstraps(ctx, w.Store)
+	if err != nil {
+		slog.InfoContext(ctx, "osvingest: bootstrap complete", "ecosystem", eco, "duration", now.Sub(started))
+		return nil
+	}
+	slog.InfoContext(ctx, "osvingest: bootstrap complete", "ecosystem", eco, "duration", now.Sub(started), "remaining", remaining)
+	if remaining == 0 {
+		slog.InfoContext(ctx, "osvingest: every enabled ecosystem has its OSV advisory data; the first import is finished")
+	}
 	return nil
+}
+
+// pendingBootstraps counts the enabled ecosystems still waiting for a full
+// import.
+func pendingBootstraps(ctx context.Context, store osv.Store) (int, error) {
+	enabled, err := store.ListEnabledEcosystems(ctx)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, eco := range enabled {
+		state, ok, err := store.GetSyncState(ctx, eco)
+		if err != nil {
+			return 0, err
+		}
+		if ok && needsBootstrap(state) {
+			n++
+		}
+	}
+	return n, nil
 }
 
 // ingest downloads and imports the ecosystem's archive, returning the newest

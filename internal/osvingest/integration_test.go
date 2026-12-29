@@ -68,7 +68,7 @@ func TestJobUniqueness_CompletedDoesNotBlockInFlightDoes(t *testing.T) {
 	deltaGate := &gateWorker[DeltaSyncArgs]{started: make(chan struct{}, 1), release: make(chan struct{})}
 	bootGate := &gateWorker[BootstrapArgs]{started: make(chan struct{}, 1), release: make(chan struct{})}
 	reg := jobqueue.NewRegistry()
-	reg.AddQueues(Queues)
+	reg.AddQueues(Queues(DefaultWorkers))
 	jobqueue.Register(reg, deltaGate)
 	jobqueue.Register(reg, bootGate)
 	client, err := reg.Build(ctx, pool, tracenoop.NewTracerProvider(), nil, jobqueue.Options{})

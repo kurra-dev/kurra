@@ -21,6 +21,11 @@ const (
 	reasonNotRequested     = "not_requested" // an extra family the edition no longer asks for
 )
 
+// firstSyncWarning is logged when a start queues ecosystems that have never
+// been imported: the import is heavy, and on a small database every request
+// slows until it ends.
+const firstSyncWarning = "osvingest: first OSV advisory import started: about 1.3 GB is downloaded and several GB written to the database over an hour or more; on a small or burstable database requests are slow until it finishes. Each ecosystem logs \"osvingest: bootstrap complete\" with how many remain. To defer it, set advisories.osv.sync_enabled to false; to ease it, lower advisories.osv.workers"
+
 // Recorder is the audit sink Reconcile writes to; *audit.Logger satisfies it.
 type Recorder interface {
 	Record(ctx context.Context, e audit.Event) error
@@ -61,6 +66,12 @@ func reconcileWith(ctx context.Context, store osv.Store, enqueue jobqueue.Enqueu
 		}
 	}
 	want := append(slices.Clone(mapped), extra...)
+	firstSync := 0
+	defer func() {
+		if firstSync > 0 {
+			slog.WarnContext(ctx, firstSyncWarning, "ecosystems", firstSync)
+		}
+	}()
 	for _, eco := range want {
 		kurraEco := kurraEcosystemFor(eco)
 		if kurraEco == "" && !slices.Contains(extra, eco) {
@@ -80,6 +91,9 @@ func reconcileWith(ctx context.Context, store osv.Store, enqueue jobqueue.Enqueu
 		if osv.FromOSVDev(eco) && needsBootstrap(state) && bootstrapDue(state, time.Now()) {
 			if _, err := enqueue.Insert(ctx, BootstrapArgs{Ecosystem: eco}, nil); err != nil {
 				return fmt.Errorf("osvingest: reconcile: enqueue bootstrap for %s: %w", eco, err)
+			}
+			if state.LastFullSyncAt.IsZero() {
+				firstSync++
 			}
 		}
 	}

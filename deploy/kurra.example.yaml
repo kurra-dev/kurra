@@ -14,7 +14,7 @@ server:
   addr: # KURRA_ADDR
   # Free-form deployment label (dev, staging, prod) shown in logs and health checks. Default: dev.
   environment: # KURRA_ENV
-  # This instance's external base URL; login flows register their callback URLs under it.
+  # This instance's external base URL. Package links kurra serves (npm tarballs, PyPI files) point at it, so every client must reach it, tools on this host included; login flows register their callback URLs under it.
   base_url: # KURRA_BASE_URL
   # TLS certificate for the API listener; with tls_key_file, the listener serves TLS.
   tls_cert_file: # KURRA_TLS_CERT_FILE
@@ -230,6 +230,8 @@ advisories:
   osv:
     # Keep OSV advisory data in sync; turn off for an air-gapped install. Default: true.
     sync_enabled: # KURRA_OSV_SYNC_ENABLED
+    # How many OSV sync jobs run at once on each replica. The first import runs one per ecosystem; 1 eases a small database at the cost of a longer import. Default: 4.
+    workers: # KURRA_OSV_WORKERS
     # How often cached versions are re-evaluated against synced OSV data for blocking. Default: 1h.
     block_sweep_interval: # KURRA_OSV_BLOCK_SWEEP_INTERVAL
     # How often cached versions are matched against OSV data for the advisories list. Default: 1h.
