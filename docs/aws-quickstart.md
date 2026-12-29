@@ -24,6 +24,10 @@ For Kubernetes, use the Helm chart instead ([deploy/README.md](../deploy/README.
 | S3           | One bucket per Kurra tenant, in any region.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | Network      | The instance can reach the internet (upstream registries, `osv.dev` data, STS, S3) and RDS on 5432. Clients can reach the instance on 8080 (and 8443 for Docker).                                                                                                                                                                                                                                                                                                                                                                                                                      |
 
+**On an AWS free-plan account,** RDS refuses any class above micro (`FreeTierRestrictionError`
+for `db.t4g.small`). A micro is too small for the advisory sync, so turn the sync off (step 5).
+Alternatively, set `advisories.osv.workers: 1` and accept slow requests for the first hours.
+
 Shell variables used throughout. Set them on the instance:
 
 ```sh
@@ -182,7 +186,8 @@ Notes on these values:
   relative to the working directory. Set it explicitly.
 - **`spool.dir` and `TMPDIR` (below) must be on disk.** On Amazon Linux 2023
   `/tmp` is a RAM-backed tmpfs, and the advisory sync and cold downloads
-  both spool to the temp directory by default.
+  both spool to the temp directory by default. Kurra warns at start when
+  either is on tmpfs.
 - **`database.max_open_conns`**: Kurra opens up to this many request
   connections, plus 12 for advisory ingestion and a few for its job queue.
   The default of 64 is more than a small RDS class allows (a
@@ -194,7 +199,12 @@ Notes on these values:
   Leave the section out if you don't need those ecosystems. For a trial with
   no domain, `<public-ip>.sslip.io` works as the base domain.
 - **`server.base_url`** must be the exact address clients use, including the
-  scheme and port.
+  scheme and port. Kurra writes it into the package links it serves (npm
+  tarballs, PyPI files). A client that fetches the metadata by another address
+  (say `localhost`) is still sent to this one for the files, and hangs if it
+  can't reach it. That includes tools on the instance itself: traffic to its
+  own public IP goes out through the internet gateway and back, so the
+  security group must allow that IP too.
 
 The systemd unit:
 
@@ -253,7 +263,10 @@ sudo -u kurra env KURRA_CONFIG_FILE=/etc/kurra/config.yaml,/etc/kurra/secret.yam
 The first start also begins syncing OSV advisory data: about 1.3 GB
 downloaded and several GB written to Postgres over the first hour or more.
 Requests are served meanwhile, but on a small database they are slow until
-it finishes. To leave it off for a trial, add
+it finishes. Kurra logs a warning when the import starts, and each ecosystem
+it finishes logs `osvingest: bootstrap complete` with how many remain. To
+ease the load, set `advisories: {osv: {workers: 1}}` to import one ecosystem
+at a time. To leave it off for a trial, add
 `advisories: {osv: {sync_enabled: false}}` to `config.yaml`.
 
 ## 6. Connect the tenant's bucket

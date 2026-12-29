@@ -291,6 +291,7 @@ func run(version string, ed Edition) int {
 		slog.Info("no config file was read (" + config.FileEnv + " is unset): settings come from environment variables and built-in defaults")
 	}
 	configureMemoryLimit(cfg)
+	warnIfDirsInMemory(cfg.SpoolDir)
 	inflightTotal := upstreamInflightTotal(cfg)
 	directMax := fillDirectMax(cfg)
 
@@ -895,7 +896,7 @@ func run(version string, ed Edition) int {
 	// second Resolver) and catalogStore built above.
 	newAdvisorySweepExtension(jobRegistry, catalogStore, advisoryResolver, cfg.AdvisorySweepInterval)
 	newAdvisoryOSVIndexExtension(jobRegistry, catalogStore, osvStore, advisoryStore, cfg.OSVIndexInterval, logger)
-	if err := newOSVIngestExtension(jobRegistry, osvIngestStore, cfg.OSVSyncEnabled, ext.OSVExtraFamilies, ext.OSVChanges, auditLogger, providers.MeterProvider); err != nil {
+	if err := newOSVIngestExtension(jobRegistry, osvIngestStore, cfg.OSVSyncEnabled, cfg.OSVWorkers, ext.OSVExtraFamilies, ext.OSVChanges, auditLogger, providers.MeterProvider); err != nil {
 		log.Fatalf("wire osv ingest: %v", err)
 	}
 	if cfg.EPSSEnabled {

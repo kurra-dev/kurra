@@ -29,10 +29,17 @@ var uniqueInFlight = river.UniqueOpts{
 // jobs (e.g. SBOM generation) sharing the default queue.
 const QueueOSVIngest = "osv_ingest"
 
-// Queues is passed as jobqueue.New's extraQueues argument. A small worker cap: ingestion is
+// Queues is passed as jobqueue.New's extraQueues argument, with workers
+// jobs at once (DefaultWorkers when below 1). A small cap: ingestion is
 // bandwidth/DB-write bound, not CPU bound, and every job kind in this
 // package already bounds its own internal concurrency (bootstrap.go,
 // delta.go) independently of how many jobs run at once on this queue.
-var Queues = map[string]river.QueueConfig{
-	QueueOSVIngest: {MaxWorkers: 4},
+func Queues(workers int) map[string]river.QueueConfig {
+	if workers < 1 {
+		workers = DefaultWorkers
+	}
+	return map[string]river.QueueConfig{QueueOSVIngest: {MaxWorkers: workers}}
 }
+
+// DefaultWorkers is the queue's worker cap when none is configured.
+const DefaultWorkers = 4

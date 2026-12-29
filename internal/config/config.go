@@ -468,6 +468,10 @@ type Config struct {
 	// for an air-gapped install; the sync of every ecosystem then stops.
 	OSVSyncEnabled bool
 
+	// OSVWorkers (KURRA_OSV_WORKERS, default 4) is how many OSV sync jobs
+	// run at once on each replica; the first import runs one per ecosystem.
+	OSVWorkers int
+
 	// osvSyncEnabledInvalid records a KURRA_OSV_SYNC_ENABLED value that is
 	// not a boolean, which Validate refuses rather than reading as the
 	// default.
@@ -714,6 +718,9 @@ func (c Config) Validate() error {
 	}
 	if c.UsageFlushInterval <= 0 || c.UsageFlushInterval > MaxUsageFlushInterval {
 		errs = append(errs, fmt.Errorf("KURRA_USAGE_FLUSH_INTERVAL must be a duration greater than zero and at most %s, such as 5s", MaxUsageFlushInterval))
+	}
+	if c.OSVWorkers < 1 {
+		errs = append(errs, errors.New("KURRA_OSV_WORKERS must be a whole number of at least 1, such as 4"))
 	}
 	if c.DBMaxOpenConns < 1 {
 		errs = append(errs, errors.New("KURRA_DB_MAX_OPEN_CONNS must be a whole number of at least 1, such as 64"))
@@ -1111,6 +1118,7 @@ func Load() Config {
 		OSVBlockSweepInterval:     getEnvDuration("KURRA_OSV_BLOCK_SWEEP_INTERVAL", time.Hour),
 		OSVIndexInterval:          getEnvDuration("KURRA_OSV_INDEX_INTERVAL", time.Hour),
 		OSVSyncEnabled:            getEnvBoolDefault("KURRA_OSV_SYNC_ENABLED", true),
+		OSVWorkers:                getEnvIntChecked("KURRA_OSV_WORKERS", 4),
 		osvSyncEnabledInvalid:     !envBoolValid("KURRA_OSV_SYNC_ENABLED"),
 		EPSSEnabled:               getEnvBoolDefault("KURRA_EPSS_ENABLED", true),
 		epssEnabledInvalid:        !envBoolValid("KURRA_EPSS_ENABLED"),

@@ -33,12 +33,13 @@ const deltaSyncCoordinatorInterval = time.Hour
 // each change as an operator action. changes, when set, hears what every
 // sync batch wrote.
 //
-// Registers osvingest.Queues so these jobs never contend with
-// river.QueueDefault's workers.
+// Registers osvingest.Queues, with workers jobs at once, so these jobs never
+// contend with river.QueueDefault's workers.
 func newOSVIngestExtension(
 	reg *jobqueue.Registry,
 	store osv.Store,
 	enabled bool,
+	workers int,
 	extra []string,
 	changes osvingest.ChangeListener,
 	auditLogger *audit.Logger,
@@ -52,7 +53,7 @@ func newOSVIngestExtension(
 		return fmt.Errorf("osv ingest metrics: %w", err)
 	}
 
-	reg.AddQueues(osvingest.Queues)
+	reg.AddQueues(osvingest.Queues(workers))
 	jobqueue.Register(reg, &osvingest.BootstrapWorker{Store: store, Metrics: metrics, Changes: changes})
 	jobqueue.Register(reg, &osvingest.DeltaSyncWorker{Store: store, Metrics: metrics, Changes: changes})
 	jobqueue.Register(reg, &osvingest.DeltaSyncCoordinatorWorker{Store: store, Enqueuer: reg.Enqueuer()})

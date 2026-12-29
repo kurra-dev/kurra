@@ -167,7 +167,7 @@ func init() {
 var coreSettings = []Setting{
 	{Env: "KURRA_ADDR", Path: "server.addr", Description: "Address the HTTP API and console listen on."},
 	{Env: "KURRA_ENV", Path: "server.environment", Description: "Free-form deployment label (dev, staging, prod) shown in logs and health checks."},
-	{Env: "KURRA_BASE_URL", Path: "server.base_url", Description: "This instance's external base URL; login flows register their callback URLs under it."},
+	{Env: "KURRA_BASE_URL", Path: "server.base_url", Description: "This instance's external base URL. Package links kurra serves (npm tarballs, PyPI files) point at it, so every client must reach it, tools on this host included; login flows register their callback URLs under it."},
 	{Env: "KURRA_TLS_CERT_FILE", Path: "server.tls_cert_file", Description: "TLS certificate for the API listener; with tls_key_file, the listener serves TLS."},
 	{Env: "KURRA_TLS_KEY_FILE", Path: "server.tls_key_file", Description: "TLS private key for the API listener."},
 	{Env: "KURRA_TRUSTED_PROXIES", Path: "server.trusted_proxies", List: true, Description: "IPs or CIDRs of proxies whose X-Forwarded-For is believed for client addresses; empty trusts none."},
@@ -271,6 +271,7 @@ var coreSettings = []Setting{
 	{Env: "KURRA_ADVISORY_SWEEP_INTERVAL", Path: "advisories.sweep_interval", Description: "How often cached npm versions have their advisories refreshed."},
 	{Env: "KURRA_ADVISORY_SYNC_CHECK_TIMEOUT", Path: "advisories.sync_check_timeout", Description: "Time limit of the inline advisory check on a first pull, for tenants that block on it."},
 	{Env: "KURRA_OSV_SYNC_ENABLED", Path: "advisories.osv.sync_enabled", Description: "Keep OSV advisory data in sync; turn off for an air-gapped install."},
+	{Env: "KURRA_OSV_WORKERS", Path: "advisories.osv.workers", Description: "How many OSV sync jobs run at once on each replica. The first import runs one per ecosystem; 1 eases a small database at the cost of a longer import."},
 	{Env: "KURRA_OSV_BLOCK_SWEEP_INTERVAL", Path: "advisories.osv.block_sweep_interval", Description: "How often cached versions are re-evaluated against synced OSV data for blocking."},
 	{Env: "KURRA_OSV_INDEX_INTERVAL", Path: "advisories.osv.index_interval", Description: "How often cached versions are matched against OSV data for the advisories list."},
 	{Env: "KURRA_EPSS_ENABLED", Path: "advisories.epss.enabled", Description: "Download FIRST.org EPSS scores; turn off for an air-gapped install."},

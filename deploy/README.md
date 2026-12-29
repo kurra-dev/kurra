@@ -184,12 +184,33 @@ those, below the server's `max_connections`.
 | `KURRA_DB_MAX_IDLE_CONNS` | `64` | Most idle connections it keeps open for reuse, capped at the open limit. At least `1`. |
 | `KURRA_DB_CONN_MAX_IDLE_TIME` | `5m` | How long an idle connection is kept before it is closed. Greater than zero. |
 
+kurra warns at start when its pools together can open more connections than
+the database accepts.
+
+**TLS to the database.** To verify a managed database's certificate, use
+`sslmode=verify-full` in `KURRA_DATABASE_URL`. Its CA is usually not in the
+system trust store, so name it with `sslrootcert=<path>`. For Amazon RDS,
+that's the bundle at
+`https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem`. Without
+it, connecting fails with `certificate verify failed`.
+
+**Sizing for the first advisory sync.** On first start kurra imports OSV
+advisory data: about 1.3 GB downloaded and several GB written, over an hour or
+more. It logs a warning when the import starts, and how many ecosystems remain
+as each one finishes. A small or burstable database (an RDS `db.t4g.micro`,
+say) runs out of CPU credits during it, and every request slows to seconds
+until it ends. Give the database 2 vCPU and 4 GB or more, or lower
+`advisories.osv.workers` (`KURRA_OSV_WORKERS`, default `4`) to `1` to spread
+the load over a longer import. You can also leave the sync off
+(`advisories.osv.sync_enabled: false`) for a trial.
+
 ## Storage
 
 kurra starts without any object storage configured, and the server reads
 no storage settings from the environment. Every tenant configures its own
-bucket before anything works for it: until then every fetch, publish and
-download for that tenant fails with HTTP 424. Configure it from the
+bucket before its registries can serve files: until then every file
+download and publish for that tenant fails with HTTP 424 (metadata proxied
+live, such as an npm package document, still answers). Configure it from the
 console's Object storage screen, or with
 `PUT /api/v1/tenants/{id}/bucket` followed by
 `POST /api/v1/tenants/{id}/bucket/test-connection`. For the bundled

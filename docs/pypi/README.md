@@ -11,6 +11,12 @@ tenant starts with a mirror whose slug is `pypi`. An unknown or removed slug
 is a 404, and the slug is only looked up among the calling token's own
 tenant's registries. Errors are plain text, what pip and twine print.
 
+Serve kurra over HTTPS for pip. Given a plain `http://` index on any host but
+`localhost`, pip ignores it unless the host is also passed as
+`--trusted-host <host>` (or `trusted-host` in `pip.conf`). It prints only a
+warning, then "No matching distribution found", which reads like a missing
+package rather than a refused index.
+
 A hosted registry only ever serves what was uploaded to it: a miss is a 404
 and never a fetch from pypi.org, so a dependency-confusion attempt cannot be
 answered by the public index, and a removed file is a 404 and not a redirect
