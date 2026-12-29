@@ -241,7 +241,8 @@ export TOKEN=$(sudo cat /var/lib/kurra/bootstrap-admin-token)
 export TENANT=$(curl -s -H "Authorization: Bearer $TOKEN" localhost:8080/api/v1/me | jq -r .tenant.id)
 ```
 
-The token expires after 24 hours if unused. If it's lost, mint another one,
+The token is for the API and package clients; the web console needs a
+sign-in method (step 10). It expires after 24 hours if unused. If it's lost, mint another one,
 which revokes the old token. The tool needs the same config:
 
 ```sh
@@ -473,6 +474,46 @@ Kurra`; migrations run at start. Read the release notes first: no upgrade
 - **Metrics.** `server.metrics_addr: "127.0.0.1:9090"` exposes Prometheus
   metrics and pprof, unauthenticated: bind it privately.
 
+## 10. Sign in to the web console
+
+The bootstrap token works for the API and package clients only. Nobody can
+sign in to the console at `$KURRA_URL/dashboard/` until a sign-in method is
+configured: GitHub in this build (the enterprise build can use OIDC or SAML
+instead). Creating a second tenant also needs this, because only an
+organization owner can do that.
+
+1. **Serve Kurra over HTTPS** (step 9). The session cookie is always
+   `Secure`, so over plain `http://` the browser drops it and sign-in loops
+   back to the sign-in page. Kurra warns about this at start. For a quick
+   look without TLS, tunnel to the instance
+   (`ssh -L 8080:localhost:8080 ec2-user@<instance>`) and set
+   `server.base_url: http://localhost:8080`. Package clients on other hosts
+   can't use that address, so switch it back afterwards.
+2. **Register a GitHub OAuth App** (Settings → Developer settings → OAuth
+   Apps) with callback URL `<server.base_url>/oauth/github/callback`. GitHub
+   redirects the browser rather than calling Kurra, so a private address
+   works. Full details: [docs/oidc/github/README.md](oidc/github/README.md).
+3. **Configure it** and restart:
+
+   ```yaml
+   # config.yaml
+   auth:
+     mode: github
+     github:
+       client_id: <client id>
+   ```
+
+   ```yaml
+   # secret.yaml
+   auth:
+     github:
+       client_secret: <client secret>
+   ```
+
+4. **Sign in yourself first.** While the organization has no owner, the
+   first account to sign in becomes its owner and an admin of the default
+   tenant. Others join by invitation or by the `auth.github.join.*` rules.
+
 ## Troubleshooting
 
 | Symptom                                                                         | Cause                                                                                                                                                                  |
@@ -482,6 +523,8 @@ Kurra`; migrations run at start. Read the release notes first: no upgrade
 | `PAM authentication failed`                                                     | An Aurora cluster that accepts IAM authentication only; use a password-authenticated RDS instance.                                                                     |
 | Clients get metadata but hang on downloads                                      | `server.base_url` isn't reachable from the client (security group, or the instance testing against its own public IP).                                                 |
 | Every request takes seconds                                                     | The database is CPU-starved, typically a burstable class during the first advisory sync (`CPUCreditBalance` 0 in CloudWatch). Use a larger class or turn the sync off. |
+| Console shows "Sign-in isn't set up"                                            | No `auth.mode` is configured (step 10).                                                                                                                                |
+| Console sign-in returns to the sign-in page                                     | `server.base_url` is plain `http://` on an address other than `localhost`, so the browser drops the session cookie (step 10).                                         |
 | `424 bucket_not_configured`                                                     | The tenant has no bucket yet (step 6).                                                                                                                                 |
 | `409` switching a bucket from `static` to `assume_role`                         | The tenant has content and Kurra couldn't read the bucket through the role. Apply the policies from `POST .../bucket/assume-role-policies` first, then retry.          |
 | `assume_role` refused with "this deployment has no AWS assumer role configured" | `aws.assumer_role_arn` isn't set.                                                                                                                                      |

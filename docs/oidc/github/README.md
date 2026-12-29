@@ -144,7 +144,7 @@ secret**.
 
 | Env var | Required | Meaning |
 |---|---|---|
-| `KURRA_BASE_URL` | yes | This instance's own externally-reachable base URL: baked into the callback URL sent to GitHub. Also used by enterprise SSO if that's configured; see [auth.md](auth.md). Left unset, kurra defaults to `http://localhost:8080` and logs a warning; fine for local dev, wrong for anything GitHub actually needs to redirect back to. |
+| `KURRA_BASE_URL` | yes | This instance's own externally-reachable base URL: baked into the callback URL sent to GitHub. Also used by enterprise SSO if that's configured; see [auth.md](auth.md). Left unset, kurra defaults to `http://localhost:8080` and logs a warning; fine for local dev, wrong for anything GitHub actually needs to redirect back to. It must also be `https://` (or `localhost`): the session cookie is always `Secure`, so over plain `http://` the browser drops it and sign-in loops back to the sign-in page (kurra warns at start). |
 | `KURRA_GITHUB_CLIENT_ID` | yes | From step 3. |
 | `KURRA_GITHUB_CLIENT_SECRET` | yes | From step 3. Treat like any other credential: not logged, not echoed by any API. |
 | `KURRA_GITHUB_JOIN_ORGS` | no | Comma-separated GitHub organizations whose members join without an invite: a login (`acme`) or `id:<number>`. Only an **active** `admin` or `member` counts; a pending invitation or a billing manager does not. Needs the `read:org` OAuth scope, which kurra requests **only** when this is set, and the OAuth App must be approved by organizations that restrict third-party apps or require SAML SSO (otherwise their members are refused and kurra logs why). |

@@ -45,7 +45,7 @@ This is an owner decision that overrides the "bare canvas, logo only" guidance f
 | Single sign-on configured                   | Primary link "Continue with <name>" ("Continue with single sign-on" without a name) to `/sso/<id>/login`; one note |
 | Both listed                                 | The single sign-on link first, GitHub as a secondary link below it                                                 |
 | Single sign-on path not `/sso/<uuid>/login` | The entry is ignored (the page reads as if the server never listed it)                                             |
-| No method configured                        | Warning "Sign-in isn't set up" saying who can fix it; no button                                                    |
+| No method configured                        | Warning "Sign-in isn't set up" naming `auth.mode` and that tokens still work for the API; no button                |
 | The provider check failed                   | Error "Couldn't check sign-in options" with Try again (repeats the check)                                          |
 | `?error=<code>`                             | An error alert above the button with the code's own title and sentence; the button stays (it is the retry)         |
 | Unknown code                                | The generic "Something went wrong"; the raw value is never shown, put in an attribute or used in a link            |

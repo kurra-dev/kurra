@@ -280,9 +280,9 @@ export function useSignInMessages() {
       notConfiguredBody: t({
         id: "sign-in.not-configured.body",
         message:
-          "This Kurra server has no sign-in method yet. Ask the person who runs it to set up GitHub sign-in.",
+          "This Kurra server has no sign-in method yet. Whoever runs it sets one with auth.mode in the server's config file. Until then, the API and package clients work with a token.",
         comment:
-          "Tells the person the server offers no way to sign in and who can fix that. Kurra and GitHub are product names.",
+          "Tells the person the server offers no way to sign in, who can fix that, and what still works. Kurra is a product name; auth.mode is a setting name, not translated.",
       }),
 
       // The sign-in just failed (the address carries a code).

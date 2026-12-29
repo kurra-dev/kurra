@@ -75,9 +75,15 @@ other route:
 curl -H "Authorization: Bearer <token>" https://kurra.example.com/npm/npmjs/left-pad
 ```
 
-Or sign in to the web console at `https://kurra.example.com/dashboard/` with
-it (always served, built into the image; see `docs/oidc/github/README.md`
-if you'd rather set up "Sign in with GitHub" instead).
+The token doesn't sign in to the web console at
+`https://kurra.example.com/dashboard/` (always served, built into the
+image). The console needs a sign-in method (`auth.mode`: `github`, or `oidc`
+or `saml` in the enterprise build; see `docs/oidc/github/README.md`) and an
+`https://` base URL, because its session cookie is always `Secure`. Under
+GitHub, the first account to sign in becomes the organization's owner and an
+admin of the default tenant; under SSO the owner comes from
+`auth.mapping.org_roles`. Creating a second tenant needs that owner: the
+bootstrap token can't.
 
 Addresses under the console's old path, `/dashboard-new/`, redirect to the
 same address under `/dashboard/`.
