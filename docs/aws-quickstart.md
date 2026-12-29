@@ -257,9 +257,9 @@ it finishes. To leave it off for a trial, add
 ## 6. Connect the tenant's bucket
 
 Until a tenant has a bucket, its artifact downloads fail with `424
-bucket_not_configured`. There are two ways for Kurra to authenticate. **Pick
-one before anything is cached**: a tenant that has stored content with an
-access key cannot be switched to a role later (see Troubleshooting).
+bucket_not_configured`. There are two ways for Kurra to authenticate. A
+bucket that starts with an access key can move to a role later, content and
+all ([Object storage](storage.md#aws-s3)).
 
 ### Recommended: assume a role (no stored secret)
 
@@ -483,7 +483,7 @@ Kurra`; migrations run at start. Read the release notes first: no upgrade
 | Clients get metadata but hang on downloads                                      | `server.base_url` isn't reachable from the client (security group, or the instance testing against its own public IP).                                                 |
 | Every request takes seconds                                                     | The database is CPU-starved, typically a burstable class during the first advisory sync (`CPUCreditBalance` 0 in CloudWatch). Use a larger class or turn the sync off. |
 | `424 bucket_not_configured`                                                     | The tenant has no bucket yet (step 6).                                                                                                                                 |
-| `409` switching a bucket from `static` to `assume_role`                         | Known limitation: once the tenant has content, the switch is checked with an empty external ID and STS rejects it. Choose the mode before first use.                   |
+| `409` switching a bucket from `static` to `assume_role`                         | The tenant has content and Kurra couldn't read the bucket through the role. Apply the policies from `POST .../bucket/assume-role-policies` first, then retry.          |
 | `assume_role` refused with "this deployment has no AWS assumer role configured" | `aws.assumer_role_arn` isn't set.                                                                                                                                      |
 | Test connection fails with `AccessDenied`                                       | The trust policy or bucket policy from the `PUT` response wasn't applied, or IAM hasn't propagated yet (wait ~10 s).                                                   |
 | Downloads never redirect                                                        | The bucket has no `public_endpoint`, the file is under 1 MiB, or it is a first (cold) request. Check the registry's `delivery.effective` and `reason`.                 |

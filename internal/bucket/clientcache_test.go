@@ -2,6 +2,7 @@ package bucket
 
 import (
 	"context"
+	"errors"
 	"io"
 	"strings"
 	"testing"
@@ -196,9 +197,22 @@ func TestNewStore_BuildsEachAuthMode(t *testing.T) {
 	})
 
 	t.Run("assume role without an STS source says so", func(t *testing.T) {
-		_, err := newStore(ctx, nil, storeOptions{presignTTL: time.Minute}, ResolvedBucket{Bucket: Bucket{Name: "b", AuthMode: AuthModeAssumeRole}})
+		_, err := newStore(ctx, nil, storeOptions{presignTTL: time.Minute}, ResolvedBucket{Bucket: Bucket{Name: "b", AuthMode: AuthModeAssumeRole, ExternalID: "kurra_ext_1"}})
 		if err == nil || !strings.Contains(err.Error(), "cannot assume AWS roles") {
 			t.Fatalf("err = %v", err)
+		}
+	})
+
+	t.Run("assume role without an external id never calls STS", func(t *testing.T) {
+		fake := &fakeSTSClient{}
+		_, err := newStore(ctx, StaticSTS{Client: fake}, storeOptions{presignTTL: time.Minute}, ResolvedBucket{Bucket: Bucket{
+			Name: "b", Region: "us-east-1", AuthMode: AuthModeAssumeRole, RoleARN: "arn:aws:iam::1:role/r",
+		}})
+		if !errors.Is(err, ErrNoExternalID) {
+			t.Fatalf("err = %v, want ErrNoExternalID", err)
+		}
+		if len(fake.inputs) != 0 {
+			t.Fatalf("AssumeRole called %d times, want 0", len(fake.inputs))
 		}
 	})
 }

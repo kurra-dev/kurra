@@ -99,14 +99,17 @@ func (s *Store) SetBucket(ctx context.Context, tenantID string, params bucket.Se
 		AccessKeyID:          params.AccessKeyID,
 	}
 
+	// Every row gets an external ID, whatever its mode, so a static bucket
+	// can switch to assume_role with a trust policy written beforehand.
+	externalID, err := bucket.GenerateExternalID()
+	if err != nil {
+		return bucket.Bucket{}, err
+	}
+	row.ExternalID = strPtr(externalID)
+
 	switch params.AuthMode {
 	case bucket.AuthModeAssumeRole:
-		externalID, err := bucket.GenerateExternalID()
-		if err != nil {
-			return bucket.Bucket{}, err
-		}
 		row.RoleARN = strPtr(params.RoleARN)
-		row.ExternalID = strPtr(externalID)
 	case bucket.AuthModeStatic:
 		ciphertext, err := credential.Seal(params.SecretAccessKey)
 		if err != nil {
@@ -115,13 +118,11 @@ func (s *Store) SetBucket(ctx context.Context, tenantID string, params bucket.Se
 		row.SecretAccessKeyCiphertext = ciphertext
 	}
 
-	// external_id is deliberately NOT in the Set(...) chain below — it's
-	// only used from EXCLUDED on the very first insert, and preserved
-	// unchanged across an update (see bucket.Store.SetBucket's doc). An
-	// update that switches auth_mode (assume_role <-> static) still wants
-	// role_arn/external_id or access_key_id/secret_access_key_ciphertext
-	// to land as whatever this call computed above (including NULL for
-	// the side that no longer applies), so those ARE overwritten.
+	// An update that switches auth_mode overwrites role_arn or the static
+	// credentials with what this call computed (NULL for the side that no
+	// longer applies). external_id is the exception: the generated one is
+	// used only when the row has none, so a tenant's trust policy stays valid
+	// across every update, mode switches included.
 	q := s.db.NewInsert().Model(row).
 		On("CONFLICT (tenant_id) DO UPDATE").
 		Set("bucket = EXCLUDED.bucket").
@@ -133,17 +134,8 @@ func (s *Store) SetBucket(ctx context.Context, tenantID string, params bucket.Se
 		Set("allow_private_endpoint = EXCLUDED.allow_private_endpoint").
 		Set("role_arn = EXCLUDED.role_arn").
 		Set("access_key_id = EXCLUDED.access_key_id").
-		Set("secret_access_key_ciphertext = EXCLUDED.secret_access_key_ciphertext")
-
-	if params.AuthMode == bucket.AuthModeAssumeRole {
-		// Preserve the existing row's external_id across an update that
-		// stays in assume_role mode; only a fresh insert (or a switch
-		// away from and back to assume_role) gets today's freshly
-		// generated one via EXCLUDED below.
-		q = q.Set("external_id = COALESCE(b.external_id, EXCLUDED.external_id)")
-	} else {
-		q = q.Set("external_id = EXCLUDED.external_id")
-	}
+		Set("secret_access_key_ciphertext = EXCLUDED.secret_access_key_ciphertext").
+		Set("external_id = COALESCE(b.external_id, EXCLUDED.external_id)")
 
 	if _, err := q.Returning("*").Exec(ctx); err != nil {
 		return bucket.Bucket{}, err

@@ -36,6 +36,7 @@ import { useDocumentTitle } from "../../lib/use-document-title";
 import { useTimeZonePreference } from "../../lib/use-time-zone";
 import { StoragePolicies } from "./storage-policies";
 import { StorageForm } from "./storage-form";
+import { StorageSwitchPolicies } from "./storage-switch";
 import { StorageTest } from "./storage-test";
 import { STORAGE_ROUTE_KEY, useStorageMessages } from "./storage.messages";
 
@@ -68,6 +69,8 @@ export function ObjectStorage({ navigationBlocker }: ObjectStorageProps) {
   const name = saved?.bucket ?? "";
   const [removing, setRemoving] = useState(false);
   const [removeError, setRemoveError] = useState<ReactNode>(null);
+  // The role ARN in the form while a static bucket with content is being switched to a role.
+  const [switchRole, setSwitchRole] = useState<string | null>(null);
 
   // Before the header's own effect checks the title (PGH-05).
   useDocumentTitle(t.documentTitle);
@@ -123,10 +126,17 @@ export function ObjectStorage({ navigationBlocker }: ObjectStorageProps) {
                 canWrite={canWrite}
                 navigationBlocker={navigationBlocker}
                 onSaved={() => undefined}
+                onRoleSwitch={setSwitchRole}
               />
 
               {saved?.auth_mode === "assume_role" ? (
                 <StoragePolicies bucket={saved} />
+              ) : saved && switchRole !== null ? (
+                <StorageSwitchPolicies
+                  tenantId={tenantId}
+                  bucket={saved}
+                  roleArn={switchRole}
+                />
               ) : null}
             </div>
 

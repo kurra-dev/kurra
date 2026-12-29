@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 
 import { CodeBlock } from "@/components/code-block";
 import { Field, FieldDescription, FieldLabel } from "@/components/field";
@@ -25,9 +25,15 @@ import { useStorageMessages } from "./storage.messages";
 /**
  * The two AWS documents of an assume-role setup, ready to paste, and optional rules added to the bucket policy on the page:
  * a maximum age for signed links and the network ranges they may be used from. Composed here from the generated policy;
- * nothing is saved or sent.
+ * nothing is saved or sent. `description` replaces the panel's usual one.
  */
-export function StoragePolicies({ bucket }: { bucket: TenantBucket }) {
+export function StoragePolicies({
+  bucket,
+  description,
+}: {
+  bucket: TenantBucket;
+  description?: ReactNode;
+}) {
   const t = useStorageMessages();
   const [ageOn, setAgeOn] = useState(false);
   const [ageText, setAgeText] = useState(String(SIGNATURE_AGE_DEFAULT_SECONDS));
@@ -56,7 +62,9 @@ export function StoragePolicies({ bucket }: { bucket: TenantBucket }) {
     <Panel aria-label={t.policiesTitle} data-slot="storage-policies">
       <PanelHeader>
         <PanelTitle>{t.policiesTitle}</PanelTitle>
-        <PanelDescription>{t.policiesDescription}</PanelDescription>
+        <PanelDescription>
+          {description ?? t.policiesDescription}
+        </PanelDescription>
       </PanelHeader>
       <PanelBody className="grid gap-6">
         <section className="grid gap-2" aria-labelledby="storage-trust">

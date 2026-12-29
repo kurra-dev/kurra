@@ -105,6 +105,7 @@ interface World {
   test?: BucketConnectionTest;
   testStatus?: number;
   deleteError?: () => Response;
+  policies?: (roleArn: string) => Response;
 }
 
 function stub(world: World) {
@@ -115,6 +116,16 @@ function stub(world: World) {
       return world.testStatus
         ? failure(world.testStatus, "internal_error", "boom")
         : json(world.test);
+    if (url.pathname === "/api/v1/tenants/t1/bucket/assume-role-policies") {
+      const { role_arn } = JSON.parse(String(init?.body)) as { role_arn: string };
+      return world.policies
+        ? world.policies(role_arn)
+        : json({
+            external_id: "ext-kept",
+            trust_policy: `{"ExternalId":"ext-kept"}`,
+            bucket_policy: `{"Principal":"${role_arn}"}`,
+          });
+    }
     if (url.pathname !== "/api/v1/tenants/t1/bucket") return json({}, 404);
     if (method === "PUT") {
       const refusal = world.put?.();
@@ -610,6 +621,82 @@ describe("Object storage: stored content", () => {
   });
 });
 
+describe("Object storage: switching a bucket with content to a role", () => {
+  const ROLE = "arn:aws:iam::123456789012:role/kurra-bucket";
+  const POLICIES = "/api/v1/tenants/t1/bucket/assume-role-policies";
+  const toRole = async (user: User) => {
+    const page = await form();
+    await user.click(within(page).getByRole("combobox", { name: /^Authentication/ }));
+    await user.click(await screen.findByRole("option", { name: "Assume an AWS role" }));
+    return page;
+  };
+  const panel = () => screen.getByRole("region", { name: "AWS policies for the switch" });
+
+  it("gets the role's policies before the save, and saving is left to the person", async () => {
+    const fn = stub({ bucket: staticKeys({ has_content: true }) });
+    const { user } = render();
+    const page = await toRole(user);
+    expect(page).toHaveTextContent(/checks it can read the bucket through the role before it switches/);
+    const get = within(panel()).getByRole("button", { name: "Get the policies" });
+    expect(get).toHaveAttribute("aria-disabled", "true");
+
+    await type(user, page, /^Role ARN/, ROLE);
+    await user.click(within(panel()).getByRole("button", { name: "Get the policies" }));
+    const policies = await screen.findByRole("region", { name: "AWS policies" });
+    expect(policies).toHaveTextContent("Then save the form to switch.");
+    expect(policies).toHaveTextContent(`{"ExternalId":"ext-kept"}`);
+    expect(policies).toHaveTextContent(ROLE);
+    expect(bodies(fn, "POST", POLICIES)).toEqual([{ role_arn: ROLE }]);
+    expect(bodies(fn, "PUT")).toEqual([]);
+  });
+
+  it("drops policies got for another role ARN than the one in the form", async () => {
+    stub({ bucket: staticKeys({ has_content: true }) });
+    const { user } = render();
+    const page = await toRole(user);
+    await type(user, page, /^Role ARN/, ROLE);
+    await user.click(within(panel()).getByRole("button", { name: "Get the policies" }));
+    await screen.findByRole("region", { name: "AWS policies" });
+    await user.type(within(page).getByLabelText(/^Role ARN/), "-2");
+    expect(screen.queryByRole("region", { name: "AWS policies" })).toBeNull();
+    expect(within(panel()).getByRole("button", { name: "Get the policies" })).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("says why the policies couldn't be got", async () => {
+    stub({
+      bucket: staticKeys({ has_content: true }),
+      policies: () => failure(409, "conflict", "this bucket has no external ID yet; save it once to generate one"),
+    });
+    const { user } = render();
+    const page = await toRole(user);
+    await type(user, page, /^Role ARN/, ROLE);
+    await user.click(within(panel()).getByRole("button", { name: "Get the policies" }));
+    expect(
+      await within(panel()).findByText(
+        "Couldn't get the policies. this bucket has no external ID yet; save it once to generate one",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the server's refusal when the role can't read the bucket yet", async () => {
+    const message = "the new auth_mode, role_arn don't reach this tenant's bucket: kurra couldn't read its ownership marker";
+    stub({ bucket: staticKeys({ has_content: true }), put: () => failure(409, "conflict", message) });
+    const { user } = render();
+    const page = await toRole(user);
+    await type(user, page, /^Role ARN/, ROLE);
+    await user.click(save(page));
+    expect(await within(page).findByRole("alert")).toHaveTextContent(message);
+  });
+
+  it("asks for nothing when the bucket holds no content or already uses a role", async () => {
+    stub({ bucket: staticKeys() });
+    const { user } = render();
+    const page = await toRole(user);
+    expect(page).not.toHaveTextContent(/before it switches/);
+    expect(screen.queryByRole("region", { name: "AWS policies for the switch" })).toBeNull();
+  });
+});
+
 describe("Object storage: permissions", () => {
   it("shows the form read-only, and Save, Test and Remove unavailable, with only bucket:read", async () => {
     stub({ bucket: assumeRole() });
@@ -923,6 +1010,21 @@ describe("Object storage: pseudo-locale", () => {
         ),
     );
     expect(left).toEqual([]);
+  });
+
+  it("has no untranslated text in the switch to a role", async () => {
+    stub({ bucket: staticKeys({ has_content: true }) });
+    const { container, user } = render(writer, "en-XA");
+    await waitFor(() =>
+      expect(container.querySelector('form[data-variant="page"]')).not.toBeNull(),
+    );
+    await user.click(screen.getByRole("combobox"));
+    // The first option is the role.
+    await user.click((await screen.findAllByRole("option"))[0]!);
+    await waitFor(() =>
+      expect(container.querySelector('[data-slot="storage-switch"]')).not.toBeNull(),
+    );
+    expect(untranslatedText(container, { allow })).toEqual([]);
   });
 
   it("has no untranslated text in the blank state or the read-only state", async () => {

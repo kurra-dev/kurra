@@ -114,6 +114,17 @@ Two ways in:
   that no URL outlives them.
 - **Access key** (`auth_mode: "static"`): any S3-compatible endpoint with an access key, which kurra stores encrypted.
 
+The external ID is generated when the bucket is first saved, in either mode, and never changes, a switch between modes
+included. A role's trust policy therefore stays valid, and a bucket can move from an access key to a role:
+
+1. `POST /api/v1/tenants/{tenant_id}/bucket/assume-role-policies` with `{"role_arn": "..."}` (needs `bucket:write`)
+   returns the `trust_policy` and `bucket_policy` for that role, built from the saved bucket and its external ID. It
+   changes nothing. The console shows the same when a static bucket that holds content is switched to a role.
+2. Apply both in AWS.
+3. `PUT` the bucket with `auth_mode: "assume_role"` and the `role_arn`. If the tenant has content, kurra assumes the
+   role and reads the ownership marker before saving; a role it can't assume or read through is refused with `409`, and
+   the bucket keeps its access key.
+
 A bucket encrypted with **SSE-KMS** needs the role (or key) to have `kms:Decrypt` (and `kms:GenerateDataKey` to write)
 on the key; a client following a presigned URL is authorized by the signer's permissions, so nothing else is needed.
 

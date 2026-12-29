@@ -90,6 +90,9 @@ var newStore = func(ctx context.Context, stsSource STSSource, o storeOptions, b 
 			AllowPrivateEndpoint: b.AllowPrivateEndpoint,
 		})
 	default: // AuthModeAssumeRole
+		if b.ExternalID == "" {
+			return nil, ErrNoExternalID
+		}
 		if stsSource == nil {
 			return nil, fmt.Errorf("bucket: this deployment cannot assume AWS roles")
 		}
