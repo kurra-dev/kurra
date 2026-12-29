@@ -159,7 +159,8 @@ func TestRSAKeysNamedAndPEM(t *testing.T) {
 		t.Fatalf("unknown name: %+v", got)
 	}
 	pemOut := RSAPublicKeysPEM(keys)
-	if strings.Count(pemOut, "BEGIN PUBLIC KEY") != 2 || strings.Contains(pemOut, "PGP") {
+	// "BEGIN PGP", not "PGP": random base64 key bytes can spell PGP.
+	if strings.Count(pemOut, "BEGIN PUBLIC KEY") != 2 || strings.Contains(pemOut, "BEGIN PGP") {
 		t.Fatalf("pem: %q", pemOut)
 	}
 	if RSAPublicKeysPEM([]Key{pgpKey}) != "" {
