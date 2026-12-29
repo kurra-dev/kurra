@@ -299,6 +299,20 @@ describe("AnchorNav", () => {
     expect(replace).not.toHaveBeenCalled();
   });
 
+  it("ANC-03 [unit]: unmounting cancels the pending settle after a jump", async () => {
+    const set = vi.spyOn(window, "setTimeout");
+    const clear = vi.spyOn(window, "clearTimeout");
+    const remove = vi.spyOn(window, "removeEventListener");
+    const view = renderWithProviders(<Page />);
+    await view.user.click(screen.getByRole("link", { name: "Caching" }));
+    const i = set.mock.calls.findIndex((c) => c[1] === 800);
+    expect(i).toBeGreaterThanOrEqual(0);
+    const timer = set.mock.results[i]!.value;
+    view.unmount();
+    expect(clear).toHaveBeenCalledWith(timer);
+    expect(remove).toHaveBeenCalledWith("scrollend", expect.any(Function));
+  });
+
   it("V5 ANC-03 [unit]: preventDefault from the consumer cancels scroll, focus and hash", async () => {
     const replace = vi.spyOn(history, "replaceState");
     const scroll = vi.spyOn(Element.prototype, "scrollIntoView");

@@ -105,7 +105,8 @@ away:
   kubectl --namespace {{ .Release.Namespace }} logs -l "app.kubernetes.io/name={{ include "kurra.name" . }},app.kubernetes.io/instance={{ .Release.Name }}" --prefix | grep "bootstrapped default organization"
   kubectl --namespace {{ .Release.Namespace }} exec <that-pod> -- cat /var/lib/kurra/bootstrap-admin-token
 
-If it is lost, /bootstrapreset in the same container mints a new one.
+If it is lost, /bootstrapreset in the same container mints a new one
+and revokes the old one.
 Use the token as a bearer token against every other route:
 
   curl -H "Authorization: Bearer <token>" http://<kurra-url>/npm/npmjs/left-pad

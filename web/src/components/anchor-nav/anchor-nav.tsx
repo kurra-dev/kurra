@@ -100,15 +100,28 @@ function stickyInset(root: HTMLElement | null): number {
 /**
  * A page header that condenses into a sticky bar once the page scrolls is not there when the scroll starts, so the
  * heading lands under it. When the scroll ends, move the heading back out from under whatever is stuck by then.
+ * Returns a cancel, called when the list unmounts so nothing runs against a page that has gone.
  */
-function clearUnderSticky(target: HTMLElement, root: HTMLElement | null) {
+function clearUnderSticky(
+  target: HTMLElement,
+  root: HTMLElement | null,
+): () => void {
   const scroller: HTMLElement | Window = root ?? window;
   let done = false;
-  const settle = () => {
-    if (done) return;
+  let raf = 0;
+  // Where scrollend is missing, or nothing scrolled.
+  const timer = setTimeout(settle, 800);
+  scroller.addEventListener("scrollend", settle, { once: true });
+  function detach() {
     done = true;
+    clearTimeout(timer);
     scroller.removeEventListener("scrollend", settle);
-    requestAnimationFrame(() => {
+  }
+  function settle() {
+    if (done) return;
+    detach();
+    raf = requestAnimationFrame(() => {
+      raf = 0;
       const top = root?.getBoundingClientRect().top ?? 0;
       const want =
         top +
@@ -117,10 +130,11 @@ function clearUnderSticky(target: HTMLElement, root: HTMLElement | null) {
       const off = target.getBoundingClientRect().top - want;
       if (off < -1) scroller.scrollBy({ top: off });
     });
+  }
+  return () => {
+    if (!done) detach();
+    if (raf) cancelAnimationFrame(raf);
   };
-  scroller.addEventListener("scrollend", settle, { once: true });
-  // Where scrollend is missing, or nothing scrolled.
-  setTimeout(settle, 800);
 }
 
 let mounted = 0;
@@ -208,6 +222,8 @@ export function AnchorNav({
       mounted -= 1;
     };
   }, []);
+  const cancelSettle = useRef<(() => void) | null>(null);
+  useEffect(() => () => cancelSettle.current?.(), []);
   useEffect(() => {
     if (items.length > MAX_ITEMS)
       warnOnce(
@@ -317,7 +333,8 @@ export function AnchorNav({
         block: "start",
       });
       target.focus({ preventScroll: true });
-      clearUnderSticky(
+      cancelSettle.current?.();
+      cancelSettle.current = clearUnderSticky(
         target,
         scrollContainer?.current ?? scrollingAncestor(own.current),
       );
