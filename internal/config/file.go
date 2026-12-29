@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -284,6 +285,28 @@ func isNull(n *yaml.Node) bool {
 // one (Validate refuses it): the helper commands share the server's file,
 // which may hold settings only the enterprise server reads.
 func (c Config) FileError() error { return c.configFileErr }
+
+// ConfigFiles are the config files KURRA_CONFIG_FILE named, in order; none
+// means every setting came from the environment or its default.
+func (c Config) ConfigFiles() []string {
+	if c.configFiles == nil {
+		return nil
+	}
+	return slices.Clone(c.configFiles.paths)
+}
+
+// NoConfigFileHint is appended to a database connection failure when no
+// config file was read and KURRA_DATABASE_URL is unset, so the built-in
+// default (localhost:5432) was dialled.
+func (c Config) NoConfigFileHint() string {
+	if len(c.ConfigFiles()) > 0 {
+		return ""
+	}
+	if _, set := Lookup("KURRA_DATABASE_URL"); set {
+		return ""
+	}
+	return " (no config file was read and KURRA_DATABASE_URL is unset, so the built-in default was used: set " + FileEnv + ")"
+}
 
 // Warnings are problems that do not stop kurra: retired keys in a config
 // file, environment variables that override a file's setting, and

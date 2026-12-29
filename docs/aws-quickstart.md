@@ -187,7 +187,8 @@ Notes on these values:
   connections, plus 12 for advisory ingestion and a few for its job queue.
   The default of 64 is more than a small RDS class allows (a
   `db.t4g.micro` has `max_connections` 79). Keep the total under the
-  instance's `max_connections`.
+  instance's `max_connections`; Kurra logs a warning at start when it
+  isn't.
 - **`registry.*`** turns on the second listener that serves Docker, Helm OCI
   and Terraform registries at `<slug>.<base_domain>`. It needs wildcard DNS.
   Leave the section out if you don't need those ecosystems. For a trial with
@@ -337,8 +338,11 @@ curl -s -H "Authorization: Bearer $TOKEN" localhost:8080/api/v1/tenants/$TENANT/
   | jq -r '.data[] | "\(.ecosystem)\t\(.slug)\t\(.upstream_url)"'
 ```
 
-Use an API token as the bearer token, or as the password for clients that
-only speak HTTP Basic (any username). The bootstrap token works for a first
+Each route takes an API token the way its client sends it: most accept a
+bearer token or the HTTP Basic password (any username), npm a bearer token
+only, Cargo the bare token as the `Authorization` header, and pip (PyPI),
+apt, RPM and Alpine the Basic password only. The
+snippets below use the right one. The bootstrap token works for a first
 test; create real, scoped tokens for teams.
 
 **npm** (`.npmrc`):

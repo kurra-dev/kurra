@@ -43,7 +43,7 @@ func main() {
 
 	database, err := db.Connect(ctx, cfg.DatabaseURL)
 	if err != nil {
-		log.Fatalf("connect database: %v", err)
+		log.Fatalf("connect database: %v%s", err, cfg.NoConfigFileHint())
 	}
 	defer func() { _ = database.Close() }()
 	if err := db.Migrate(ctx, database); err != nil {

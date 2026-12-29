@@ -69,8 +69,11 @@ make run             # starts the API server on :8080; prints a one-time
 curl localhost:8080/healthz
 ```
 
-Every other route needs that token as a bearer token (or, for tools like
-`pip` that only speak HTTP Basic, as the Basic auth password):
+Every other route needs that token. The admin API takes it as a bearer token.
+Each package route takes it the way its own client sends it: most accept a
+bearer token or the HTTP Basic password (any username), npm takes a bearer
+token only, Cargo the bare token as the `Authorization` header, and PyPI,
+apt, RPM and Alpine take the Basic password only:
 
 ```sh
 curl -H "Authorization: Bearer <token>" localhost:8080/npm/npmjs/left-pad

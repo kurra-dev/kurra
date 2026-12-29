@@ -88,7 +88,8 @@ kubectl exec <that-pod> -- cat /var/lib/kurra/bootstrap-admin-token
 
 If it is lost before a real admin exists, `kubectl exec <pod> -- /bootstrapreset`
 mints a new one and revokes the previous one, so clients still holding the old token
-get `401` until they're given the new one. Use that token as a bearer token against every other route. The web
+get `401` until they're given the new one. Use that token as a bearer token against the admin API; package routes take it the way
+their client sends it (see [deploy/README.md](../../README.md)). The web
 console at `<kurra-url>/dashboard/` (always served) doesn't take it: signing in there
 needs `auth.mode` set in the config file and an `https://` base URL (see
 [deploy/README.md](../../README.md)).

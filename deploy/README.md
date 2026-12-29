@@ -76,9 +76,11 @@ token is lost or expired before a real admin exists, mint a new one with
 `kubectl -n kurra exec deploy/kurra -- /bootstrapreset` (and read the file
 from the same pod). That revokes the previous bootstrap token, if it was still
 live, and says so: anything configured with it gets `401` until it is given
-the new one. Use the token as a bearer token (or, for tools like
-`pip` that only speak HTTP Basic, as the Basic auth password) against every
-other route:
+the new one. Use the token as a bearer token against the admin API. Package
+routes take it the way their client sends it: most accept a bearer token or
+the HTTP Basic password (any username), npm a bearer token only, Cargo the
+bare token as the `Authorization` header, and PyPI, apt, RPM and Alpine the
+Basic password only:
 
 ```sh
 curl -H "Authorization: Bearer <token>" https://kurra.example.com/npm/npmjs/left-pad
