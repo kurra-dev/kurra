@@ -75,8 +75,12 @@ func main() {
 		log.Fatalf("%v", err)
 	}
 
-	if err := revokeLiveBootstrapToken(ctx, tokenStore, tenant.ID); err != nil {
+	revoked, found, err := revokeLiveBootstrapToken(ctx, tokenStore, tenant.ID)
+	if err != nil {
 		log.Fatalf("revoke stale bootstrap token: %v", err)
+	}
+	if found {
+		fmt.Println(revokedNotice(revoked))
 	}
 
 	// authpg.Store always implements auth.TokenExpirer directly — unlike
@@ -141,22 +145,37 @@ func tenantHasRealAdmin(ctx context.Context, tokenStore auth.TokenStore, tenancy
 // revokeLiveBootstrapToken clears out any still-live bootstrap-admin
 // token before minting a new one, so a tenant never ends up with two
 // live bootstrap tokens at once (e.g. re-running this tool after the
-// first reset was never actually used).
-func revokeLiveBootstrapToken(ctx context.Context, tokenStore auth.TokenStore, tenantID string) error {
+// first reset was never actually used). ListTokens lists only live
+// tokens. It returns the token it revoked.
+func revokeLiveBootstrapToken(ctx context.Context, tokenStore auth.TokenStore, tenantID string) (auth.Token, bool, error) {
 	cursor := ""
 	for {
 		page, err := tokenStore.ListTokens(ctx, tenantID, auth.TokenListFilter{Limit: pagination.MaxLimit, Cursor: cursor})
 		if err != nil {
-			return err
+			return auth.Token{}, false, err
 		}
 		for _, t := range page.Records {
 			if t.Name == auth.BootstrapTokenName && t.CreatedBy == "" && t.ServicePrincipalID == "" {
-				return tokenStore.RevokeToken(ctx, tenantID, t.ID)
+				if err := tokenStore.RevokeToken(ctx, tenantID, t.ID); err != nil {
+					return auth.Token{}, false, err
+				}
+				return t, true, nil
 			}
 		}
 		if !page.HasMore {
-			return nil
+			return auth.Token{}, false, nil
 		}
 		cursor = page.NextCursor
 	}
+}
+
+// revokedNotice tells the operator the old token stopped working, so a
+// client still configured with it isn't left with an unexplained 401.
+func revokedNotice(t auth.Token) string {
+	used := "never used"
+	if t.LastUsedAt != nil {
+		used = "last used " + t.LastUsedAt.UTC().Format(time.RFC3339)
+	}
+	return fmt.Sprintf("bootstrapreset: revoked the previous bootstrap-admin token (id %s, created %s, %s): anything still using it now gets 401 and needs the new token",
+		t.ID, t.CreatedAt.UTC().Format(time.RFC3339), used)
 }
