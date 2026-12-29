@@ -6,7 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
+	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/uptrace/bun"
@@ -29,9 +32,29 @@ func checkAuthMode(cfg config.Config, singleOrganization bool) error {
 		return fmt.Errorf("auth.github is configured but auth.mode is %s: a self-hosted instance runs one login type; remove the GitHub settings or set auth.mode to github", cfg.AuthMode)
 	}
 	if cfg.AuthMode == "" {
-		slog.Info("no sign-in is configured (auth.mode): the console is reachable with API tokens only")
+		slog.Warn("no sign-in is configured (auth.mode): nobody can sign in to the web console until it is set; the API and package clients take tokens")
+	} else if !secureConsoleOrigin(cfg.BaseURL) {
+		slog.Warn("console sign-in needs an https:// base URL (or localhost): browsers drop the session cookie over plain http, so sign-in loops back to the sign-in page", "base_url", cfg.BaseURL)
 	}
 	return nil
+}
+
+// secureConsoleOrigin reports whether a browser keeps the always-Secure
+// session cookie for baseURL: https, or a loopback host.
+func secureConsoleOrigin(baseURL string) bool {
+	u, err := url.Parse(baseURL)
+	if err != nil {
+		return false
+	}
+	if strings.EqualFold(u.Scheme, "https") {
+		return true
+	}
+	host := u.Hostname()
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // noSignIn is the login method sessions are bound to on a self-hosted

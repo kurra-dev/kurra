@@ -87,8 +87,10 @@ kubectl exec <that-pod> -- cat /var/lib/kurra/bootstrap-admin-token
 ```
 
 If it is lost before a real admin exists, `kubectl exec <pod> -- /bootstrapreset`
-mints a new one. Use that token as a bearer token against every other route, or sign in
-to the web console at `<kurra-url>/dashboard/` (always served).
+mints a new one. Use that token as a bearer token against every other route. The web
+console at `<kurra-url>/dashboard/` (always served) doesn't take it: signing in there
+needs `auth.mode` set in the config file and an `https://` base URL (see
+[deploy/README.md](../../README.md)).
 
 ## Config file
 

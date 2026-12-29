@@ -20482,7 +20482,7 @@ msgstr "Couldn't check sign-in options"
 msgid "sign-in.loading"
 msgstr "Checking sign-in options"
 
-#. Tells the person the server offers no way to sign in and who can fix that. Kurra and GitHub are product names.
+#. Tells the person the server offers no way to sign in, who can fix that, and what still works. Kurra is a product name; auth.mode is a setting name, not translated.
 #. js-lingui-explicit-id
 #: src/app/screens/sign-in/sign-in.messages.ts
 msgid "sign-in.not-configured.body"

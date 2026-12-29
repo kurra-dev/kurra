@@ -19,6 +19,8 @@ const t = {
   firstTime:
     "First time here? Signing in creates your account. If you've been invited to an organization, you can join it straight away. If not, you can create one where that's allowed, or ask an administrator to invite you.",
   notConfiguredTitle: "Sign-in isn't set up",
+  notConfiguredBody:
+    "This Kurra server has no sign-in method yet. Whoever runs it sets one with auth.mode in the server's config file. Until then, the API and package clients work with a token.",
   loadFailedTitle: "Couldn't check sign-in options",
   tryAgain: "Try again",
   documentTitle: "Sign in | Kurra",
@@ -218,6 +220,7 @@ describe("SignIn", () => {
     stubApi({ providers: [] });
     renderPage();
     expect(await screen.findByText(t.notConfiguredTitle)).toBeInTheDocument();
+    expect(screen.getByText(t.notConfiguredBody)).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: t.button })).toBeNull();
   });
 

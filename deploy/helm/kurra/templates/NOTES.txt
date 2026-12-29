@@ -111,4 +111,6 @@ Use the token as a bearer token against every other route:
   curl -H "Authorization: Bearer <token>" http://<kurra-url>/npm/npmjs/left-pad
 
 
-The web console is at <kurra-url>/dashboard/.
+The web console is at <kurra-url>/dashboard/. The token doesn't sign in
+there: the console needs auth.mode set in the config file and an https://
+base URL.
