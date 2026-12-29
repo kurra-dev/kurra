@@ -9371,6 +9371,48 @@ msgstr "Save object storage"
 msgid "object-storage.submit-edit"
 msgstr "Save changes"
 
+#. Description of the panel before the policies are shown. An external ID is the value AWS checks before it lets Kurra assume the role; it stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.switch-description"
+msgstr "Get the trust policy and bucket policy for the role in the form. They use this bucket's external ID, which stays the same after the switch."
+
+#. Error in the switch panel. The placeholder is a sentence that says why and what to do.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.switch-failed"
+msgstr "Couldn't get the policies. {reason}"
+
+#. Button that asks the server for the AWS policies of the role typed in the form. Changes nothing.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.switch-get"
+msgstr "Get the policies"
+
+#. Why the get-policies button is unavailable. ARN is an AWS identifier and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.switch-needs-role"
+msgstr "Enter a role ARN in the form first"
+
+#. Shown under the role field when a bucket that holds packages is being switched from an access key to an AWS role. AWS stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.switch-notice"
+msgstr "This bucket already holds content, so Kurra checks it can read the bucket through the role before it switches. Apply the AWS policies for this role first, then save."
+
+#. Description of the AWS policies panel during a switch to a role. A trust policy says who may assume a role. A bucket policy says who may use a bucket.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.switch-policies-description"
+msgstr "Paste the trust policy on the role and the bucket policy on the bucket, in your AWS account. Then save the form to switch."
+
+#. Heading of the panel that gets the AWS policies a role needs before the bucket switches to it. AWS stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.switch-title"
+msgstr "AWS policies for the switch"
+
 #. Button that tests the saved object storage. Verb and object.
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts

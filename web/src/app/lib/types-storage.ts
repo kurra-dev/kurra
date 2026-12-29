@@ -17,3 +17,6 @@ export type PublicEndpointCheck = Schema<"BucketPublicEndpointCheck">;
 
 /** POST /api/v1/tenants/{id}/bucket/test-connection. Always a 200: `ok` says whether the endpoint check passed. */
 export type BucketConnectionTest = Schema<"BucketConnectionTestResult">;
+
+/** POST /api/v1/tenants/{id}/bucket/assume-role-policies: the policies a role needs before the saved bucket can switch to it. */
+export type AssumeRolePolicies = Schema<"AssumeRolePolicies">;

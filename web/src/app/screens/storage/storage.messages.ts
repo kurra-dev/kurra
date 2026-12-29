@@ -375,6 +375,53 @@ export function useStorageMessages() {
         comment:
           "Heading of the AWS policy that gives the tenant's role access to the bucket.",
       }),
+      // Switching a bucket with content from an access key to a role.
+      switchNotice: t({
+        id: "object-storage.switch-notice",
+        message:
+          "This bucket already holds content, so Kurra checks it can read the bucket through the role before it switches. Apply the AWS policies for this role first, then save.",
+        comment:
+          "Shown under the role field when a bucket that holds packages is being switched from an access key to an AWS role. AWS stays as written.",
+      }),
+      switchTitle: t({
+        id: "object-storage.switch-title",
+        message: "AWS policies for the switch",
+        comment:
+          "Heading of the panel that gets the AWS policies a role needs before the bucket switches to it. AWS stays as written.",
+      }),
+      switchDescription: t({
+        id: "object-storage.switch-description",
+        message:
+          "Get the trust policy and bucket policy for the role in the form. They use this bucket's external ID, which stays the same after the switch.",
+        comment:
+          "Description of the panel before the policies are shown. An external ID is the value AWS checks before it lets Kurra assume the role; it stays as written.",
+      }),
+      switchPoliciesDescription: t({
+        id: "object-storage.switch-policies-description",
+        message:
+          "Paste the trust policy on the role and the bucket policy on the bucket, in your AWS account. Then save the form to switch.",
+        comment:
+          "Description of the AWS policies panel during a switch to a role. A trust policy says who may assume a role. A bucket policy says who may use a bucket.",
+      }),
+      switchGet: t({
+        id: "object-storage.switch-get",
+        message: "Get the policies",
+        comment:
+          "Button that asks the server for the AWS policies of the role typed in the form. Changes nothing.",
+      }),
+      switchNeedsRole: t({
+        id: "object-storage.switch-needs-role",
+        message: "Enter a role ARN in the form first",
+        comment:
+          "Why the get-policies button is unavailable. ARN is an AWS identifier and stays as written.",
+      }),
+      switchFailed: (reason: string) =>
+        t({
+          id: "object-storage.switch-failed",
+          message: `Couldn't get the policies. ${reason}`,
+          comment:
+            "Error in the switch panel. The placeholder is a sentence that says why and what to do.",
+        }),
       bucketPolicyLabel: t({
         id: "object-storage.bucket-policy-label",
         message: "Bucket policy JSON",

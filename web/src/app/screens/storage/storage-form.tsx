@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Chip } from "@/components/chip-scoped-label";
 import {
@@ -84,6 +84,11 @@ export interface StorageFormProps {
   navigationBlocker?: NavigationBlocker | undefined;
   /** After a save, with what the server stored. */
   onSaved: (bucket: TenantBucket) => void;
+  /**
+   * While a saved static bucket that holds content is being switched to a role: the role ARN in the form, trimmed. Null
+   * otherwise. The page shows the policies to apply before the save.
+   */
+  onRoleSwitch?: ((roleArn: string | null) => void) | undefined;
 }
 
 /**
@@ -97,6 +102,7 @@ export function StorageForm({
   canWrite,
   navigationBlocker,
   onSaved,
+  onRoleSwitch,
 }: StorageFormProps) {
   const t = useStorageMessages();
   const describe = useApiErrorCopy();
@@ -107,6 +113,7 @@ export function StorageForm({
   const [publicEndpoint, setPublicEndpoint] = useState(
     bucket?.public_endpoint ?? "",
   );
+  const [roleArn, setRoleArn] = useState(bucket?.role_arn ?? "");
   // A fresh form after a save or a cancel: it drops what was typed, the secret included.
   const [formKey, setFormKey] = useState(0);
   // The fields take their values from the saved configuration when they mount, so a change to it (the save just made
@@ -129,6 +136,13 @@ export function StorageForm({
   const static_ = mode === "static";
   const hasContent = bucket?.has_content === true;
   const count = static_ ? 8 : 7;
+  // The server checks the bucket through the role before it saves this switch, so the role's policies come first.
+  const switching =
+    bucket?.auth_mode === "static" && hasContent && mode === "assume_role";
+  const switchRole = switching ? roleArn.trim() : null;
+  useEffect(() => {
+    onRoleSwitch?.(switchRole);
+  }, [onRoleSwitch, switchRole]);
 
   const validate = (values: FormData): FormErrors => {
     const errors: Record<string, ReactNode> = {};
@@ -199,6 +213,7 @@ export function StorageForm({
       onCancel={() => {
         setMode(bucket?.auth_mode ?? "assume_role");
         setPublicEndpoint(bucket?.public_endpoint ?? "");
+        setRoleArn(bucket?.role_arn ?? "");
         setFormKey((k) => k + 1);
       }}
       onSuccess={() => {
@@ -215,7 +230,10 @@ export function StorageForm({
           value={mode}
           disabled={locked}
           onValueChange={(v) => {
-            if (v === "static" || v === "assume_role") setMode(v);
+            if (v !== "static" && v !== "assume_role") return;
+            setMode(v);
+            // The role field mounts again with the saved value.
+            setRoleArn(bucket?.role_arn ?? "");
           }}
         >
           <SelectTrigger />
@@ -262,8 +280,14 @@ export function StorageForm({
             autoComplete="off"
             inputMode="text"
             defaultValue={bucket?.role_arn ?? ""}
+            onValueChange={setRoleArn}
           />
           <FieldDescription>{t.roleArnHelp}</FieldDescription>
+          {switching ? (
+            <InlineAlert tone="info" insertion="dynamic">
+              {t.switchNotice}
+            </InlineAlert>
+          ) : null}
         </CreateEditField>
       ) : null}
 

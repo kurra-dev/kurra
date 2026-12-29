@@ -427,6 +427,86 @@ func getBucketHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
+type assumeRolePoliciesRequest struct {
+	// RoleARN is the role the tenant will switch the bucket to.
+	RoleARN string `json:"role_arn"`
+} //@name AssumeRolePoliciesRequest
+
+// assumeRolePoliciesResponse holds the policies a role needs before the
+// tenant's bucket can switch to it.
+type assumeRolePoliciesResponse struct {
+	ExternalID   string `json:"external_id"`   // the tenant's stored external ID, which the trust policy requires
+	TrustPolicy  string `json:"trust_policy"`  // paste as role_arn's trust policy
+	BucketPolicy string `json:"bucket_policy"` // paste as the bucket's own bucket policy
+} //@name AssumeRolePolicies
+
+// assumeRolePoliciesHandler returns the trust and bucket policies for
+// role_arn, built from the tenant's saved bucket, without changing it.
+//
+// @Summary		Get the AWS policies for switching the tenant's bucket to a role
+// @Description	Requires the `bucket:write` permission on `tenant_id`. Returns the trust policy and bucket policy that
+// @Description	role_arn needs, built from the saved bucket and its external ID, and changes nothing. Apply both in AWS
+// @Description	before a PUT that switches a bucket with content to auth_mode "assume_role": that PUT assumes the role to
+// @Description	check the bucket's ownership marker, so the role must already trust kurra with this external ID. Needs
+// @Description	this deployment to have an AWS role it can assume.
+// @Tags			storage
+// @Accept			json
+// @Produce		json
+// @Security		BearerAuth
+// @Param			tenant_id	path	string						true	"Tenant ID"
+// @Param			body		body	assumeRolePoliciesRequest	true	"Role to switch to"
+// @Success		200	{object}	assumeRolePoliciesResponse
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
+// @Failure		404	{object}	ErrorEnvelope	"bucket_not_configured: this tenant has no storage configured"
+// @Failure		409	{object}	ErrorEnvelope	"conflict: the saved bucket has no external ID yet; save it once to generate one"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: role_arn is invalid, or this deployment has no AWS assumer role"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
+// @Router			/api/v1/tenants/{tenant_id}/bucket/assume-role-policies [post]
+func assumeRolePoliciesHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		tenantID := c.Param("tenant_id")
+		if !SameAdminTenant(c, tenantID) {
+			return
+		}
+
+		var req assumeRolePoliciesRequest
+		if !BindJSON(c, &req) {
+			return
+		}
+		var details []FieldError
+		if deps.AWSAssumerRoleARN == "" {
+			details = append(details, FieldError{Field: "auth_mode", Message: "this deployment has no AWS assumer role configured — use \"static\" instead"})
+		}
+		if !isValidRoleARN(req.RoleARN) {
+			details = append(details, FieldError{Field: "role_arn", Message: "must look like arn:aws:iam::<account>:role/<name>"})
+		}
+		if len(details) > 0 {
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "these settings can't assume a role", details...)
+			return
+		}
+
+		b, err := deps.Buckets.GetBucket(c.Request.Context(), tenantID)
+		if errors.Is(err, bucket.ErrNotFound) {
+			WriteError(c, http.StatusNotFound, CodeBucketNotConfigured, BucketNotConfiguredMessage)
+			return
+		}
+		if err != nil {
+			WriteInternalError(c, err, "bucket lookup")
+			return
+		}
+		if b.ExternalID == "" {
+			WriteError(c, http.StatusConflict, CodeConflict, "this bucket has no external ID yet; save it once to generate one")
+			return
+		}
+
+		c.JSON(http.StatusOK, assumeRolePoliciesResponse{
+			ExternalID:   b.ExternalID,
+			TrustPolicy:  trustPolicyJSON(deps.AWSAssumerRoleARN, b.ExternalID),
+			BucketPolicy: bucketPolicyJSON(req.RoleARN, b.Name),
+		})
+	}
+}
+
 func toBucketResponse(ctx context.Context, deps Deps, b bucket.Bucket) bucketResponse {
 	resp := bucketResponse{Bucket: b}
 	if deps.Gateway != nil {
@@ -643,6 +723,9 @@ var errUnclassifiedProbe = errors.New("unclassified")
 // carry endpoints, resolved addresses and provider detail, so it is never
 // returned.
 func describeBucketTestError(err error) string {
+	if errors.Is(err, bucket.ErrNoExternalID) {
+		return "This bucket has no external ID to assume the role with. Save the bucket once to generate one, then update the role's trust policy."
+	}
 	var apiErr smithy.APIError
 	if errors.As(err, &apiErr) {
 		switch apiErr.ErrorCode() {

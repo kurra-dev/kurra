@@ -6193,6 +6193,82 @@
                 }
             }
         },
+        "/api/v1/tenants/{tenant_id}/bucket/assume-role-policies": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `bucket:write` permission on `tenant_id`. Returns the trust policy and bucket policy that\nrole_arn needs, built from the saved bucket and its external ID, and changes nothing. Apply both in AWS\nbefore a PUT that switches a bucket with content to auth_mode \"assume_role\": that PUT assumes the role to\ncheck the bucket's ownership marker, so the role must already trust kurra with this external ID. Needs\nthis deployment to have an AWS role it can assume.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "storage"
+                ],
+                "summary": "Get the AWS policies for switching the tenant's bucket to a role",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Role to switch to",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/AssumeRolePoliciesRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/AssumeRolePolicies"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: malformed body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "bucket_not_configured: this tenant has no storage configured",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: the saved bucket has no external ID yet; save it once to generate one",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: role_arn is invalid, or this deployment has no AWS assumer role",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/tenants/{tenant_id}/bucket/test-connection": {
             "post": {
                 "security": [
@@ -25632,6 +25708,40 @@
                 }
             }
         },
+        "AssumeRolePolicies": {
+            "type": "object",
+            "required": [
+                "bucket_policy",
+                "external_id",
+                "trust_policy"
+            ],
+            "properties": {
+                "bucket_policy": {
+                    "description": "paste as the bucket's own bucket policy",
+                    "type": "string"
+                },
+                "external_id": {
+                    "description": "the tenant's stored external ID, which the trust policy requires",
+                    "type": "string"
+                },
+                "trust_policy": {
+                    "description": "paste as role_arn's trust policy",
+                    "type": "string"
+                }
+            }
+        },
+        "AssumeRolePoliciesRequest": {
+            "type": "object",
+            "required": [
+                "role_arn"
+            ],
+            "properties": {
+                "role_arn": {
+                    "description": "RoleARN is the role the tenant will switch the bucket to.",
+                    "type": "string"
+                }
+            }
+        },
         "AttestationKind": {
             "type": "string",
             "enum": [
@@ -25881,7 +25991,7 @@
                     "type": "string"
                 },
                 "role_arn": {
-                    "description": "`role_arn`/`external_id` apply only when `auth_mode` is \"assume_role\".\n`external_id` is generated by kurra, never customer-supplied.",
+                    "description": "`role_arn` applies only when `auth_mode` is \"assume_role\".\n`external_id` is generated by kurra (never customer-supplied) when the\nbucket is first set, whatever its mode, and never changes: it is used\nwhen `auth_mode` is \"assume_role\", and a static bucket has one so its\ntrust policy can be written before switching.",
                     "type": "string"
                 },
                 "tenant_id": {

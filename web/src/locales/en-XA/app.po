@@ -9371,6 +9371,48 @@ msgstr ""
 msgid "object-storage.submit-edit"
 msgstr ""
 
+#. Description of the panel before the policies are shown. An external ID is the value AWS checks before it lets Kurra assume the role; it stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.switch-description"
+msgstr ""
+
+#. Error in the switch panel. The placeholder is a sentence that says why and what to do.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.switch-failed"
+msgstr ""
+
+#. Button that asks the server for the AWS policies of the role typed in the form. Changes nothing.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.switch-get"
+msgstr ""
+
+#. Why the get-policies button is unavailable. ARN is an AWS identifier and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.switch-needs-role"
+msgstr ""
+
+#. Shown under the role field when a bucket that holds packages is being switched from an access key to an AWS role. AWS stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.switch-notice"
+msgstr ""
+
+#. Description of the AWS policies panel during a switch to a role. A trust policy says who may assume a role. A bucket policy says who may use a bucket.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.switch-policies-description"
+msgstr ""
+
+#. Heading of the panel that gets the AWS policies a role needs before the bucket switches to it. AWS stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.switch-title"
+msgstr ""
+
 #. Button that tests the saved object storage. Verb and object.
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts

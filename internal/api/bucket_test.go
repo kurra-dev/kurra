@@ -41,11 +41,16 @@ func (f *fakeBucketStore) SetBucket(ctx context.Context, tenantID string, params
 	if f.secrets == nil {
 		f.secrets = map[string]string{}
 	}
-	existing := f.byTenant[tenantID]
+	// Like the real store: an external ID on first set, in either mode, kept
+	// across every update.
+	externalID := f.byTenant[tenantID].ExternalID
+	if externalID == "" {
+		externalID = "kurra_ext_" + tenantID
+	}
 	b := bucket.Bucket{
 		TenantID: tenantID, Name: params.Bucket, Region: params.Region, AuthMode: params.AuthMode,
 		Endpoint: params.Endpoint, PublicEndpoint: params.PublicEndpoint, ForcePathStyle: params.ForcePathStyle,
-		AllowPrivateEndpoint: params.AllowPrivateEndpoint, RoleARN: params.RoleARN, ExternalID: existing.ExternalID,
+		AllowPrivateEndpoint: params.AllowPrivateEndpoint, RoleARN: params.RoleARN, ExternalID: externalID,
 		AccessKeyID: params.AccessKeyID,
 	}
 	f.byTenant[tenantID] = b
@@ -353,6 +358,7 @@ func TestBucketWrite_DeniedToPublisherAllowedToAdmin(t *testing.T) {
 		Buckets:            &fakeBucketStore{byTenant: map[string]bucket.Bucket{}},
 		TenantContent:      fakeContentChecker{},
 		Audit:              auditLogger,
+		AWSAssumerRoleARN:  "arn:aws:iam::999999999999:role/kurra",
 
 		RateLimitTokens:             ratelimit.NewTokenBucket(),
 		RateLimitConcurrency:        ratelimit.NewConcurrencyLimiter(),
@@ -364,6 +370,15 @@ func TestBucketWrite_DeniedToPublisherAllowedToAdmin(t *testing.T) {
 		Bucket: "acme-cache", Region: "us-east-1", AuthMode: bucket.AuthModeStatic,
 		AccessKeyID: "AKIA...", SecretAccessKey: "secret",
 	})
+	policies, _ := json.Marshal(assumeRolePoliciesRequest{RoleARN: "arn:aws:iam::123456789012:role/kurra-bucket"})
+	doAt := func(method, path, token string, body []byte) int {
+		req := httptest.NewRequest(method, path, bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		return rec.Code
+	}
 	do := func(method, token string, body []byte) int {
 		req := httptest.NewRequest(method, "/api/v1/tenants/t1/bucket", bytes.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
@@ -381,6 +396,13 @@ func TestBucketWrite_DeniedToPublisherAllowedToAdmin(t *testing.T) {
 	}
 	if got := do(http.MethodPut, "tok-admin", put); got != http.StatusOK {
 		t.Errorf("admin PUT: status %d, want 200", got)
+	}
+	const policiesPath = "/api/v1/tenants/t1/bucket/assume-role-policies"
+	if got := doAt(http.MethodPost, policiesPath, "tok-publisher", policies); got != http.StatusForbidden {
+		t.Errorf("publisher POST assume-role-policies: status %d, want 403", got)
+	}
+	if got := doAt(http.MethodPost, policiesPath, "tok-admin", policies); got != http.StatusOK {
+		t.Errorf("admin POST assume-role-policies: status %d, want 200", got)
 	}
 	if got := do(http.MethodDelete, "tok-admin", nil); got != http.StatusNoContent {
 		t.Errorf("admin DELETE: status %d, want 204", got)
@@ -653,6 +675,105 @@ func TestPutBucket_ChangesOnceTheTenantHasContent(t *testing.T) {
 		if len(tester.verified) != 1 || tester.verified[0].Region != "eu-west-1" || tester.verified[0].Name != "acme" || tester.verified[0].SecretAccessKey != "new-secret" {
 			t.Fatalf("verified = %+v, want the candidate settings", tester.verified)
 		}
+	})
+
+	switchToRole := putBucketRequest{Bucket: "acme", Region: "us-east-1", AuthMode: bucket.AuthModeAssumeRole, RoleARN: "arn:aws:iam::123456789012:role/kurra-bucket"}
+	staticWithID := func() *fakeBucketStore {
+		s := existing()
+		b := s.byTenant["t1"]
+		b.ExternalID = "kurra_ext_kept"
+		s.byTenant["t1"] = b
+		return s
+	}
+
+	t.Run("a static bucket with content switches to a role with its stored external id", func(t *testing.T) {
+		tester := &fakeBucketTester{}
+		deps := Deps{Buckets: staticWithID(), TenantContent: fakeContentChecker{has: true}, BucketTester: tester, AWSAssumerRoleARN: "arn:aws:iam::999999999999:role/kurra"}
+		rec := bucketAdminRequest(putBucketHandler(deps), http.MethodPut, switchToRole)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if len(tester.verified) != 1 || tester.verified[0].AuthMode != bucket.AuthModeAssumeRole ||
+			tester.verified[0].RoleARN != switchToRole.RoleARN || tester.verified[0].ExternalID != "kurra_ext_kept" {
+			t.Fatalf("verified = %+v, want the role with the stored external id", tester.verified)
+		}
+		stored, _ := deps.Buckets.GetBucket(t.Context(), "t1")
+		if stored.AuthMode != bucket.AuthModeAssumeRole || stored.ExternalID != "kurra_ext_kept" {
+			t.Fatalf("stored = %+v, want assume_role keeping its external id", stored)
+		}
+		var resp bucketResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil || !strings.Contains(resp.TrustPolicy, "kurra_ext_kept") {
+			t.Fatalf("trust policy = %q, want the stored external id", resp.TrustPolicy)
+		}
+	})
+
+	t.Run("a switch to a role that can't read the bucket is refused and changes nothing", func(t *testing.T) {
+		deps := Deps{Buckets: staticWithID(), TenantContent: fakeContentChecker{has: true}, BucketTester: &fakeBucketTester{markerErr: bucket.ErrNoExternalID}, AWSAssumerRoleARN: "arn:aws:iam::999999999999:role/kurra"}
+		rec := bucketAdminRequest(putBucketHandler(deps), http.MethodPut, switchToRole)
+		requireBucketError(t, rec, http.StatusConflict, CodeConflict)
+		if !strings.Contains(rec.Body.String(), "no external ID") {
+			t.Fatalf("body = %s, want the external ID reason", rec.Body.String())
+		}
+		stored, _ := deps.Buckets.GetBucket(t.Context(), "t1")
+		if stored.AuthMode != bucket.AuthModeStatic {
+			t.Fatalf("stored = %+v, want it still static", stored)
+		}
+	})
+}
+
+func TestAssumeRolePolicies(t *testing.T) {
+	const assumer = "arn:aws:iam::999999999999:role/kurra"
+	const role = "arn:aws:iam::123456789012:role/kurra-bucket"
+	staticBucket := func(externalID string) *fakeBucketStore {
+		return &fakeBucketStore{
+			byTenant: map[string]bucket.Bucket{"t1": {TenantID: "t1", Name: "acme", Region: "us-east-1", AuthMode: bucket.AuthModeStatic, AccessKeyID: "AKIA", ExternalID: externalID}},
+			secrets:  map[string]string{"t1": "s"},
+		}
+	}
+
+	t.Run("returns policies built from the stored bucket and changes nothing", func(t *testing.T) {
+		store := staticBucket("kurra_ext_kept")
+		before := store.byTenant["t1"]
+		rec := bucketAdminRequest(assumeRolePoliciesHandler(Deps{Buckets: store, AWSAssumerRoleARN: assumer}), http.MethodPost, assumeRolePoliciesRequest{RoleARN: role})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+		}
+		var got assumeRolePoliciesResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatal(err)
+		}
+		if got.ExternalID != "kurra_ext_kept" {
+			t.Fatalf("external_id = %q", got.ExternalID)
+		}
+		if got.TrustPolicy != trustPolicyJSON(assumer, "kurra_ext_kept") {
+			t.Fatalf("trust_policy = %s", got.TrustPolicy)
+		}
+		if got.BucketPolicy != bucketPolicyJSON(role, "acme") {
+			t.Fatalf("bucket_policy = %s", got.BucketPolicy)
+		}
+		if store.byTenant["t1"] != before {
+			t.Fatalf("the stored bucket changed: %+v", store.byTenant["t1"])
+		}
+	})
+
+	t.Run("a bucket without an external id yet is a conflict", func(t *testing.T) {
+		rec := bucketAdminRequest(assumeRolePoliciesHandler(Deps{Buckets: staticBucket(""), AWSAssumerRoleARN: assumer}), http.MethodPost, assumeRolePoliciesRequest{RoleARN: role})
+		requireBucketError(t, rec, http.StatusConflict, CodeConflict)
+	})
+
+	t.Run("no bucket is bucket_not_configured", func(t *testing.T) {
+		rec := bucketAdminRequest(assumeRolePoliciesHandler(Deps{Buckets: &fakeBucketStore{}, AWSAssumerRoleARN: assumer}), http.MethodPost, assumeRolePoliciesRequest{RoleARN: role})
+		requireBucketError(t, rec, http.StatusNotFound, CodeBucketNotConfigured)
+	})
+
+	t.Run("a malformed role arn is a validation error", func(t *testing.T) {
+		rec := bucketAdminRequest(assumeRolePoliciesHandler(Deps{Buckets: staticBucket("kurra_ext_kept"), AWSAssumerRoleARN: assumer}), http.MethodPost, assumeRolePoliciesRequest{RoleARN: "kurra-bucket"})
+		requireBucketError(t, rec, http.StatusUnprocessableEntity, CodeValidationError)
+	})
+
+	t.Run("a deployment without an assumer role is a validation error", func(t *testing.T) {
+		rec := bucketAdminRequest(assumeRolePoliciesHandler(Deps{Buckets: staticBucket("kurra_ext_kept")}), http.MethodPost, assumeRolePoliciesRequest{RoleARN: role})
+		requireBucketError(t, rec, http.StatusUnprocessableEntity, CodeValidationError)
 	})
 }
 

@@ -9,6 +9,7 @@ import {
 
 import { APIError, request } from "../api";
 import type {
+  AssumeRolePolicies,
   BucketConnectionTest,
   SetBucketInput,
   TenantBucket,
@@ -28,6 +29,13 @@ export const storageApi = {
   /** Checks the saved configuration, never values from the form. */
   test: (tenantId: string) =>
     request<BucketConnectionTest>("POST", path(tenantId, "/test-connection")),
+  /** Builds the policies from the saved bucket; changes nothing. */
+  assumeRolePolicies: (tenantId: string, roleArn: string) =>
+    request<AssumeRolePolicies>(
+      "POST",
+      path(tenantId, "/assume-role-policies"),
+      { role_arn: roleArn },
+    ),
 };
 
 /** True when the error is the answer for a tenant that has no storage configured. */
@@ -90,6 +98,14 @@ export function useRemoveBucket(tenantId: string) {
       client.removeQueries({ queryKey: bucketKey(tenantId) });
       void refresh();
     },
+  });
+}
+
+/** The policies for switching the saved bucket to a role, asked for on demand. A read: nothing changes on the server. */
+export function useAssumeRolePolicies(tenantId: string) {
+  return useMutation({
+    mutationFn: (roleArn: string) =>
+      storageApi.assumeRolePolicies(tenantId, roleArn),
   });
 }
 

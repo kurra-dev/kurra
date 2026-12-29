@@ -1400,6 +1400,7 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.GET("/bucket", RequireAdminPermission(rbac.PermissionBucketRead), getBucketHandler(deps))
 	tenants.DELETE("/bucket", RequireAdminPermission(rbac.PermissionBucketWrite), deleteBucketHandler(deps))
 	tenants.POST("/bucket/test-connection", RequireAdminPermission(rbac.PermissionBucketTest), bucketTestConnectionHandler(deps))
+	tenants.POST("/bucket/assume-role-policies", RequireAdminPermission(rbac.PermissionBucketWrite), assumeRolePoliciesHandler(deps))
 
 	// Organization/tenant hierarchy — see internal/org and
 	// the architecture doc. Organization creation itself stays
