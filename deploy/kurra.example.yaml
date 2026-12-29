@@ -66,7 +66,7 @@ security:
   allow_private_upstreams: # KURRA_ALLOW_PRIVATE_UPSTREAMS
 
 bootstrap:
-  # Where the one-time admin token minted on an empty database is written (mode 0600). Default: ./bootstrap-admin-token.
+  # Where the one-time admin token minted on an empty database is written (mode 0600). A relative path is under the working directory; the container image sets /var/lib/kurra/bootstrap-admin-token. Default: ./bootstrap-admin-token.
   token_file: # KURRA_BOOTSTRAP_TOKEN_FILE
   # How long the bootstrap admin token stays valid if unused. Default: 24h.
   token_ttl: # KURRA_BOOTSTRAP_TOKEN_TTL

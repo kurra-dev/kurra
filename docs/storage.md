@@ -1,9 +1,11 @@
 # Object storage
 
 kurra has no storage of its own and starts without any. **Every tenant configures its own S3-compatible bucket** before
-anything works: until it does, every fetch, publish and download for that tenant answers `424` with code
-`bucket_not_configured` and the message "this tenant has no storage configured; an admin must configure object
-storage". There is no shared bucket to fall back to.
+its registries can serve files: until it does, every request for that tenant that reads or writes a stored file (an
+artifact download, a publish, a hosted read) answers `424` with code `bucket_not_configured` and the message "this
+tenant has no storage configured; an admin must configure object storage". Metadata a mirror proxies live without
+storing it, such as an npm package document, still answers `200`, so a client can resolve versions and then fail on
+the download. There is no shared bucket to fall back to.
 
 Two backends are supported and verified: **AWS S3** and self-hosted **RustFS**. Other S3-compatible stores will
 probably work through the same code, but are not claimed.
@@ -215,4 +217,5 @@ test-connection, then the returned `curl_command` from a machine outside the clu
   (`s3.kurra.example.com`).
 - **`403 AccessDenied`** on presigned URLs: a bucket policy condition (source address, VPC endpoint, signature age)
   refuses the client.
-- **`424` `bucket_not_configured`** everywhere: the tenant has no bucket yet.
+- **`424` `bucket_not_configured`** on every file download or publish (package metadata may still answer): the tenant
+  has no bucket yet.

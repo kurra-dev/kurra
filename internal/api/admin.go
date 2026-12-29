@@ -631,6 +631,10 @@ func listOrgTenantsHandler(deps Deps) gin.HandlerFunc {
 func createOrgTenantHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		orgID := c.Param("org_id")
+		if p := PrincipalFrom(c); p.BootstrapToken && p.OrganizationID == orgID {
+			WriteError(c, http.StatusForbidden, CodeForbidden, "the bootstrap token can't create a tenant: an organization owner can, and outside SaaS the first person to sign in becomes one")
+			return
+		}
 		if !RequireOrgPermission(c, orgID, rbac.PermissionOrgTenantsWrite) {
 			return
 		}

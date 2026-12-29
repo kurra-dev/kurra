@@ -51,11 +51,16 @@ infrastructure-as-code.
   S3-compatible store as the only dependencies.
 
 An unlicensed deployment runs with at most two tenants and three active
-hosted registries per tenant. An enterprise licence raises both and adds
+hosted registries per tenant. The first tenant is created for you; creating
+the second takes an organization owner (with GitHub sign-in, the first person
+to sign in becomes one; see [`deploy/README.md`](deploy/README.md)). An enterprise licence raises both and adds
 SSO (SAML/OIDC), custom roles, policy enforcement and distributed
 rate-limiting across replicas.
 
 ## Quickstart
+
+This is the development loop, run from a clone. To run a release, see
+[Running kurra](#running-kurra) below.
 
 ```sh
 make dev-deps        # starts local PostgreSQL and rustfs
@@ -71,7 +76,15 @@ Every other route needs that token as a bearer token (or, for tools like
 curl -H "Authorization: Bearer <token>" localhost:8080/npm/npmjs/left-pad
 ```
 
-For a real deployment see [`deploy/helm/kurra/README.md`](deploy/helm/kurra/README.md). 
+## Running kurra
+
+- **Kubernetes:** the Helm chart, [`deploy/README.md`](deploy/README.md) and
+  [`deploy/helm/kurra/README.md`](deploy/helm/kurra/README.md).
+- **The release binary on a VM:** [`docs/aws-quickstart.md`](docs/aws-quickstart.md)
+  walks through EC2, RDS and S3 under systemd: config files, a service unit,
+  an external database and a bucket. The same steps apply on any Linux host
+  with PostgreSQL 16+ and an S3-compatible store.
+
 Per-ecosystem setup, including how to point each client at Kurra,
 lives under [`docs/`](docs): for example
 [`docs/npm/README.md`](docs/npm/README.md),

@@ -391,6 +391,17 @@ func TestCreateOrgTenant_NameAndSlug(t *testing.T) {
 	})
 }
 
+func TestCreateOrgTenant_BootstrapTokenSaysWhoCan(t *testing.T) {
+	store := rbactest.NewStore()
+	ft := newFakeOrgTenantTenancy()
+	boot := auth.Principal{OrganizationID: "org1", TenantID: "t1", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin), BootstrapToken: true}
+	c, rec := orgTenantRequest(t, http.MethodPost, "/x", map[string]any{"name": "Second"}, boot, gin.Params{{Key: "org_id", Value: "org1"}})
+	createOrgTenantHandler(orgDeps(ft, store))(c)
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "organization owner") || len(ft.created) != 0 {
+		t.Fatalf("status = %d, created %d (%s); want 403 naming the organization owner", rec.Code, len(ft.created), rec.Body)
+	}
+}
+
 func TestRenameOrgTenant_Validation(t *testing.T) {
 	store := rbactest.NewStore()
 	ft := newFakeOrgTenantTenancy()
