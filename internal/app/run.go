@@ -253,8 +253,8 @@ const advisoryOnChangeAsyncTimeout = 30 * time.Second
 // the release version stamped into the binary. A failure after startup exits
 // with a non-zero status once the deferred cleanup in run has finished.
 func Run(version string, ed Edition) {
-	if len(os.Args) > 1 && os.Args[1] == "config" {
-		os.Exit(runConfigCommand(os.Args[2:], os.Stdout, os.Stderr))
+	if code, done := runCommand(os.Args[1:], version, os.Stdout, os.Stderr); done {
+		os.Exit(code)
 	}
 	if code := run(version, ed); code != 0 {
 		os.Exit(code)
@@ -284,6 +284,11 @@ func run(version string, ed Edition) int {
 	slog.SetDefault(logger)
 	for _, w := range cfg.Warnings() {
 		slog.Warn("configuration: " + w)
+	}
+	if files := cfg.ConfigFiles(); len(files) > 0 {
+		slog.Info("configuration files read", "files", files)
+	} else {
+		slog.Info("no config file was read (" + config.FileEnv + " is unset): settings come from environment variables and built-in defaults")
 	}
 	configureMemoryLimit(cfg)
 	inflightTotal := upstreamInflightTotal(cfg)
@@ -358,7 +363,7 @@ func run(version string, ed Edition) int {
 		ConnMaxIdleTime: cfg.DBConnMaxIdleTime,
 	})
 	if err != nil {
-		log.Fatalf("connect database: %v", err)
+		log.Fatalf("connect database: %v%s", err, cfg.NoConfigFileHint())
 	}
 	defer func() {
 		closeCtx, cancel := clock.Share(1, flushFloor)
@@ -388,6 +393,11 @@ func run(version string, ed Edition) int {
 		defer cancel()
 		closeWithin(closeCtx, "job queue pool", func() error { jobqueuePool.Close(); return nil })
 	}()
+	warnIfPoolsExceedServer(ctx, database, map[string]int{
+		"requests":  cfg.DBMaxOpenConns,
+		"ingestion": db.DefaultBoundedPoolSize,
+		"job_queue": int(jobqueuePool.Config().MaxConns),
+	})
 	// bunotel is bun's own OTel integration (same maintainers) — every
 	// query gets a span + duration histogram, and (via its Init hook)
 	// connection-pool stats. A genuine no-op when tracing/metrics are

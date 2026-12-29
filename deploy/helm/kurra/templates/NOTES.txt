@@ -107,7 +107,8 @@ away:
 
 If it is lost, /bootstrapreset in the same container mints a new one
 and revokes the old one.
-Use the token as a bearer token against every other route:
+Use the token as a bearer token against the admin API and npm (pip and
+other Basic-auth clients take it as the password):
 
   curl -H "Authorization: Bearer <token>" http://<kurra-url>/npm/npmjs/left-pad
 

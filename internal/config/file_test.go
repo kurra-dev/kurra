@@ -391,3 +391,22 @@ func TestSettings_EveryCoreSettingIsRead(t *testing.T) {
 		}
 	}
 }
+
+func TestConfigFiles_AndNoConfigFileHint(t *testing.T) {
+	t.Setenv("KURRA_DATABASE_URL", "")
+	none := loadWith(t)
+	if len(none.ConfigFiles()) != 0 || !strings.Contains(none.NoConfigFileHint(), FileEnv) {
+		t.Errorf("no file: files %v, hint %q", none.ConfigFiles(), none.NoConfigFileHint())
+	}
+
+	path := writeConfig(t, "version: 1\n")
+	withFile := loadWith(t, path)
+	if got := withFile.ConfigFiles(); len(got) != 1 || got[0] != path || withFile.NoConfigFileHint() != "" {
+		t.Errorf("one file: files %v, hint %q", got, withFile.NoConfigFileHint())
+	}
+
+	t.Setenv("KURRA_DATABASE_URL", "postgres://db.example/kurra")
+	if hint := loadWith(t).NoConfigFileHint(); hint != "" {
+		t.Errorf("database URL in the environment: hint %q, want none", hint)
+	}
+}
