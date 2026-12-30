@@ -584,8 +584,22 @@ export interface components {
         };
         /** @enum {string} */
         BucketAuthMode: "assume_role" | "static" | "gcp_service_account";
+        BucketConnectionProbe: {
+            /** @description CurlCommand fetches URL and prints the HTTP status. */
+            curl_command: string;
+            expires_at: string;
+            /**
+             * @description URL is a presigned GET of a small object in the bucket, valid until
+             *     ExpiresAt; it answers 200 from any network that can reach storage. A
+             *     bearer URL: share it only with whoever runs the check.
+             */
+            url: string;
+        };
         BucketConnectionTestResult: {
-            /** @description CanPresign reports whether this storage can mint presigned URLs. */
+            /**
+             * @description CanPresign reports whether this storage can sign download URLs, which
+             *     registries need to redirect downloads to storage.
+             */
             can_presign: boolean;
             /**
              * @description OK and Reason are the endpoint check: kurra reached the bucket through
@@ -593,35 +607,10 @@ export interface components {
              *     tenant's.
              */
             ok: boolean;
-            /** @description PublicEndpoint is the public-endpoint check. */
-            public_endpoint: components["schemas"]["BucketPublicEndpointCheck"];
+            /** @description Probe is present when a download URL was signed for the public endpoint. */
+            probe?: components["schemas"]["BucketConnectionProbe"];
             reason?: string;
         };
-        BucketPublicEndpointCheck: {
-            /**
-             * @description CurlCommand fetches ProbeURL and prints the HTTP status; 200 means
-             *     storage is reachable from where it runs.
-             */
-            curl_command?: string;
-            /** @description Host is the host presigned URLs are signed for. */
-            host?: string;
-            /** @description Message explains Status in a sentence. */
-            message: string;
-            probe_expires_at?: string;
-            /**
-             * @description ProbeURL is a presigned GET of a small object in the bucket, valid
-             *     until ProbeExpiresAt; it answers 200 from any network that can reach
-             *     storage. A bearer URL: share it only with whoever runs the check.
-             */
-            probe_url?: string;
-            /**
-             * @description Status is signed, error (signing failed), not_checked (the endpoint
-             *     check failed first) or cannot_presign.
-             */
-            status: components["schemas"]["BucketPublicEndpointStatus"];
-        };
-        /** @enum {string} */
-        BucketPublicEndpointStatus: "signed" | "error" | "not_checked" | "cannot_presign";
         CargoAdminResult: {
             name: string;
             /**

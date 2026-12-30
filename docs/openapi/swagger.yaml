@@ -1016,10 +1016,30 @@ definitions:
     - AuthModeAssumeRole
     - AuthModeStatic
     - AuthModeGCPServiceAccount
+  BucketConnectionProbe:
+    properties:
+      curl_command:
+        description: CurlCommand fetches URL and prints the HTTP status.
+        type: string
+      expires_at:
+        type: string
+      url:
+        description: |-
+          URL is a presigned GET of a small object in the bucket, valid until
+          ExpiresAt; it answers 200 from any network that can reach storage. A
+          bearer URL: share it only with whoever runs the check.
+        type: string
+    required:
+    - curl_command
+    - expires_at
+    - url
+    type: object
   BucketConnectionTestResult:
     properties:
       can_presign:
-        description: CanPresign reports whether this storage can mint presigned URLs.
+        description: |-
+          CanPresign reports whether this storage can sign download URLs, which
+          registries need to redirect downloads to storage.
         type: boolean
       ok:
         description: |-
@@ -1027,60 +1047,17 @@ definitions:
           its endpoint, read it, and the bucket's ownership marker is this
           tenant's.
         type: boolean
-      public_endpoint:
+      probe:
         allOf:
-        - $ref: '#/definitions/BucketPublicEndpointCheck'
-        description: PublicEndpoint is the public-endpoint check.
+        - $ref: '#/definitions/BucketConnectionProbe'
+        description: Probe is present when a download URL was signed for the public
+          endpoint.
       reason:
         type: string
     required:
     - can_presign
     - ok
-    - public_endpoint
     type: object
-  BucketPublicEndpointCheck:
-    properties:
-      curl_command:
-        description: |-
-          CurlCommand fetches ProbeURL and prints the HTTP status; 200 means
-          storage is reachable from where it runs.
-        type: string
-      host:
-        description: Host is the host presigned URLs are signed for.
-        type: string
-      message:
-        description: Message explains Status in a sentence.
-        type: string
-      probe_expires_at:
-        type: string
-      probe_url:
-        description: |-
-          ProbeURL is a presigned GET of a small object in the bucket, valid
-          until ProbeExpiresAt; it answers 200 from any network that can reach
-          storage. A bearer URL: share it only with whoever runs the check.
-        type: string
-      status:
-        allOf:
-        - $ref: '#/definitions/BucketPublicEndpointStatus'
-        description: |-
-          Status is signed, error (signing failed), not_checked (the endpoint
-          check failed first) or cannot_presign.
-    required:
-    - message
-    - status
-    type: object
-  BucketPublicEndpointStatus:
-    enum:
-    - signed
-    - error
-    - not_checked
-    - cannot_presign
-    type: string
-    x-enum-varnames:
-    - PublicSigned
-    - PublicError
-    - PublicNotChecked
-    - PublicCannotPresign
   CargoAdminResult:
     properties:
       name:
@@ -11353,10 +11330,10 @@ paths:
       description: |-
         Requires the `bucket:test` permission on `tenant_id`. Checks the saved config, never client-supplied values.
         The endpoint check (ok, reason) reaches the bucket through its endpoint (assuming the role first for
-        assume_role), reads it, and checks the bucket's ownership marker, writing it on the first success. The
-        public-endpoint check presigns a GET of that marker for the public endpoint (status signed) but never fetches
-        it: the network between clients and storage is not kurra's to judge. Run the returned curl command from a
-        client network to check it. Failures are reported in the body, not as an HTTP error status.
+        assume_role), reads it, and checks the bucket's ownership marker, writing it on the first success. When
+        that passes and can_presign is true, probe holds a GET of that marker presigned for the public endpoint, which
+        kurra never fetches: the network between clients and storage is not kurra's to judge. Run its curl command
+        from a client network to check it. Failures are reported in the body, not as an HTTP error status.
       parameters:
       - description: Tenant ID
         in: path

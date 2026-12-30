@@ -95,22 +95,17 @@ location() {
   mx_curl -o /dev/null -w '%{redirect_url}' -H "Authorization: Bearer ${MX_TOKEN}" "$TGZ"
 }
 
-public_status() {
-  mx_api -X POST "${T}/bucket/test-connection" | jq -r '.public_endpoint.status'
-}
-# expect_public_status STATUS...: the check reports one of STATUS.
-expect_public_status() {
-  local got s
-  got="$(public_status)"
-  for s in "$@"; do [ "$got" = "$s" ] && return 0; done
-  echo "public endpoint check: ${got}, expected $*"
-  return 1
+# expect_probe_signed: the check signs a probe URL.
+expect_probe_signed() {
+  local got
+  got="$(mx_api -X POST "${T}/bucket/test-connection" | jq -r '.probe.url // empty')"
+  [ -n "$got" ] || { echo "the connection test signed no probe URL"; return 1; }
 }
 # probe_code: the HTTP status of the check's probe URL fetched from the client
 # network. kurra never fetches it, so this is where the proxy shows.
 probe_code() {
   local url
-  url="$(mx_api -X POST "${T}/bucket/test-connection" | jq -r '.public_endpoint.probe_url')"
+  url="$(mx_api -X POST "${T}/bucket/test-connection" | jq -r '.probe.url')"
   mx_curl -o /dev/null -w '%{http_code}' "$url"
 }
 expect_probe_code() {
@@ -124,7 +119,7 @@ redirected_bytes() {
 }
 
 # ======================================================== the redirect itself
-mx_check "the public-endpoint check signs a link with the storage proxy in front" expect_public_status signed
+mx_check "the public-endpoint check signs a link with the storage proxy in front" expect_probe_signed
 mx_check "the signed link downloads through the storage proxy from the client network" expect_probe_code 200
 
 no_store_307() {
@@ -157,7 +152,7 @@ mx_check "redirect: npm installs from storage without kurra credentials, metered
 docker stop -t 1 kurra-matrix-storage >/dev/null 2>&1 || true
 # kurra does not fetch the public endpoint, so a public address that is down
 # does not change the check: it still signs a link.
-mx_check "storage down: the public-endpoint check still signs a link" expect_public_status signed
+mx_check "storage down: the public-endpoint check still signs a link" expect_probe_signed
 unreachable_redirect() { mx_delivery "$REG_A" redirect && install; }
 mx_check_fails "storage down: in redirect mode npm cannot download the tarball" \
   'ECONNREFUSED|ECONNRESET|socket hang up|network|fetch failed' unreachable_redirect
@@ -167,7 +162,7 @@ mx_check "storage down: switched to proxy mode, the same install works" unreacha
 
 # ================================================== a Host-rewriting proxy
 "$STACK" storage-proxy rewrite-host >/dev/null || fail_setup "start the Host-rewriting proxy"
-mx_check "Host rewritten: the public-endpoint check still signs a link" expect_public_status signed
+mx_check "Host rewritten: the public-endpoint check still signs a link" expect_probe_signed
 mx_check "Host rewritten: the signed link is refused (403) from the client network" expect_probe_code 403
 rewrite_curl() {
   local loc code

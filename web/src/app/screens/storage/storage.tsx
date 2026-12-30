@@ -106,20 +106,13 @@ export function ObjectStorage({ navigationBlocker }: ObjectStorageProps) {
     body = (
       <StickyScope>
         <div className="grid min-w-0 gap-6">
-          {saved ? (
-            <InlineAlert
-              tone={saved.can_presign ? "info" : "warning"}
-              insertion="static"
-            >
-              {saved.can_presign ? t.canPresign : t.cannotPresign}
-            </InlineAlert>
-          ) : (
+          {saved ? null : (
             <InlineAlert tone="warning" insertion="static" title={t.noneTitle}>
               {canWrite ? t.noneBodyWrite : t.noneBodyReadOnly}
             </InlineAlert>
           )}
 
-          {/* The form on the left; testing and removing the saved configuration beside it once the panel is wide
+          {/* The form on the left; testing, the Google Cloud setup and removing beside it once the panel is wide
               enough, below it otherwise (removing last). */}
           <div className="grid min-w-0 items-start gap-6 @cq-lg/vp:grid-cols-[minmax(0,var(--form-max))_minmax(0,1fr)] @cq-lg/vp:gap-x-8">
             <div className="grid min-w-0 gap-6">
@@ -134,13 +127,7 @@ export function ObjectStorage({ navigationBlocker }: ObjectStorageProps) {
                 onGCPDraft={setGCPDraft}
               />
 
-              {gcpDraft ? (
-                <StorageGCPSetup
-                  tenantId={tenantId}
-                  bucket={saved}
-                  draft={gcpDraft}
-                />
-              ) : saved?.auth_mode === "assume_role" ? (
+              {gcpDraft ? null : saved?.auth_mode === "assume_role" ? (
                 <StoragePolicies bucket={saved} />
               ) : saved && switchRole !== null ? (
                 <StorageSwitchPolicies
@@ -151,15 +138,25 @@ export function ObjectStorage({ navigationBlocker }: ObjectStorageProps) {
               ) : null}
             </div>
 
-            {saved ? (
+            {saved || gcpDraft ? (
               <div className="grid min-w-0 gap-6">
-                <StorageTest
-                  tenantId={tenantId}
-                  canTest={canTest}
-                  zone={iana}
-                />
+                {saved ? (
+                  <StorageTest
+                    tenantId={tenantId}
+                    canTest={canTest}
+                    zone={iana}
+                  />
+                ) : null}
 
-                {canWrite ? (
+                {gcpDraft ? (
+                  <StorageGCPSetup
+                    tenantId={tenantId}
+                    bucket={saved}
+                    draft={gcpDraft}
+                  />
+                ) : null}
+
+                {saved && canWrite ? (
                   <Panel aria-label={t.removeTitle} data-slot="storage-remove">
                     <PanelHeader>
                       <PanelTitle>{t.removeTitle}</PanelTitle>

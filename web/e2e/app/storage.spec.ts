@@ -6,7 +6,6 @@ import {
   mockStorage,
   newStorageWorld,
   noBucketAccessMe,
-  passingTest,
   readerMe,
   SECRET,
   staticBucket,
@@ -123,11 +122,6 @@ test.describe("create", () => {
     ).toBeVisible();
     await expect(
       policies.getByRole("button", { name: /Copy.*Bucket policy JSON/ }),
-    ).toBeVisible();
-    await expect(
-      page.getByText(
-        /This bucket has a public endpoint, so registries can use redirect delivery/,
-      ),
     ).toBeVisible();
   });
 
@@ -385,25 +379,10 @@ test.describe("edit", () => {
       page.getByRole("button", { name: "Remove object storage" }),
     ).toHaveCount(0);
   });
-
-  test("says when the storage has no public endpoint to sign links for", async ({
-    page,
-  }) => {
-    await mockStorage(
-      page,
-      newStorageWorld({ bucket: assumeRoleBucket({ can_presign: false }) }),
-    );
-    await page.goto(BASE);
-    await expect(
-      page.getByText(
-        /This bucket has no public endpoint, so registries stream downloads through Kurra/,
-      ),
-    ).toBeVisible();
-  });
 });
 
 test.describe("test connection", () => {
-  test("shows the endpoint result and the public endpoint result, with the curl command and its expiry", async ({
+  test("shows the connection and that redirects work, with the curl command and its expiry", async ({
     page,
   }) => {
     const world = newStorageWorld({ bucket: assumeRoleBucket() });
@@ -411,22 +390,33 @@ test.describe("test connection", () => {
     await page.goto(BASE);
     await page.getByRole("button", { name: "Test connection" }).click();
     const panel = page.getByRole("region", { name: "Test connection" });
-    await expect(panel).toContainText("Storage endpoint");
-    await expect(panel).toContainText(
-      "Kurra can connect to the configured storage bucket.",
-    );
-    await expect(panel).toContainText("Public endpoint");
-    await expect(panel).toContainText("Test link signed");
-    await expect(panel).toContainText(world.test.public_endpoint.message);
-    await expect(panel).toContainText(world.test.public_endpoint.curl_command!);
+    await expect(panel).toContainText("Kurra can reach the bucket.");
+    await expect(panel).toContainText("Redirect to storage");
+    await expect(panel).toContainText("Supported");
+    await expect(panel).toContainText(world.test.probe!.curl_command);
     await expect(
       panel.getByRole("button", { name: /Copy.*curl command/ }),
     ).toBeVisible();
-    await expect(panel).toContainText(/expires a few minutes after the test/);
+    await expect(panel).toContainText(/Anyone with this link can read a small test file until/);
     expect(world.tests).toBe(1);
   });
 
-  test("shows both results when the endpoint check fails and the public check wasn't run", async ({
+  test("says redirects need a public endpoint when the storage can't sign links", async ({
+    page,
+  }) => {
+    const world = newStorageWorld({
+      bucket: assumeRoleBucket({ can_presign: false }),
+      test: { ok: true, can_presign: false },
+    });
+    await mockStorage(page, world);
+    await page.goto(BASE);
+    await page.getByRole("button", { name: "Test connection" }).click();
+    const panel = page.getByRole("region", { name: "Test connection" });
+    await expect(panel).toContainText("Not supported");
+    await expect(panel).toContainText(/Add a public endpoint/);
+  });
+
+  test("shows the reason and no redirect result when kurra can't reach the bucket", async ({
     page,
   }) => {
     const world = newStorageWorld({
@@ -435,23 +425,17 @@ test.describe("test connection", () => {
         ok: false,
         reason: "access denied: the role can't list the bucket",
         can_presign: true,
-        public_endpoint: {
-          ...passingTest().public_endpoint,
-          status: "not_checked",
-          message:
-            "The public endpoint wasn't checked because the bucket check failed.",
-        },
       },
     });
     await mockStorage(page, world);
     await page.goto(BASE);
     await page.getByRole("button", { name: "Test connection" }).click();
     const panel = page.getByRole("region", { name: "Test connection" });
-    await expect(panel).toContainText("Kurra couldn't reach the bucket.");
+    await expect(panel).toContainText("Kurra can't reach the bucket.");
     await expect(panel).toContainText(
       "access denied: the role can't list the bucket",
     );
-    await expect(panel).toContainText("Not checked");
+    await expect(panel).not.toContainText("Redirect to storage");
   });
 });
 

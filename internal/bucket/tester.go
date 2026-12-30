@@ -21,32 +21,15 @@ var (
 	ErrMarkerMissing = errors.New("bucket: this bucket has no kurra ownership marker")
 )
 
-// PublicStatus is the outcome of the public-endpoint check.
-type PublicStatus string //@name BucketPublicEndpointStatus
-
-// Public-endpoint check outcomes. kurra never fetches the public address: the
-// network between kurra and clients is not kurra's to judge, so a probe URL is
-// signed for an admin to try from a client network.
-const (
-	PublicSigned        PublicStatus = "signed"
-	PublicError         PublicStatus = "error"
-	PublicNotChecked    PublicStatus = "not_checked"
-	PublicCannotPresign PublicStatus = "cannot_presign"
-)
-
-// PublicCheck is the public-endpoint check: a probe URL presigned for the
-// public endpoint, which an admin can fetch from a client network.
-type PublicCheck struct {
-	Status PublicStatus
-	// Host is the host the probe URL was signed for.
-	Host string
-	// Detail is the reason behind an error.
-	Detail string
-	// ProbeURL is a presigned GET of the ownership marker, valid until
-	// ProbeExpiresAt. It answers 200 from any network that can reach
-	// storage.
-	ProbeURL       string
-	ProbeExpiresAt time.Time
+// Probe is a presigned GET of the ownership marker, signed for the address
+// clients use. kurra never fetches it: the network between clients and
+// storage is not kurra's to judge, so an admin runs it from a client network.
+// It answers 200 from any network that can reach storage.
+type Probe struct {
+	// Host is the host the URL was signed for.
+	Host      string
+	URL       string
+	ExpiresAt time.Time
 }
 
 // TestResult is a connection test of a tenant's saved bucket config.
@@ -56,7 +39,10 @@ type TestResult struct {
 	EndpointErr error
 	// CanPresign reports whether the bucket's store mints presigned URLs.
 	CanPresign bool
-	Public     PublicCheck
+	// Probe is signed once the endpoint check passes on a store that can
+	// presign; ProbeErr is why signing it failed.
+	Probe    *Probe
+	ProbeErr error
 }
 
 // Tester verifies a tenant's bucket config actually works — the backing
@@ -93,7 +79,7 @@ func NewTester(stsSource STSSource, presignTTL time.Duration) Tester {
 }
 
 func (t *tester) Test(ctx context.Context, tenantID string, b ResolvedBucket) TestResult {
-	res := TestResult{Public: PublicCheck{Status: PublicNotChecked}}
+	var res TestResult
 	store, err := newStore(ctx, t.sts, storeOptions{presignTTL: t.presignTTL}, b)
 	if err != nil {
 		res.EndpointErr = err
@@ -127,7 +113,7 @@ func (t *tester) Test(ctx context.Context, tenantID string, b ResolvedBucket) Te
 			return res
 		}
 	}
-	res.Public = signProbe(ctx, store)
+	res.Probe, res.ProbeErr = signProbe(ctx, store)
 	return res
 }
 
@@ -159,15 +145,15 @@ func (t *tester) VerifyMarker(ctx context.Context, tenantID string, b ResolvedBu
 }
 
 // signProbe presigns a GET of the ownership marker for the public endpoint.
-// It makes no request to it.
-func signProbe(ctx context.Context, store storage.Store) PublicCheck {
+// It makes no request to it, and returns nil for a store that can't presign.
+func signProbe(ctx context.Context, store storage.Store) (*Probe, error) {
 	presigner, ok := storage.PresignerOf(store)
 	if !ok {
-		return PublicCheck{Status: PublicCannotPresign}
+		return nil, nil
 	}
 	p, err := presigner.PresignGet(ctx, MarkerKey, storage.PresignOptions{TTL: ProbeTTL, ResponseContentType: "text/plain"})
 	if err != nil {
-		return PublicCheck{Status: PublicError, Detail: "presign failed"}
+		return nil, err
 	}
-	return PublicCheck{Status: PublicSigned, Host: p.Host, ProbeURL: p.URL, ProbeExpiresAt: p.ExpiresAt}
+	return &Probe{Host: p.Host, URL: p.URL, ExpiresAt: p.ExpiresAt}, nil
 }

@@ -10,11 +10,6 @@ export type BucketAuthMode = Schema<"BucketAuthMode">;
 /** The body of PUT /api/v1/tenants/{id}/bucket. `secret_access_key` is write-only and needed on every PUT in static mode. */
 export type SetBucketInput = Schema<"SetBucketRequest">;
 
-export type PublicEndpointStatus = Schema<"BucketPublicEndpointStatus">;
-
-/** The public-endpoint half of a connection test. */
-export type PublicEndpointCheck = Schema<"BucketPublicEndpointCheck">;
-
 /** POST /api/v1/tenants/{id}/bucket/test-connection. Always a 200: `ok` says whether the endpoint check passed. */
 export type BucketConnectionTest = Schema<"BucketConnectionTestResult">;
 

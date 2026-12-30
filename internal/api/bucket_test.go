@@ -446,14 +446,13 @@ func TestBucketTestConnectionHandler(t *testing.T) {
 		}
 	})
 
-	t.Run("a real, reachable bucket: ok:true with the public-endpoint check", func(t *testing.T) {
+	t.Run("a real, reachable bucket: ok:true with a signed probe", func(t *testing.T) {
 		configured := bucket.Bucket{TenantID: "t1", Name: "acme-cache", Region: "us-west-2", RoleARN: "arn:aws:iam::1:role/r", ExternalID: "e1"}
-		expires := time.Now().Add(15 * time.Minute).UTC()
+		expires := time.Now().Add(15 * time.Minute).UTC().Truncate(time.Second)
 		tester := &fakeBucketTester{result: bucket.TestResult{
 			CanPresign: true,
-			Public: bucket.PublicCheck{
-				Status: bucket.PublicSigned, Host: "storage.example.net",
-				ProbeURL: "https://storage.example.net/.kurra/tenant?X-Amz-Signature=abc", ProbeExpiresAt: expires,
+			Probe: &bucket.Probe{
+				Host: "storage.example.net", URL: "https://storage.example.net/.kurra/tenant?X-Amz-Signature=abc", ExpiresAt: expires,
 			},
 		}}
 		w := newRequest(Deps{Buckets: &fakeBucketStore{byTenant: map[string]bucket.Bucket{"t1": configured}}, BucketTester: tester})
@@ -467,13 +466,12 @@ func TestBucketTestConnectionHandler(t *testing.T) {
 		if !got.OK || got.Reason != "" || !got.CanPresign {
 			t.Fatalf("unexpected body: %+v", got)
 		}
-		pub := got.PublicEndpoint
-		if pub.Status != bucket.PublicSigned || pub.Host != "storage.example.net" || pub.Message == "" ||
-			pub.ProbeURL != tester.result.Public.ProbeURL || pub.ProbeExpiresAt == nil {
-			t.Fatalf("public_endpoint = %+v, want the signed check with its probe", pub)
+		p := got.Probe
+		if p == nil || p.URL != tester.result.Probe.URL || !p.ExpiresAt.Equal(expires) {
+			t.Fatalf("probe = %+v, want the signed probe", p)
 		}
-		if !strings.HasPrefix(pub.CurlCommand, "curl ") || !strings.Contains(pub.CurlCommand, pub.ProbeURL) {
-			t.Fatalf("curl_command = %q, want a curl of the probe URL", pub.CurlCommand)
+		if !strings.HasPrefix(p.CurlCommand, "curl ") || !strings.Contains(p.CurlCommand, p.URL) {
+			t.Fatalf("curl_command = %q, want a curl of the probe URL", p.CurlCommand)
 		}
 		// Tested the tenant's real, SAVED config — never anything
 		// client-supplied (this request had no body at all).
@@ -486,7 +484,6 @@ func TestBucketTestConnectionHandler(t *testing.T) {
 		store := &fakeBucketStore{byTenant: map[string]bucket.Bucket{"t1": {TenantID: "t1", Name: "b", Region: "us-east-1", RoleARN: "arn:aws:iam::1:role/r"}}}
 		failed := bucket.TestResult{
 			EndpointErr: errors.New("AccessDenied: not authorized to perform sts:AssumeRole"),
-			Public:      bucket.PublicCheck{Status: bucket.PublicNotChecked},
 		}
 		w := newRequest(Deps{Buckets: store, BucketTester: &fakeBucketTester{result: failed}})
 		if w.Code != http.StatusOK {
@@ -496,7 +493,7 @@ func TestBucketTestConnectionHandler(t *testing.T) {
 		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
 			t.Fatalf("unmarshal response: %v", err)
 		}
-		if got.OK || got.Reason == "" || got.PublicEndpoint.Status != bucket.PublicNotChecked {
+		if got.OK || got.Reason == "" || got.Probe != nil {
 			t.Fatalf("unexpected body: %+v", got)
 		}
 	})

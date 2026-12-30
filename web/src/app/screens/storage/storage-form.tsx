@@ -282,7 +282,7 @@ export function StorageForm({
             <SelectItem value="gcp_service_account">{t.authModeGcp}</SelectItem>
           </SelectContent>
         </Select>
-        <FieldDescription>{t.authModeHelp}</FieldDescription>
+        <FieldDescription>{t.authModeHelp(mode)}</FieldDescription>
       </CreateEditField>
 
       <CreateEditField name="bucket" required readOnly={locked || hasContent}>

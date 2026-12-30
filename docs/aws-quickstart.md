@@ -333,11 +333,11 @@ Kurra stores the secret encrypted with `credential_encryption_key`.
 ```sh
 curl -s -X POST localhost:8080/api/v1/tenants/$TENANT/bucket/test-connection \
   -H "Authorization: Bearer $TOKEN"
-# {"ok":true,"can_presign":false,"public_endpoint":{"status":"cannot_presign",...}}
+# {"ok":true,"can_presign":false}
 ```
 
 `ok: true` means Kurra read and wrote the bucket (it leaves a
-`.kurra/tenant` ownership marker). `cannot_presign` is expected: downloads
+`.kurra/tenant` ownership marker). `can_presign: false` is expected: downloads
 stream through Kurra unless you set a `public_endpoint` and switch a
 registry to redirect delivery (step 8).
 
@@ -414,10 +414,10 @@ curl -s -X PUT localhost:8080/api/v1/tenants/$TENANT/bucket \
   }" | jq '{public_endpoint, can_presign}'      # can_presign: true
 
 curl -s -X POST localhost:8080/api/v1/tenants/$TENANT/bucket/test-connection \
-  -H "Authorization: Bearer $TOKEN" | jq -r '.public_endpoint.status, .public_endpoint.curl_command'
+  -H "Authorization: Bearer $TOKEN" | jq -r '.probe.curl_command'
 ```
 
-The status should be `signed`. Kurra never fetches the URL itself: run the
+Kurra never fetches the URL itself: run the
 printed `curl_command` from a client machine, where `200` proves clients can
 download from S3. The URL is a credential for one small object, so don't
 paste it anywhere public.

@@ -635,32 +635,25 @@ type bucketTestConnectionResponse struct {
 	// tenant's.
 	OK     bool   `json:"ok"`
 	Reason string `json:"reason,omitempty"`
-	// CanPresign reports whether this storage can mint presigned URLs.
+	// CanPresign reports whether this storage can sign download URLs, which
+	// registries need to redirect downloads to storage.
 	CanPresign bool `json:"can_presign"`
-	// PublicEndpoint is the public-endpoint check.
-	PublicEndpoint publicEndpointCheckResponse `json:"public_endpoint"`
+	// Probe is present when a download URL was signed for the public endpoint.
+	Probe *bucketProbeResponse `json:"probe,omitempty"`
 } //@name BucketConnectionTestResult
 
-// publicEndpointCheckResponse is the public-endpoint check: a URL presigned
-// for the address clients use, never fetched by kurra, plus that URL and a
-// curl command an admin can run from a client network.
-type publicEndpointCheckResponse struct {
-	// Status is signed, error (signing failed), not_checked (the endpoint
-	// check failed first) or cannot_presign.
-	Status bucket.PublicStatus `json:"status"`
-	// Host is the host presigned URLs are signed for.
-	Host string `json:"host,omitempty"`
-	// Message explains Status in a sentence.
-	Message string `json:"message"`
-	// ProbeURL is a presigned GET of a small object in the bucket, valid
-	// until ProbeExpiresAt; it answers 200 from any network that can reach
-	// storage. A bearer URL: share it only with whoever runs the check.
-	ProbeURL       string     `json:"probe_url,omitempty"`
-	ProbeExpiresAt *time.Time `json:"probe_expires_at,omitempty"`
-	// CurlCommand fetches ProbeURL and prints the HTTP status; 200 means
-	// storage is reachable from where it runs.
-	CurlCommand string `json:"curl_command,omitempty"`
-} //@name BucketPublicEndpointCheck
+// bucketProbeResponse is a URL presigned for the address clients use, never
+// fetched by kurra, and a curl command an admin can run from a client
+// network.
+type bucketProbeResponse struct {
+	// URL is a presigned GET of a small object in the bucket, valid until
+	// ExpiresAt; it answers 200 from any network that can reach storage. A
+	// bearer URL: share it only with whoever runs the check.
+	URL       string    `json:"url"`
+	ExpiresAt time.Time `json:"expires_at"`
+	// CurlCommand fetches URL and prints the HTTP status.
+	CurlCommand string `json:"curl_command"`
+} //@name BucketConnectionProbe
 
 // bucketTestConnectionHandler tests the tenant's already-saved bucket
 // config — never a client-supplied one: for assume_role, kurra can only
@@ -670,10 +663,10 @@ type publicEndpointCheckResponse struct {
 // @Summary		Test the tenant's configured S3-compatible bucket
 // @Description	Requires the `bucket:test` permission on `tenant_id`. Checks the saved config, never client-supplied values.
 // @Description	The endpoint check (ok, reason) reaches the bucket through its endpoint (assuming the role first for
-// @Description	assume_role), reads it, and checks the bucket's ownership marker, writing it on the first success. The
-// @Description	public-endpoint check presigns a GET of that marker for the public endpoint (status signed) but never fetches
-// @Description	it: the network between clients and storage is not kurra's to judge. Run the returned curl command from a
-// @Description	client network to check it. Failures are reported in the body, not as an HTTP error status.
+// @Description	assume_role), reads it, and checks the bucket's ownership marker, writing it on the first success. When
+// @Description	that passes and can_presign is true, probe holds a GET of that marker presigned for the public endpoint, which
+// @Description	kurra never fetches: the network between clients and storage is not kurra's to judge. Run its curl command
+// @Description	from a client network to check it. Failures are reported in the body, not as an HTTP error status.
 // @Tags			storage
 // @Produce		json
 // @Security		BearerAuth
@@ -705,42 +698,25 @@ func bucketTestConnectionHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		res := deps.BucketTester.Test(ctx, tenantID, b)
-		resp := bucketTestConnectionResponse{OK: res.EndpointErr == nil, CanPresign: res.CanPresign, PublicEndpoint: toPublicCheckResponse(res.Public)}
+		resp := bucketTestConnectionResponse{OK: res.EndpointErr == nil, CanPresign: res.CanPresign}
 		if res.EndpointErr != nil {
 			slog.WarnContext(ctx, "bucket test connection failed", "tenant_id", tenantID, "error", res.EndpointErr)
 			resp.Reason = describeMarkerError(res.EndpointErr)
 		}
-		// Which host presigned the probe is logged; the URL itself is a
-		// bearer credential and never is.
-		slog.InfoContext(ctx, "bucket public endpoint checked", "tenant_id", tenantID, "presign_host", res.Public.Host, "status", res.Public.Status)
-		c.JSON(http.StatusOK, resp)
-	}
-}
-
-func toPublicCheckResponse(p bucket.PublicCheck) publicEndpointCheckResponse {
-	out := publicEndpointCheckResponse{Status: p.Status, Host: p.Host, Message: publicCheckMessage(p)}
-	if p.ProbeURL != "" {
-		expires := p.ProbeExpiresAt
-		out.ProbeURL = p.ProbeURL
-		out.ProbeExpiresAt = &expires
-		out.CurlCommand = "curl -sS -o /dev/null -w '%{http_code}\\n' '" + strings.ReplaceAll(p.ProbeURL, "'", "'\\''") + "'"
-	}
-	return out
-}
-
-func publicCheckMessage(p bucket.PublicCheck) string {
-	switch p.Status {
-	case bucket.PublicSigned:
-		return "Kurra signed a test URL for " + p.Host + " but did not fetch it: the network between clients and storage is not something Kurra can judge. Run the curl command from a client network; 200 means clients can download directly from the storage medium. SignatureDoesNotMatch means the proxy in front of " + p.Host + " must pass the Host header and the path through unchanged, and the region and path-style setting must match the store."
-	case bucket.PublicNotChecked:
-		return "Not checked: the endpoint check failed first."
-	case bucket.PublicCannotPresign:
-		return "This bucket has no public endpoint, so registries stream downloads through kurra. Set public_endpoint to the address clients reach storage at to let them download from storage directly."
-	default:
-		if p.Detail != "" {
-			return "The check failed: " + p.Detail + "."
+		if res.ProbeErr != nil {
+			slog.WarnContext(ctx, "bucket probe presign failed", "tenant_id", tenantID, "error", res.ProbeErr)
 		}
-		return "The check failed."
+		if p := res.Probe; p != nil {
+			// Which host presigned the probe is logged; the URL itself is a
+			// bearer credential and never is.
+			slog.InfoContext(ctx, "bucket probe signed", "tenant_id", tenantID, "presign_host", p.Host)
+			resp.Probe = &bucketProbeResponse{
+				URL:         p.URL,
+				ExpiresAt:   p.ExpiresAt,
+				CurlCommand: "curl -sS -o /dev/null -w '%{http_code}\\n' '" + strings.ReplaceAll(p.URL, "'", "'\\''") + "'",
+			}
+		}
+		c.JSON(http.StatusOK, resp)
 	}
 }
 
