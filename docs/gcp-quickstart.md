@@ -119,7 +119,7 @@ On the VM:
 ```sh
 sudo apt-get update && sudo apt-get install -y postgresql-client jq
 
-VERSION=0.0.1-prerelease
+VERSION=0.0.2-prerelease
 curl -fLO https://github.com/kurra-dev/kurra/releases/download/v$VERSION/kurra_${VERSION}_linux_amd64.tar.gz
 curl -fLO https://github.com/kurra-dev/kurra/releases/download/v$VERSION/checksums.txt
 sha256sum --ignore-missing -c checksums.txt
@@ -187,7 +187,8 @@ security:
   credential_encryption_key: $(openssl rand -hex 32)
 EOF
 
-sudo chown root:kurra /etc/kurra/*.yaml && sudo chmod 0640 /etc/kurra/*.yaml
+sudo chown root:kurra /etc/kurra/config.yaml /etc/kurra/secret.yaml
+sudo chmod 0640 /etc/kurra/config.yaml /etc/kurra/secret.yaml
 sudo -u kurra kurra config check /etc/kurra/config.yaml /etc/kurra/secret.yaml   # prints "ok: ..."
 ```
 
@@ -209,8 +210,8 @@ Notes on these values:
 - **`database.max_open_conns`**: Kurra opens up to this many request
   connections, plus 12 for advisory ingestion and a few for its job queue.
   Keep the total under the instance's `max_connections`, which Cloud SQL sets
-  from the tier's memory (shared-core tiers allow only a few dozen); Kurra
-  logs a warning at start when it isn't.
+  from the tier's memory (400 for the tier above; shared-core tiers allow
+  only a few dozen). Kurra logs a warning at start when it isn't.
 - **`registry.*`** turns on the second listener that serves Docker, Helm OCI
   and Terraform registries at `<slug>.<base_domain>`. It needs wildcard DNS.
   Leave the section out if you don't need those ecosystems. For a trial with
@@ -326,8 +327,9 @@ curl -s -X PUT localhost:8080/api/v1/tenants/$TENANT/bucket \
 Kurra reads the claim file as `kurra-bucket` and refuses the bucket (`422`)
 unless it names this tenant. A Cloud Storage bucket takes only `bucket` and
 `service_account`: `region`, the endpoints and the key fields are refused.
-IAM grants can take a minute or two to apply; if the `PUT` reports access
-denied right after the setup commands, wait and retry.
+IAM grants can take a minute or two to apply. Until they do, the `PUT`
+answers `422` with "Kurra's service account can't act as the bucket's
+service account": wait and retry.
 
 Leave the grants and the claim file in place: without them Kurra loses
 access to the bucket. The full reference is in
@@ -453,9 +455,12 @@ signing fails, the download streams through Kurra instead.
   `server.trusted_proxies` to the load balancer's ranges (`35.191.0.0/16`
   and `130.211.0.0/22`), and close 8080/8443 to everything but those ranges.
   Two timeouts matter:
-  - The backend service timeout (30 s by default) is how long a whole
-    response may take, so it cuts long downloads. Raise it, for example
-    `--timeout=3600s`.
+  - The backend service timeout (30 s by default) is how long Kurra may take
+    to send a whole response. A large or cold artifact that takes longer is
+    cut off mid-download, and the client sees a truncated `200`. Raise it,
+    for example `--timeout=3600s`; the change takes a few minutes to reach
+    every front end. A slow client is not affected: the load balancer
+    buffers the response.
   - The load balancer keeps connections to the VM open for up to 10 minutes,
     longer than Kurra's `server.http.idle_timeout` (2m). Set that to `620s`
     so Kurra doesn't close a connection the load balancer is about to reuse.
@@ -518,7 +523,8 @@ organization owner can do that.
 | Symptom                                                         | Cause                                                                                                                                                         |
 | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `connect database: dial tcp 127.0.0.1:5432`                     | No config was read: `KURRA_CONFIG_FILE` isn't set (for example running `bootstrapreset` or `kurra` by hand).                                                  |
-| `certificate verify failed` or `server certificate ... not valid for` | `sslrootcert=/etc/kurra/cloudsql-ca.pem` is missing from the URL, or the URL uses `sslmode=verify-full` (use `verify-ca`).                               |
+| `server certificate for "...sql.goog" ... does not match host name` | The URL uses `sslmode=verify-full`: use `verify-ca`.                                                                                                     |
+| `certificate verify failed`                                     | `sslrootcert=/etc/kurra/cloudsql-ca.pem` is missing from the URL.                                                                                              |
 | `gcloud sql instances create` refuses the tier                  | `--edition=ENTERPRISE` is missing: PostgreSQL 16+ default to Enterprise Plus, which takes only its own tiers.                                                  |
 | Clients get metadata but hang on downloads                      | `server.base_url` isn't reachable from the client (firewall rule, or the VM testing against its own external IP).                                             |
 | Every request takes seconds                                     | The database is CPU-starved, typically a shared-core tier during the first advisory sync. Use a larger tier or turn the sync off.                             |
@@ -531,4 +537,4 @@ organization owner can do that.
 | The bucket `PUT` refuses the bucket with `422`                  | The claim file is missing or names another tenant: run the setup commands from step 6 for this tenant.                                                        |
 | Access denied from Google APIs even with the grants in place    | The VM was created without the `cloud-platform` scope. Stop it and set `--scopes=cloud-platform` with `gcloud compute instances set-service-account`.         |
 | Downloads never redirect                                        | The file is under 1 MiB, or it is a first (cold) request. Check the registry's `delivery.effective` and `reason`.                                            |
-| Large downloads cut off after 30 seconds behind the load balancer | The backend service timeout is still the default (step 9).                                                                                                   |
+| Large downloads end early with a truncated file behind the load balancer | The backend service timeout is still the default 30 s (step 9).                                                                                       |

@@ -123,7 +123,7 @@ aborts its own every 6 hours, but never writes lifecycle rules itself.
 ## 4. Install the binary
 
 ```sh
-VERSION=0.0.1-prerelease
+VERSION=0.0.2-prerelease
 curl -fLO https://github.com/kurra-dev/kurra/releases/download/v$VERSION/kurra_${VERSION}_linux_amd64.tar.gz
 curl -fLO https://github.com/kurra-dev/kurra/releases/download/v$VERSION/checksums.txt
 sha256sum --ignore-missing -c checksums.txt
@@ -173,7 +173,8 @@ security:
   credential_encryption_key: $(openssl rand -hex 32)
 EOF
 
-sudo chown root:kurra /etc/kurra/*.yaml && sudo chmod 0640 /etc/kurra/*.yaml
+sudo chown root:kurra /etc/kurra/config.yaml /etc/kurra/secret.yaml
+sudo chmod 0640 /etc/kurra/config.yaml /etc/kurra/secret.yaml
 sudo -u kurra kurra config check /etc/kurra/config.yaml /etc/kurra/secret.yaml   # prints "ok: ..."
 ```
 
