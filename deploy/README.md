@@ -1,8 +1,10 @@
 # Self-hosted deployment
 
 To run the release binary on a VM instead, follow
-[`docs/aws-quickstart.md`](../docs/aws-quickstart.md) (EC2, RDS and S3 under
-systemd; the steps carry over to any Linux host).
+[`docs/aws-quickstart.md`](../docs/aws-quickstart.md) (EC2, RDS and S3) or
+[`docs/gcp-quickstart.md`](../docs/gcp-quickstart.md) (Compute Engine, Cloud
+SQL and Cloud Storage), both under systemd; the steps carry over to any Linux
+host.
 
 kurra is deployed with its Helm chart, [`helm/kurra`](helm/kurra/README.md):
 kurra itself, and by default a single-node Postgres and rustfs (an

@@ -2,8 +2,8 @@
 
 This guide runs the Kurra binary on one EC2 instance under systemd, with its
 database on Amazon RDS for PostgreSQL and its artifacts in an S3 bucket. It
-ends with npm, pip and Docker pulling through kurra. This quick start guide will take about 30 minutes,
-most of it waiting for RDS.
+ends with npm, pip and Docker pulling through Kurra. It takes about 30
+minutes, most of it waiting for RDS.
 
 For Kubernetes, use the Helm chart instead ([deploy/README.md](../deploy/README.md)).
 
@@ -417,10 +417,9 @@ curl -s -X POST localhost:8080/api/v1/tenants/$TENANT/bucket/test-connection \
   -H "Authorization: Bearer $TOKEN" | jq -r '.probe.curl_command'
 ```
 
-Kurra never fetches the URL itself: run the
-printed `curl_command` from a client machine, where `200` proves clients can
-download from S3. The URL is a credential for one small object, so don't
-paste it anywhere public.
+Kurra never fetches the URL itself: run the printed command from a client
+machine, where `200` proves clients can download from S3. The URL is a
+credential for one small object, so don't paste it anywhere public.
 
 Then switch registries to `redirect`, one at a time:
 
@@ -485,9 +484,9 @@ Kurra's host (`s3.example.com` for `kurra.example.com`), not under it.
 - **Backups.** RDS automated backups cover the database. Keep `secret.yaml`
   (above all the two security keys) somewhere safe: a restored database is
   useless without them.
-- **Upgrades.** Replace `/usr/local/bin/kurra` and `systemctl restart
-Kurra`; migrations run at start. Read the release notes first: no upgrade
-  path is guaranteed between pre-releases.
+- **Upgrades.** Replace `/usr/local/bin/kurra` and run
+  `sudo systemctl restart kurra`; migrations run at start. Read the release
+  notes first: no upgrade path is guaranteed between pre-releases.
 - **Metrics.** `server.metrics_addr: "127.0.0.1:9090"` exposes Prometheus
   metrics and pprof, unauthenticated: bind it privately.
 

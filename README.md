@@ -85,8 +85,9 @@ curl -H "Authorization: Bearer <token>" localhost:8080/npm/npmjs/left-pad
   [`deploy/helm/kurra/README.md`](deploy/helm/kurra/README.md).
 - **The release binary on a VM:** [`docs/aws-quickstart.md`](docs/aws-quickstart.md)
   walks through EC2, RDS and S3 under systemd: config files, a service unit,
-  an external database and a bucket. The same steps apply on any Linux host
-  with PostgreSQL 16+ and an S3-compatible store.
+  an external database and a bucket. [`docs/gcp-quickstart.md`](docs/gcp-quickstart.md)
+  does the same on Compute Engine, Cloud SQL and Cloud Storage. The same steps
+  apply on any Linux host with PostgreSQL 16+ and an S3-compatible store.
 
 Per-ecosystem setup, including how to point each client at Kurra,
 lives under [`docs/`](docs): for example
