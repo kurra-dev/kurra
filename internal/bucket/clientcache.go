@@ -76,6 +76,7 @@ var newStore = func(ctx context.Context, stsSource STSSource, o storeOptions, b 
 			ServiceAccount:  b.ServiceAccount,
 			ReadIdleTimeout: o.readIdle,
 			CommitPartSize:  o.partSize,
+			PresignTTL:      o.presignTTL,
 		})
 	case AuthModeStatic:
 		return s3store.New(ctx, s3store.Config{

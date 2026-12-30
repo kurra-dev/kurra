@@ -5,10 +5,12 @@
 // (storage.Committer) go through GCS's XML multipart API, which takes parts
 // concurrently and in any order as the contract requires.
 //
-// It does not presign: downloads stream through kurra.
+// Signed URLs are V4 URLs signed through the IAM Credentials API as the same
+// service account (presign.go).
 package gcs
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -21,6 +23,7 @@ import (
 	gcstorage "cloud.google.com/go/storage"
 	"golang.org/x/oauth2"
 	"golang.org/x/sync/errgroup"
+	"google.golang.org/api/iamcredentials/v1"
 	"google.golang.org/api/impersonate"
 	"google.golang.org/api/iterator"
 	"google.golang.org/api/option"
@@ -52,6 +55,9 @@ type Config struct {
 	// ReadIdleTimeout is how long a read may wait for more of an object.
 	// 0 = defaultReadIdleTimeout; negative = none.
 	ReadIdleTimeout time.Duration
+	// PresignTTL is how long a signed URL lasts when the caller doesn't say;
+	// 0 = defaultPresignTTL. Capped at V4's 7 days.
+	PresignTTL time.Duration
 }
 
 // Store is a GCS storage.Store.
@@ -61,6 +67,10 @@ type Store struct {
 	name           string
 	xml            *xmlAPI
 	commitPartSize int64
+	serviceAccount string
+	presignTTL     time.Duration
+	// sign is nil for a store that can't presign.
+	sign signFunc
 }
 
 // New returns a Store for cfg's bucket, reached as cfg.ServiceAccount. It
@@ -78,7 +88,17 @@ func New(ctx context.Context, cfg Config) (*Store, error) {
 		return nil, fmt.Errorf("storage/gcs: impersonate %s: %w", cfg.ServiceAccount, err)
 	}
 	hc := &http.Client{Transport: idleReads(&oauth2.Transport{Source: ts, Base: http.DefaultTransport.(*http.Transport).Clone()}, cfg.ReadIdleTimeout)}
-	return newStore(ctx, cfg, hc, xmlEndpoint, option.WithHTTPClient(hc))
+	// signBlob runs as kurra's own identity, not the impersonated token.
+	iam, err := iamcredentials.NewService(context.WithoutCancel(ctx))
+	if err != nil {
+		return nil, fmt.Errorf("storage/gcs: iam credentials client: %w", err)
+	}
+	s, err := newStore(ctx, cfg, hc, xmlEndpoint, option.WithHTTPClient(hc))
+	if err != nil {
+		return nil, err
+	}
+	s.sign = iamSigner(iam, cfg.ServiceAccount)
+	return s, nil
 }
 
 // newStore builds a Store whose JSON API calls use opts and whose XML API
@@ -94,6 +114,8 @@ func newStore(ctx context.Context, cfg Config, hc *http.Client, xmlBase string, 
 		name:           cfg.Bucket,
 		xml:            &xmlAPI{base: xmlBase, bucket: cfg.Bucket, http: hc},
 		commitPartSize: commitPartSizeOr(cfg.CommitPartSize),
+		serviceAccount: cfg.ServiceAccount,
+		presignTTL:     cmp.Or(cfg.PresignTTL, defaultPresignTTL),
 	}, nil
 }
 
@@ -303,4 +325,6 @@ var (
 	_ storage.Copier        = (*Store)(nil)
 	_ storage.UploadSweeper = (*Store)(nil)
 	_ storage.Committer     = (*Store)(nil)
+
+	_ storage.ConditionalPresigner = (*Store)(nil)
 )

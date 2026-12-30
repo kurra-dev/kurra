@@ -2,6 +2,7 @@ package storagetest
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -68,6 +69,9 @@ type Capabilities struct {
 	HeadRejected bool
 	// Expiry: a URL stops working once its TTL has passed.
 	Expiry bool
+	// ExpiredStatus is the status an expired URL answers; 0 means 403. GCS
+	// answers 400 ExpiredToken.
+	ExpiredStatus int
 	// HostBinding: a URL signed for one host fails when requested with
 	// another Host header.
 	HostBinding bool
@@ -616,8 +620,9 @@ func runPresignChecks(t *testing.T, b Backend) {
 		time.Sleep(3 * time.Second)
 		r := s.fetch(http.MethodGet, p.URL, "", nil)
 		if s.flag(b.Caps.Expiry, "a URL keeps working after its TTL") {
-			if r.status != http.StatusForbidden {
-				t.Fatalf("GET after the TTL = %s, want 403", r)
+			want := cmp.Or(b.Caps.ExpiredStatus, http.StatusForbidden)
+			if r.status != want {
+				t.Fatalf("GET after the TTL = %s, want %d", r, want)
 			}
 		} else {
 			t.Logf("GET after the TTL answered %d", r.status)

@@ -191,7 +191,11 @@ Leave the object in place: it is cheap, and the connection test reads it too.
 cold files as a multipart upload through GCS's XML API, and aborts the ones a crashed write left open). kurra checks
 the bucket by listing one object, so it needs no bucket-level read permission.
 
-This backend doesn't sign URLs: registries in redirect delivery mode stream downloads through kurra instead.
+Redirects work as on S3. kurra signs V4 URLs for `storage.googleapis.com` as the tenant's service account, through the
+IAM Credentials API's `signBlob` (there is no private key to sign with): the Token Creator grant from the setup commands
+already allows it, and the `public_endpoint` setting doesn't apply. Each signed URL costs one IAM Credentials call, and
+a URL lasts `KURRA_PRESIGN_TTL`; if signing fails, the download streams through kurra instead. A client following a
+signed URL is authorized as the service account, so `roles/storage.objectUser` on the bucket is all it needs.
 
 ## RustFS
 
