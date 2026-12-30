@@ -267,7 +267,7 @@ describe("Object storage: reading", () => {
     expect(fn).not.toHaveBeenCalled();
   });
 
-  it("shows the saved configuration and that this storage can presign", async () => {
+  it("shows the saved configuration", async () => {
     stub({ bucket: assumeRole() });
     render();
     const page = await form();
@@ -276,18 +276,31 @@ describe("Object storage: reading", () => {
     expect(within(page).getByLabelText(/^Role ARN/)).toHaveValue(
       "arn:aws:iam::123456789012:role/kurra",
     );
-    expect(
-      screen.getByText(/This bucket has a public endpoint/),
-    ).toBeInTheDocument();
   });
 
-  it("says when the storage can't presign", async () => {
-    stub({ bucket: assumeRole({ can_presign: false }) });
-    render();
+  it("describes only the authentication option that is picked", async () => {
+    stub({ bucket: null });
+    const { user } = render();
+    const page = await form();
+    expect(page).toHaveTextContent(/Kurra assumes a role you create/);
+    expect(page).not.toHaveTextContent(/MinIO/);
+    await user.click(within(page).getByRole("combobox", { name: /^Authentication/ }));
+    await user.click(await screen.findByRole("option", { name: "Access key" }));
+    expect(page).toHaveTextContent(/MinIO or RustFS/);
+    expect(page).not.toHaveTextContent(/Kurra assumes a role/);
+  });
+
+  it("puts the Google Cloud setup beside the form, above removing", async () => {
+    stub({ bucket: gcpBucket() });
+    const { container } = render();
     await form();
+    await waitFor(() =>
+      expect(container.querySelector('[data-slot="storage-gcp-setup"]')).not.toBeNull(),
+    );
+    const side = container.querySelector('[data-slot="storage-test"]')!.parentElement!;
     expect(
-      await screen.findByText(/This bucket has no public endpoint, so registries/),
-    ).toBeInTheDocument();
+      [...side.children].map((el) => el.getAttribute("data-slot")),
+    ).toEqual(["storage-test", "storage-gcp-setup", "storage-remove"]);
   });
 
   it("shows an error with a retry when the read fails", async () => {
@@ -631,11 +644,11 @@ describe("Object storage: Google Cloud Storage", () => {
     const page = await openGCP(user);
     expect(within(page).queryByLabelText(/^Region/)).toBeNull();
     expect(within(page).queryByLabelText(/^Endpoint/)).toBeNull();
-    expect(within(panel()).getByRole("button", { name: "Get the setup commands" })).toHaveAttribute("aria-disabled", "true");
+    expect(within(panel()).getByRole("button", { name: "Show setup commands" })).toHaveAttribute("aria-disabled", "true");
 
     await type(user, page, /^Bucket/, "acme-kurra");
     await type(user, page, /^Service account/, SA);
-    await user.click(within(panel()).getByRole("button", { name: "Get the setup commands" }));
+    await user.click(within(panel()).getByRole("button", { name: "Show setup commands" }));
     await waitFor(() => expect(panel()).toHaveTextContent("gs://acme-kurra/.kurra/claim"));
     expect(bodies(fn, "POST", SETUP)).toEqual([{ bucket: "acme-kurra", service_account: SA }]);
     expect(bodies(fn, "PUT")).toEqual([]);
@@ -647,7 +660,7 @@ describe("Object storage: Google Cloud Storage", () => {
       ]),
     );
     await screen.findByText("Saved object storage");
-    await waitFor(() => expect(panel()).toHaveTextContent(/Keep them in place/));
+    await waitFor(() => expect(panel()).toHaveTextContent(/Keep these grants/));
   });
 
   it("drops commands got for another bucket than the one in the form", async () => {
@@ -656,7 +669,7 @@ describe("Object storage: Google Cloud Storage", () => {
     const page = await openGCP(user);
     await type(user, page, /^Bucket/, "acme-kurra");
     await type(user, page, /^Service account/, SA);
-    await user.click(within(panel()).getByRole("button", { name: "Get the setup commands" }));
+    await user.click(within(panel()).getByRole("button", { name: "Show setup commands" }));
     await waitFor(() => expect(panel()).toHaveTextContent("gcloud"));
     await user.type(within(page).getByLabelText(/^Bucket/), "-2");
     expect(panel()).not.toHaveTextContent("gcloud");
@@ -944,41 +957,34 @@ describe("Object storage: test connection", () => {
   const ok: BucketConnectionTest = {
     ok: true,
     can_presign: true,
-    public_endpoint: {
-      status: "signed",
-      host: "storage.example.com",
-      message:
-        "Kurra signed a test URL for storage.example.com but did not fetch it: the network between clients and storage is not something Kurra can judge. Run the curl command from a client network; 200 means clients can download directly from the storage medium.",
-      probe_url: "https://storage.example.com/acme-kurra/probe?X-Amz-Signature=abc",
-      probe_expires_at: "2026-03-01T10:05:00Z",
+    probe: {
+      url: "https://storage.example.com/acme-kurra/probe?X-Amz-Signature=abc",
+      expires_at: "2026-03-01T10:05:00Z",
       curl_command:
         "curl -sS -o /dev/null -w '%{http_code}\\n' 'https://storage.example.com/acme-kurra/probe?X-Amz-Signature=abc'",
     },
   };
 
-  it("shows the endpoint result and the public endpoint result with its curl command", async () => {
-    const fn = stub({ bucket: assumeRole(), test: ok });
+  const run = async (test: BucketConnectionTest) => {
+    const fn = stub({ bucket: assumeRole(), test });
     const { user } = render();
     await form();
     await user.click(screen.getByRole("button", { name: "Test connection" }));
     const panel = await screen.findByRole("region", { name: "Test connection" });
-    await waitFor(() =>
-      expect(panel).toHaveTextContent(
-        "Kurra can connect to the configured storage bucket.",
-      ),
-    );
-    expect(panel).toHaveTextContent("Storage endpoint");
-    expect(panel).toHaveTextContent("Public endpoint");
-    expect(panel).toHaveTextContent("Test link signed");
-    expect(panel).toHaveTextContent("Signed links are made for storage.example.com.");
-    // The server's sentence is shown as it came.
-    expect(panel).toHaveTextContent(ok.public_endpoint.message);
-    // The command is there to copy, with the note that its link expires.
-    expect(panel).toHaveTextContent(ok.public_endpoint.curl_command!);
+    await waitFor(() => expect(panel).toHaveTextContent("Connection"));
+    return { fn, panel };
+  };
+
+  it("shows the connection and that redirects work, with the curl command to check them", async () => {
+    const { fn, panel } = await run(ok);
+    expect(panel).toHaveTextContent("Kurra can reach the bucket.");
+    expect(panel).toHaveTextContent("Redirect to storage");
+    expect(panel).toHaveTextContent("Supported");
+    expect(panel).toHaveTextContent(ok.probe!.curl_command);
     expect(
       within(panel).getByRole("button", { name: /Copy.*curl command/ }),
     ).toBeInTheDocument();
-    expect(panel).toHaveTextContent(/expires a few minutes after the test/);
+    expect(panel).toHaveTextContent(/Anyone with this link can read a small test file until/);
     expect(panel.querySelector('[data-slot="timestamp"]')).not.toBeNull();
     // The test checks what is saved, so it sends no values.
     expect(
@@ -986,52 +992,30 @@ describe("Object storage: test connection", () => {
     ).toEqual([null]);
   });
 
-  it("shows both results when the endpoint check fails and the public check wasn't run", async () => {
-    stub({
-      bucket: assumeRole(),
-      test: {
-        ok: false,
-        reason: "Access denied. The role needs s3:ListBucket on the bucket.",
-        can_presign: true,
-        public_endpoint: {
-          status: "not_checked",
-          message: "Not checked: the endpoint check failed first.",
-        },
-      },
+  it("shows the reason and no redirect result when kurra can't reach the bucket", async () => {
+    const { panel } = await run({
+      ok: false,
+      reason: "Access denied. The role needs s3:ListBucket on the bucket.",
+      can_presign: true,
     });
-    const { user } = render();
-    await form();
-    await user.click(screen.getByRole("button", { name: "Test connection" }));
-    const panel = await screen.findByRole("region", { name: "Test connection" });
-    await waitFor(() =>
-      expect(panel).toHaveTextContent("Kurra couldn't reach the bucket."),
-    );
+    expect(panel).toHaveTextContent("Kurra can't reach the bucket.");
     expect(panel).toHaveTextContent(
       "Access denied. The role needs s3:ListBucket on the bucket.",
     );
-    expect(panel).toHaveTextContent("Not checked");
-    expect(panel).toHaveTextContent("Not checked: the endpoint check failed first.");
+    expect(panel).not.toHaveTextContent("Redirect to storage");
     expect(within(panel).queryByRole("button", { name: /Copy/ })).toBeNull();
   });
 
-  it("names a link that could not be signed with the server's explanation", async () => {
-    stub({
-      bucket: assumeRole(),
-      test: {
-        ok: true,
-        can_presign: true,
-        public_endpoint: {
-          status: "error",
-          message: "The check failed: presign failed.",
-        },
-      },
-    });
-    const { user } = render();
-    await form();
-    await user.click(screen.getByRole("button", { name: "Test connection" }));
-    const panel = await screen.findByRole("region", { name: "Test connection" });
-    await waitFor(() => expect(panel).toHaveTextContent("Check failed"));
-    expect(panel).toHaveTextContent("The check failed: presign failed.");
+  it("says redirects need a public endpoint when the storage can't sign links", async () => {
+    const { panel } = await run({ ok: true, can_presign: false });
+    expect(panel).toHaveTextContent("Not supported");
+    expect(panel).toHaveTextContent(/Add a public endpoint/);
+    expect(within(panel).queryByRole("button", { name: /Copy/ })).toBeNull();
+  });
+
+  it("says when a test link couldn't be signed", async () => {
+    const { panel } = await run({ ok: true, can_presign: true });
+    expect(panel).toHaveTextContent("Kurra couldn't sign a test link.");
     expect(within(panel).queryByRole("button", { name: /Copy/ })).toBeNull();
   });
 
@@ -1174,13 +1158,12 @@ describe("Object storage: pseudo-locale", () => {
     stub({
       bucket: assumeRole(),
       test: {
-        ok: false,
-        reason: "server sentence",
-        can_presign: false,
-        public_endpoint: {
-          status: "cannot_presign",
-          message: "server message",
-          host: "h.example",
+        ok: true,
+        can_presign: true,
+        probe: {
+          url: "https://h.example/probe",
+          expires_at: "2026-03-01T10:05:00Z",
+          curl_command: "curl -sS 'https://h.example/probe'",
         },
       },
     });
@@ -1190,15 +1173,11 @@ describe("Object storage: pseudo-locale", () => {
     );
     const testPanel = container.querySelector('[data-slot="storage-test"]')!;
     await user.click(within(testPanel as HTMLElement).getByRole("button"));
-    await waitFor(() => expect(testPanel.textContent).toMatch(/server message/));
+    await waitFor(() => expect(testPanel.textContent).toMatch(/h\.example/));
     const policies = container.querySelector<HTMLElement>('[data-slot="storage-policies"]')!;
     for (const toggle of within(policies).getAllByRole("switch"))
       await user.click(toggle);
-    expect(
-      untranslatedText(testPanel, {
-        allow: [...allow, "server sentence", "server message", /h\.example/],
-      }),
-    ).toEqual([]);
+    expect(untranslatedText(testPanel, { allow })).toEqual([]);
     const conditions = policies.querySelector("#storage-conditions")!.parentElement!;
     expect(untranslatedText(conditions, { allow })).toEqual([]);
   });

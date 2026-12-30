@@ -110,26 +110,19 @@ export interface ConnectionTest {
   ok: boolean;
   reason?: string;
   can_presign: boolean;
-  public_endpoint: {
-    status: string;
-    host?: string;
-    message: string;
-    probe_url?: string;
-    probe_expires_at?: string;
-    curl_command?: string;
+  probe?: {
+    url: string;
+    expires_at: string;
+    curl_command: string;
   };
 }
 
 export const passingTest = (): ConnectionTest => ({
   ok: true,
   can_presign: true,
-  public_endpoint: {
-    status: "signed",
-    host: "storage.example.com",
-    message:
-      "Kurra signed a test URL for storage.example.com but did not fetch it: the network between clients and storage is not something Kurra can judge. Run the curl command from a client network; 200 means clients can download directly from the storage medium.",
-    probe_url: "https://storage.example.com/acme-kurra/probe?X-Amz-Signature=abc",
-    probe_expires_at: new Date(Date.now() + 5 * 60_000).toISOString(),
+  probe: {
+    url: "https://storage.example.com/acme-kurra/probe?X-Amz-Signature=abc",
+    expires_at: new Date(Date.now() + 5 * 60_000).toISOString(),
     curl_command:
       "curl -sS -o /dev/null -w '%{http_code}\\n' 'https://storage.example.com/acme-kurra/probe?X-Amz-Signature=abc'",
   },

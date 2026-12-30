@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useLingui } from "@lingui/react/macro";
 
-import type { PublicEndpointStatus } from "../../lib/types-storage";
+import type { BucketAuthMode } from "../../lib/types-storage";
 import type { StoragePublicEndpointProblem } from "./storage-model";
 
 // The route key is an identifier, not copy.
@@ -85,20 +85,6 @@ export function useStorageMessages() {
         comment:
           "Body of the no object storage warning for someone who can't change it. The permission key is shown as written.",
       }),
-      canPresign: t({
-        id: "object-storage.can-presign",
-        message:
-          "This bucket has a public endpoint, so registries can use redirect delivery.",
-        comment:
-          "Status line on the Object storage page. The public endpoint is the address clients reach storage at. Redirect delivery sends clients to download from storage.",
-      }),
-      cannotPresign: t({
-        id: "object-storage.cannot-presign",
-        message:
-          "This bucket has no public endpoint, so registries stream downloads through Kurra. Add one to let clients download from storage directly.",
-        comment:
-          "Status line on the Object storage page. The public endpoint is the address clients reach storage at; without it Kurra never sends clients to storage.",
-      }),
       hasContent: t({
         id: "object-storage.has-content",
         message:
@@ -161,13 +147,34 @@ export function useStorageMessages() {
         comment:
           "Option of the authentication field: Kurra reaches a Google Cloud Storage bucket by acting as a service account, with no key stored. Google is a product name.",
       }),
-      authModeHelp: t({
-        id: "object-storage.auth-mode-help",
-        message:
-          "Assuming a role reaches a bucket in your AWS account without a long-lived key. An access key reaches AWS or any S3-compatible storage, such as MinIO or RustFS. A Google service account reaches a Google Cloud Storage bucket without a key.",
-        comment:
-          "Helper text of the authentication field. AWS, S3 and Google Cloud Storage are product and protocol names and stay as written.",
-      }),
+      authModeHelp: (mode: BucketAuthMode) => {
+        switch (mode) {
+          case "assume_role":
+            return t({
+              id: "object-storage.auth-mode-help-assume-role",
+              message:
+                "For an Amazon S3 bucket in your AWS account. Kurra assumes a role you create, so no long-lived key is stored.",
+              comment:
+                "Helper text of the authentication field when assume an AWS role is picked. Amazon S3 and AWS are product names.",
+            });
+          case "static":
+            return t({
+              id: "object-storage.auth-mode-help-static",
+              message:
+                "For Amazon S3 or any S3-compatible storage, such as MinIO or RustFS. Kurra stores the key and secret.",
+              comment:
+                "Helper text of the authentication field when access key is picked. Amazon S3, MinIO and RustFS are product names.",
+            });
+          default:
+            return t({
+              id: "object-storage.auth-mode-help-gcp",
+              message:
+                "For a Google Cloud Storage bucket. Kurra acts as a service account you grant it, so no key is stored.",
+              comment:
+                "Helper text of the authentication field when Google service account is picked. Google Cloud Storage is a product name.",
+            });
+        }
+      },
       serviceAccountLabel: t({
         id: "object-storage.service-account-label",
         message: "Service account",
@@ -177,7 +184,7 @@ export function useStorageMessages() {
       serviceAccountHelp: t({
         id: "object-storage.service-account-help",
         message:
-          "The Google service account Kurra acts as, such as kurra-storage@my-project.iam.gserviceaccount.com. Run the setup commands beside the form before you save.",
+          "The service account Kurra uses to reach the bucket, such as kurra-storage@my-project.iam.gserviceaccount.com.",
         comment:
           "Helper text of the service account field. The email is an example and stays as written.",
       }),
@@ -197,26 +204,26 @@ export function useStorageMessages() {
       gcpSetupDescription: t({
         id: "object-storage.gcp-setup-description",
         message:
-          "Run these commands as someone who administers the bucket and the service account, then save. Kurra refuses the bucket until the claim object is in it: only the bucket's owner can write it, so it proves the bucket is this tenant's.",
+          "Run these commands before you save. They let Kurra act as the service account, give the service account access to the bucket, and upload a small file that proves you control the bucket.",
         comment:
-          "Description of the Google Cloud setup panel before the bucket is saved. A claim object is a small file holding the tenant's ID.",
+          "Description of the Google Cloud setup panel before the bucket is saved. The small file holds the tenant's ID.",
       }),
       gcpSetupSavedDescription: t({
         id: "object-storage.gcp-setup-saved-description",
         message:
-          "The grants and the claim object this bucket uses. Keep them in place: without them Kurra can't reach the bucket.",
+          "The commands this bucket was set up with. Keep these grants and the uploaded file in place, or Kurra loses access to the bucket.",
         comment:
           "Description of the Google Cloud setup panel once the bucket is saved.",
       }),
       gcpSetupGet: t({
         id: "object-storage.gcp-setup-get",
-        message: "Get the setup commands",
+        message: "Show setup commands",
         comment:
           "Button that asks the server for the setup commands for the bucket and service account in the form. Changes nothing.",
       }),
       gcpSetupNeedsFields: t({
         id: "object-storage.gcp-setup-needs-fields",
-        message: "Enter the bucket and a service account in the form first",
+        message: "Enter the bucket and service account first",
         comment: "Why the get setup commands button is unavailable.",
       }),
       gcpSetupFailed: (reason: string) =>
@@ -584,8 +591,7 @@ export function useStorageMessages() {
       }),
       testDescription: t({
         id: "object-storage.test-description",
-        message:
-          "Checks the saved configuration, not what is in the form. Save your changes first.",
+        message: "Tests the saved configuration. Save any changes first.",
         comment: "Description of the test connection panel.",
       }),
       testAction: t({
@@ -600,68 +606,55 @@ export function useStorageMessages() {
           comment:
             "Error when the test itself fails. The placeholder is a sentence that says why and what to do.",
         }),
-      testEndpointTitle: t({
-        id: "object-storage.test-endpoint-title",
-        message: "Storage endpoint",
+      testConnectionTitle: t({
+        id: "object-storage.test-connection-title",
+        message: "Connection",
         comment:
           "Heading of the first test result: whether Kurra can reach its bucket.",
       }),
-      testEndpointOk: t({
-        id: "object-storage.test-endpoint-ok",
-        message: "Kurra can connect to the configured storage bucket.",
+      testConnectionOk: t({
+        id: "object-storage.test-connection-ok",
+        message: "Kurra can reach the bucket.",
         comment:
           "Test result when Kurra reached the bucket. Kurra is the product name and stays untranslated.",
       }),
-      testEndpointFailed: t({
-        id: "object-storage.test-endpoint-failed",
-        message: "Kurra couldn't reach the bucket.",
+      testConnectionFailed: t({
+        id: "object-storage.test-connection-failed",
+        message: "Kurra can't reach the bucket.",
         comment:
           "Test result when Kurra could not reach the bucket. A reason from the server follows it.",
       }),
-      testPublicTitle: t({
-        id: "object-storage.test-public-title",
-        message: "Public endpoint",
+      testRedirectTitle: t({
+        id: "object-storage.test-redirect-title",
+        message: "Redirect to storage",
         comment:
-          "Heading of the second test result: whether a signed link works for clients.",
+          "Heading of the second test result: whether registries can send clients to download from storage directly. Same term as the delivery setting on the registry pages.",
       }),
-      testPublicHost: (host: string) =>
-        t({
-          id: "object-storage.test-public-host",
-          message: `Signed links are made for ${host}.`,
-          comment:
-            "Line in the public endpoint test result. The placeholder is a host name.",
-        }),
-      testPublicStatus: (status: PublicEndpointStatus) => {
-        switch (status) {
-          case "signed":
-            return t({
-              id: "object-storage.test-status-signed",
-              message: "Test link signed",
-              comment:
-                "Result of the public endpoint check: Kurra made a signed test link but did not open it, because clients may reach storage over a network Kurra can't.",
-            });
-          case "not_checked":
-            return t({
-              id: "object-storage.test-status-not-checked",
-              message: "Not checked",
-              comment:
-                "Result of the public endpoint check: it didn't run because the storage endpoint check failed first.",
-            });
-          case "cannot_presign":
-            return t({
-              id: "object-storage.test-status-cannot-presign",
-              message: "No public endpoint",
-              comment:
-                "Result of the public endpoint check: the bucket has no public endpoint, so Kurra signs no links for it.",
-            });
-          default:
-            return t({
-              id: "object-storage.test-status-error",
-              message: "Check failed",
-              comment: "Result of the public endpoint check.",
-            });
-        }
-      },
+      testRedirectSupported: t({
+        id: "object-storage.test-redirect-supported",
+        message: "Supported",
+        comment:
+          "Test result: registries can redirect downloads to this storage.",
+      }),
+      testRedirectUnsupported: t({
+        id: "object-storage.test-redirect-unsupported",
+        message: "Not supported",
+        comment:
+          "Test result: registries can't redirect downloads to this storage, so downloads go through Kurra.",
+      }),
+      testRedirectAddEndpoint: t({
+        id: "object-storage.test-redirect-add-endpoint",
+        message:
+          "Add a public endpoint so registries can redirect downloads to storage. Until then, downloads go through Kurra.",
+        comment:
+          "Line under the not supported result. The public endpoint is the address clients reach storage at.",
+      }),
+      testProbeFailed: t({
+        id: "object-storage.test-probe-failed",
+        message: "Kurra couldn't sign a test link. Test again.",
+        comment:
+          "Line under the supported result when no curl command could be made.",
+      }),
       testCurlLabel: t({
         id: "object-storage.test-curl-label",
         message: "curl command",
@@ -671,27 +664,9 @@ export function useStorageMessages() {
       testCurlNote: t({
         id: "object-storage.test-curl-note",
         message:
-          "Run this command from a client network. A 200 means clients can reach the storage medium. Anyone who has the link can download a small test file from the bucket until it expires.",
+          "To check that clients can download from storage, run this from a client network. It prints 200 when they can. SignatureDoesNotMatch means a proxy in front of storage is changing the Host header or the path.",
         comment:
-          "Note under the curl command. 200 is an HTTP status code and stays as written.",
-      }),
-      testCurlExpires: t({
-        id: "object-storage.test-curl-expires",
-        message:
-          "The link in this command expires a few minutes after the test. Click test connection again for a new one.",
-        comment:
-          "Note under the curl command about how long the link in it works.",
-      }),
-      testCanPresign: t({
-        id: "object-storage.test-can-presign",
-        message: "This storage medium supports pre-signed download links.",
-        comment: "Line in the test result.",
-      }),
-      testCannotPresign: t({
-        id: "object-storage.test-cannot-presign",
-        message:
-          "This bucket has no public endpoint, so Kurra signs no links for it.",
-        comment: "Line in the test result.",
+          "Note above the curl command. 200 is an HTTP status code, SignatureDoesNotMatch an error code and Host a header name; all stay as written.",
       }),
 
       // Remove.

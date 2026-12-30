@@ -106,12 +106,12 @@ func TestTester_Test_EndpointChecks(t *testing.T) {
 		if store.Len() != 0 {
 			t.Fatal("a marker was written into a bucket that failed its check")
 		}
-		if res.Public.Status != PublicNotChecked {
-			t.Fatalf("public status = %q, want not_checked", res.Public.Status)
+		if res.Probe != nil {
+			t.Fatalf("probe = %+v, want none", res.Probe)
 		}
 	})
 
-	t.Run("a store that cannot be built is reported and leaves the public check unrun", func(t *testing.T) {
+	t.Run("a store that cannot be built is reported and signs no probe", func(t *testing.T) {
 		wantErr := errors.New("this deployment cannot assume AWS roles")
 		restore := newStore
 		t.Cleanup(func() { newStore = restore })
@@ -119,7 +119,7 @@ func TestTester_Test_EndpointChecks(t *testing.T) {
 			return nil, wantErr
 		}
 		res := newTestTester().Test(ctx, "t1", testBucket)
-		if !errors.Is(res.EndpointErr, wantErr) || res.Public.Status != PublicNotChecked || res.CanPresign {
+		if !errors.Is(res.EndpointErr, wantErr) || res.Probe != nil || res.CanPresign {
 			t.Fatalf("result = %+v", res)
 		}
 	})
@@ -178,8 +178,8 @@ func TestTester_Test_EndpointChecks(t *testing.T) {
 		if owner, _, _ := ReadMarker(ctx, store); owner != "someone-else" {
 			t.Fatalf("marker is now %q: another tenant's marker was overwritten", owner)
 		}
-		if res.Public.Status != PublicNotChecked || len(store.presigns) != 0 {
-			t.Fatalf("a bucket that belongs to another tenant got a probe URL: %+v", res.Public)
+		if res.Probe != nil || len(store.presigns) != 0 {
+			t.Fatalf("a bucket that belongs to another tenant got a probe URL: %+v", res.Probe)
 		}
 	})
 
@@ -209,14 +209,14 @@ func TestTester_Test_EndpointChecks(t *testing.T) {
 		}
 	})
 
-	t.Run("a store that cannot presign has no public check", func(t *testing.T) {
+	t.Run("a store that cannot presign has no probe", func(t *testing.T) {
 		useStore(t, memstore.New())
 		res := newTestTester().Test(ctx, "t1", testBucket)
 		if res.EndpointErr != nil {
 			t.Fatalf("EndpointErr = %v", res.EndpointErr)
 		}
-		if res.CanPresign || res.Public.Status != PublicCannotPresign {
-			t.Fatalf("CanPresign = %v, public = %q; want false, cannot_presign", res.CanPresign, res.Public.Status)
+		if res.CanPresign || res.Probe != nil || res.ProbeErr != nil {
+			t.Fatalf("result = %+v; want no presign and no probe", res)
 		}
 	})
 }
@@ -231,10 +231,10 @@ func TestTester_Test_PublicCheck(t *testing.T) {
 		if res.EndpointErr != nil || !res.CanPresign {
 			t.Fatalf("EndpointErr = %v, CanPresign = %v", res.EndpointErr, res.CanPresign)
 		}
-		if res.Public.Status != PublicSigned || res.Public.Host != "storage.example.com" || res.Public.ProbeURL != store.probeURL {
-			t.Fatalf("public = %+v", res.Public)
+		if res.Probe == nil || res.Probe.Host != "storage.example.com" || res.Probe.URL != store.probeURL {
+			t.Fatalf("probe = %+v", res.Probe)
 		}
-		if d := time.Until(res.Public.ProbeExpiresAt); d <= 0 || d > ProbeTTL {
+		if d := time.Until(res.Probe.ExpiresAt); d <= 0 || d > ProbeTTL {
 			t.Fatalf("ProbeExpiresAt in %v, want within ProbeTTL", d)
 		}
 		if len(store.presigns) != 1 || store.presigns[0].TTL != ProbeTTL || store.presigns[0].ResponseContentType != "text/plain" {
@@ -252,8 +252,8 @@ func TestTester_Test_PublicCheck(t *testing.T) {
 		useStore(t, newProbeStore(srv.URL+"/probe"))
 
 		res := newTestTester().Test(ctx, "tenant-1", testBucket)
-		if res.Public.Status != PublicSigned {
-			t.Fatalf("status = %q, want signed", res.Public.Status)
+		if res.Probe == nil {
+			t.Fatal("no probe signed")
 		}
 		if n := hits.Load(); n != 0 {
 			t.Fatalf("the public endpoint was requested %d times", n)
@@ -263,18 +263,18 @@ func TestTester_Test_PublicCheck(t *testing.T) {
 	t.Run("an unresolvable public host does not change the result", func(t *testing.T) {
 		useStore(t, newProbeStore("https://kurra-no-such-host.invalid/probe"))
 		res := newTestTester().Test(ctx, "tenant-1", testBucket)
-		if res.EndpointErr != nil || res.Public.Status != PublicSigned {
-			t.Fatalf("EndpointErr = %v, public = %+v", res.EndpointErr, res.Public)
+		if res.EndpointErr != nil || res.Probe == nil {
+			t.Fatalf("EndpointErr = %v, probe = %+v", res.EndpointErr, res.Probe)
 		}
 	})
 
-	t.Run("a failure to sign is an error with no probe URL", func(t *testing.T) {
+	t.Run("a failure to sign is an error with no probe", func(t *testing.T) {
 		store := newProbeStore("http://127.0.0.1:1/never-signed")
 		store.presignErr = errors.New("no credentials")
 		useStore(t, store)
 		res := newTestTester().Test(ctx, "tenant-1", testBucket)
-		if res.Public.Status != PublicError || res.Public.Detail != "presign failed" || res.Public.ProbeURL != "" {
-			t.Fatalf("public = %+v", res.Public)
+		if !errors.Is(res.ProbeErr, store.presignErr) || res.Probe != nil || !res.CanPresign {
+			t.Fatalf("result = %+v", res)
 		}
 	})
 }

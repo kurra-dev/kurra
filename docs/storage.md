@@ -76,12 +76,13 @@ request:
 
 - **Endpoint** (`ok`, `reason`): kurra assumes the role (for `assume_role`), checks the bucket exists, reads it, and
   checks the bucket's ownership marker (below), writing it on the first success.
-- **Public endpoint** (`public_endpoint`): kurra presigns a `GET` of the marker for the public endpoint and does not
-  request it. `status` is `signed`, `error` (signing failed), `not_checked` (the endpoint check failed first) or
-  `cannot_presign` (the bucket has no public endpoint).
-- It returns `probe_url`, a presigned URL valid for a few minutes, and `curl_command`, which prints the HTTP status of
-  fetching it. Run the command from a client network: `200` proves clients can download from storage. The probe URL is
-  a credential for that one small object; share it only with whoever runs the check.
+- **Redirects** (`can_presign`): whether the storage can sign download URLs, which registries need to redirect
+  downloads to storage. An S3-compatible bucket needs a public endpoint for it.
+- **Probe** (`probe`): when the endpoint check passes and `can_presign` is true, kurra presigns a `GET` of the marker
+  for the public endpoint and does not request it. `probe.url` is valid until `probe.expires_at`, a few minutes;
+  `probe.curl_command` prints the HTTP status of fetching it. Run the command from a client network: `200` proves
+  clients can download from storage. The URL is a credential for that one small object; share it only with whoever
+  runs the check. `probe` is absent when signing failed.
 
 ## One bucket per tenant
 

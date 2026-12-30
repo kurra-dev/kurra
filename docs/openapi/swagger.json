@@ -6334,7 +6334,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `bucket:test` permission on `tenant_id`. Checks the saved config, never client-supplied values.\nThe endpoint check (ok, reason) reaches the bucket through its endpoint (assuming the role first for\nassume_role), reads it, and checks the bucket's ownership marker, writing it on the first success. The\npublic-endpoint check presigns a GET of that marker for the public endpoint (status signed) but never fetches\nit: the network between clients and storage is not kurra's to judge. Run the returned curl command from a\nclient network to check it. Failures are reported in the body, not as an HTTP error status.",
+                "description": "Requires the `bucket:test` permission on `tenant_id`. Checks the saved config, never client-supplied values.\nThe endpoint check (ok, reason) reaches the bucket through its endpoint (assuming the role first for\nassume_role), reads it, and checks the bucket's ownership marker, writing it on the first success. When\nthat passes and can_presign is true, probe holds a GET of that marker presigned for the public endpoint, which\nkurra never fetches: the network between clients and storage is not kurra's to judge. Run its curl command\nfrom a client network to check it. Failures are reported in the body, not as an HTTP error status.",
                 "produces": [
                     "application/json"
                 ],
@@ -26086,27 +26086,47 @@
                 "AuthModeGCPServiceAccount"
             ]
         },
+        "BucketConnectionProbe": {
+            "type": "object",
+            "required": [
+                "curl_command",
+                "expires_at",
+                "url"
+            ],
+            "properties": {
+                "curl_command": {
+                    "description": "CurlCommand fetches URL and prints the HTTP status.",
+                    "type": "string"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "url": {
+                    "description": "URL is a presigned GET of a small object in the bucket, valid until\nExpiresAt; it answers 200 from any network that can reach storage. A\nbearer URL: share it only with whoever runs the check.",
+                    "type": "string"
+                }
+            }
+        },
         "BucketConnectionTestResult": {
             "type": "object",
             "required": [
                 "can_presign",
-                "ok",
-                "public_endpoint"
+                "ok"
             ],
             "properties": {
                 "can_presign": {
-                    "description": "CanPresign reports whether this storage can mint presigned URLs.",
+                    "description": "CanPresign reports whether this storage can sign download URLs, which\nregistries need to redirect downloads to storage.",
                     "type": "boolean"
                 },
                 "ok": {
                     "description": "OK and Reason are the endpoint check: kurra reached the bucket through\nits endpoint, read it, and the bucket's ownership marker is this\ntenant's.",
                     "type": "boolean"
                 },
-                "public_endpoint": {
-                    "description": "PublicEndpoint is the public-endpoint check.",
+                "probe": {
+                    "description": "Probe is present when a download URL was signed for the public endpoint.",
                     "allOf": [
                         {
-                            "$ref": "#/definitions/BucketPublicEndpointCheck"
+                            "$ref": "#/definitions/BucketConnectionProbe"
                         }
                     ]
                 },
@@ -26114,57 +26134,6 @@
                     "type": "string"
                 }
             }
-        },
-        "BucketPublicEndpointCheck": {
-            "type": "object",
-            "required": [
-                "message",
-                "status"
-            ],
-            "properties": {
-                "curl_command": {
-                    "description": "CurlCommand fetches ProbeURL and prints the HTTP status; 200 means\nstorage is reachable from where it runs.",
-                    "type": "string"
-                },
-                "host": {
-                    "description": "Host is the host presigned URLs are signed for.",
-                    "type": "string"
-                },
-                "message": {
-                    "description": "Message explains Status in a sentence.",
-                    "type": "string"
-                },
-                "probe_expires_at": {
-                    "type": "string"
-                },
-                "probe_url": {
-                    "description": "ProbeURL is a presigned GET of a small object in the bucket, valid\nuntil ProbeExpiresAt; it answers 200 from any network that can reach\nstorage. A bearer URL: share it only with whoever runs the check.",
-                    "type": "string"
-                },
-                "status": {
-                    "description": "Status is signed, error (signing failed), not_checked (the endpoint\ncheck failed first) or cannot_presign.",
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/BucketPublicEndpointStatus"
-                        }
-                    ]
-                }
-            }
-        },
-        "BucketPublicEndpointStatus": {
-            "type": "string",
-            "enum": [
-                "signed",
-                "error",
-                "not_checked",
-                "cannot_presign"
-            ],
-            "x-enum-varnames": [
-                "PublicSigned",
-                "PublicError",
-                "PublicNotChecked",
-                "PublicCannotPresign"
-            ]
         },
         "CargoAdminResult": {
             "type": "object",

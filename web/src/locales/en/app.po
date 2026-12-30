@@ -8915,11 +8915,23 @@ msgstr "Assume an AWS role"
 msgid "object-storage.auth-mode-gcp"
 msgstr "Google service account"
 
-#. Helper text of the authentication field. AWS, S3 and Google Cloud Storage are product and protocol names and stay as written.
+#. Helper text of the authentication field when assume an AWS role is picked. Amazon S3 and AWS are product names.
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts
-msgid "object-storage.auth-mode-help"
-msgstr "Assuming a role reaches a bucket in your AWS account without a long-lived key. An access key reaches AWS or any S3-compatible storage, such as MinIO or RustFS."
+msgid "object-storage.auth-mode-help-assume-role"
+msgstr "For an Amazon S3 bucket in your AWS account. Kurra assumes a role you create, so no long-lived key is stored."
+
+#. Helper text of the authentication field when Google service account is picked. Google Cloud Storage is a product name.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.auth-mode-help-gcp"
+msgstr "For a Google Cloud Storage bucket. Kurra acts as a service account you grant it, so no key is stored."
+
+#. Helper text of the authentication field when access key is picked. Amazon S3, MinIO and RustFS are product names.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.auth-mode-help-static"
+msgstr "For Amazon S3 or any S3-compatible storage, such as MinIO or RustFS. Kurra stores the key and secret."
 
 #. Label of the field that picks how Kurra signs in to the bucket.
 #. js-lingui-explicit-id
@@ -8962,18 +8974,6 @@ msgstr "Bucket policy"
 #: src/app/screens/storage/storage.messages.ts
 msgid "object-storage.bucket-required"
 msgstr "Enter a bucket name."
-
-#. Status line on the Object storage page. The public endpoint is the address clients reach storage at. Redirect delivery sends clients to download from storage.
-#. js-lingui-explicit-id
-#: src/app/screens/storage/storage.messages.ts
-msgid "object-storage.can-presign"
-msgstr "This storage can create presigned URLs, so registries can use redirect delivery."
-
-#. Status line on the Object storage page. The public endpoint is the address clients reach storage at; without it Kurra never sends clients to storage.
-#. js-lingui-explicit-id
-#: src/app/screens/storage/storage.messages.ts
-msgid "object-storage.cannot-presign"
-msgstr "This storage can't create presigned URLs, so registries can only stream downloads through Kurra."
 
 #. Helper text of the network ranges field. The range is an example in CIDR notation and stays as written.
 #. js-lingui-explicit-id
@@ -9071,7 +9071,7 @@ msgstr "Use path-style addresses"
 msgid "object-storage.gcp-setup-commands-label"
 msgstr "Setup commands"
 
-#. Description of the Google Cloud setup panel before the bucket is saved. A claim object is a small file holding the tenant's ID.
+#. Description of the Google Cloud setup panel before the bucket is saved. The small file holds the tenant's ID.
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts
 msgid "object-storage.gcp-setup-description"
@@ -9485,23 +9485,23 @@ msgstr "AWS policies for the switch"
 msgid "object-storage.test-action"
 msgstr "Test connection"
 
-#. Line in the test result.
+#. Test result when Kurra could not reach the bucket. A reason from the server follows it.
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts
-msgid "object-storage.test-can-presign"
-msgstr "This storage medium supports pre-signed download links."
+msgid "object-storage.test-connection-failed"
+msgstr "Kurra can't reach the bucket."
 
-#. Line in the test result.
+#. Test result when Kurra reached the bucket. Kurra is the product name and stays untranslated.
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts
-msgid "object-storage.test-cannot-presign"
-msgstr "This storage can't create signed links."
+msgid "object-storage.test-connection-ok"
+msgstr "Kurra can reach the bucket."
 
-#. Note under the curl command about how long the link in it works.
+#. Heading of the first test result: whether Kurra can reach its bucket.
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts
-msgid "object-storage.test-curl-expires"
-msgstr "The link in this command expires a few minutes after the test. Click test connection again for a new one."
+msgid "object-storage.test-connection-title"
+msgstr "Connection"
 
 #. Note under the curl command. The placeholder slot is the time the link in the command expires, a few minutes after the test.
 #. js-lingui-explicit-id
@@ -9515,7 +9515,7 @@ msgstr "The link in this command expires a few minutes after the test, at <0/>. 
 msgid "object-storage.test-curl-label"
 msgstr "curl command"
 
-#. Note under the curl command. 200 is an HTTP status code and stays as written.
+#. Note above the curl command. 200 is an HTTP status code, SignatureDoesNotMatch an error code and Host a header name; all stay as written.
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts
 msgid "object-storage.test-curl-note"
@@ -9527,65 +9527,41 @@ msgstr "Run this command from a client network. A 200 means clients can reach th
 msgid "object-storage.test-description"
 msgstr "Checks the saved configuration, not what is in the form. Save your changes first."
 
-#. Test result when Kurra could not reach the bucket. A reason from the server follows it.
-#. js-lingui-explicit-id
-#: src/app/screens/storage/storage.messages.ts
-msgid "object-storage.test-endpoint-failed"
-msgstr "Kurra couldn't reach the bucket."
-
-#. Test result when Kurra reached the bucket. Kurra is the product name and stays untranslated.
-#. js-lingui-explicit-id
-#: src/app/screens/storage/storage.messages.ts
-msgid "object-storage.test-endpoint-ok"
-msgstr "Kurra can connect to the configured storage bucket."
-
-#. Heading of the first test result: whether Kurra can reach its bucket.
-#. js-lingui-explicit-id
-#: src/app/screens/storage/storage.messages.ts
-msgid "object-storage.test-endpoint-title"
-msgstr "Storage endpoint"
-
 #. Error when the test itself fails. The placeholder is a sentence that says why and what to do.
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts
 msgid "object-storage.test-failed"
 msgstr "Couldn't run the test. {reason}"
 
-#. Line in the public endpoint test result. The placeholder is a host name.
+#. Line under the supported result when no curl command could be made.
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts
-msgid "object-storage.test-public-host"
-msgstr "Signed links are made for {host}."
+msgid "object-storage.test-probe-failed"
+msgstr "Kurra couldn't sign a test link. Test again."
 
-#. Heading of the second test result: whether a signed link works for clients.
+#. Line under the not supported result. The public endpoint is the address clients reach storage at.
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts
-msgid "object-storage.test-public-title"
-msgstr "Public endpoint"
+msgid "object-storage.test-redirect-add-endpoint"
+msgstr "Add a public endpoint so registries can redirect downloads to storage. Until then, downloads go through Kurra."
 
-#. Result of the public endpoint check: the bucket has no public endpoint, so Kurra signs no links for it.
+#. Test result: registries can redirect downloads to this storage.
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts
-msgid "object-storage.test-status-cannot-presign"
-msgstr "Can't create signed links"
+msgid "object-storage.test-redirect-supported"
+msgstr "Supported"
 
-#. Result of the public endpoint check.
+#. Heading of the second test result: whether registries can send clients to download from storage directly. Same term as the delivery setting on the registry pages.
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts
-msgid "object-storage.test-status-error"
-msgstr "Check failed"
+msgid "object-storage.test-redirect-title"
+msgstr "Redirect to storage"
 
-#. Result of the public endpoint check: it didn't run because the storage endpoint check failed first.
+#. Test result: registries can't redirect downloads to this storage, so downloads go through Kurra.
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts
-msgid "object-storage.test-status-not-checked"
-msgstr "Not checked"
-
-#. Result of the public endpoint check: Kurra made a signed test link but did not open it, because clients may reach storage over a network Kurra can't.
-#. js-lingui-explicit-id
-#: src/app/screens/storage/storage.messages.ts
-msgid "object-storage.test-status-signed"
-msgstr "Test link signed"
+msgid "object-storage.test-redirect-unsupported"
+msgstr "Not supported"
 
 #. Heading of the panel that tests the saved object storage.
 #. js-lingui-explicit-id

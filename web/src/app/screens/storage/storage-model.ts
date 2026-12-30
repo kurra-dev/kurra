@@ -1,7 +1,5 @@
 // Rules for the Object storage form, and the bucket policy the page shows (internal/api/bucket.go). The server stays the
 // authority: these only catch a mistake before the request, and warn about what the server alone can decide.
-import type { PublicEndpointStatus } from "../../lib/types-storage";
-
 export type StoragePublicEndpointProblem =
   "invalid" | "credentials" | "path" | "scheme" | null;
 
@@ -147,7 +145,3 @@ export function parseMaxAge(raw: string): number | "invalid" | undefined {
   const n = Number(value);
   return n >= 1 ? n : "invalid";
 }
-
-/** Whether the public endpoint check made its signed test link. */
-export const publicCheckPassed = (status: PublicEndpointStatus) =>
-  status === "signed";

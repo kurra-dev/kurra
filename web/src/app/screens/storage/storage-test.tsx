@@ -17,9 +17,8 @@ import { Timestamp } from "../../lib/timestamp";
 import { useStorageMessages } from "./storage.messages";
 
 /**
- * Tests the saved configuration and shows both answers: whether kurra reaches the bucket through its endpoint, and the signed
- * test link for the public endpoint, which kurra does not open itself: a curl command checks it from a client network. The
- * probe link is a bearer URL that expires within minutes, so the result is kept only in this panel.
+ * Tests the saved configuration: whether kurra reaches the bucket, and whether registries can redirect downloads to it. The
+ * signed link in the curl command is a bearer URL that expires within minutes, so the result is kept only in this panel.
  */
 export function StorageTest({
   tenantId,
@@ -34,7 +33,7 @@ export function StorageTest({
   const describe = useApiErrorCopy();
   const test = useTestBucket(tenantId);
   const result = test.data;
-  const check = result?.public_endpoint;
+  const probe = result?.probe;
   return (
     <Panel aria-label={t.testTitle} data-slot="storage-test">
       <PanelHeader>
@@ -59,83 +58,74 @@ export function StorageTest({
               {t.testFailed(describe(test.error).reason)}
             </InlineAlert>
           ) : null}
-          {result && check ? (
-            <>
-              <section
-                className="grid gap-1"
-                aria-labelledby="storage-test-endpoint"
+          {result ? (
+            <section
+              className="grid gap-1"
+              aria-labelledby="storage-test-connection"
+            >
+              <h3
+                id="storage-test-connection"
+                className="m-0 text-body-strong text-fg-default"
               >
-                <h3
-                  id="storage-test-endpoint"
-                  className="m-0 text-body-strong text-fg-default"
-                >
-                  {t.testEndpointTitle}
-                </h3>
-                <p className="m-0 text-body text-fg-default">
-                  {result.ok ? t.testEndpointOk : t.testEndpointFailed}
-                </p>
-                {!result.ok && result.reason ? (
-                  <p className="m-0 text-small text-fg-muted">
-                    {result.reason}
-                  </p>
-                ) : null}
+                {t.testConnectionTitle}
+              </h3>
+              <p className="m-0 text-body text-fg-default">
+                {result.ok ? t.testConnectionOk : t.testConnectionFailed}
+              </p>
+              {!result.ok && result.reason ? (
+                <p className="m-0 text-small text-fg-muted">{result.reason}</p>
+              ) : null}
+            </section>
+          ) : null}
+          {/* Redirects only matter once kurra reaches the bucket. */}
+          {result?.ok ? (
+            <section
+              className="grid gap-2"
+              aria-labelledby="storage-test-redirect"
+            >
+              <h3
+                id="storage-test-redirect"
+                className="m-0 text-body-strong text-fg-default"
+              >
+                {t.testRedirectTitle}
+              </h3>
+              <p className="m-0 text-body text-fg-default">
+                {result.can_presign
+                  ? t.testRedirectSupported
+                  : t.testRedirectUnsupported}
+              </p>
+              {!result.can_presign ? (
                 <p className="m-0 text-small text-fg-muted">
-                  {result.can_presign ? t.testCanPresign : t.testCannotPresign}
+                  {t.testRedirectAddEndpoint}
                 </p>
-              </section>
-
-              <section
-                className="grid gap-2"
-                aria-labelledby="storage-test-public"
-              >
-                <h3
-                  id="storage-test-public"
-                  className="m-0 text-body-strong text-fg-default"
-                >
-                  {t.testPublicTitle}
-                </h3>
-                <p className="m-0 text-body text-fg-default">
-                  {t.testPublicStatus(check.status)}
-                </p>
-                {check.host ? (
+              ) : probe ? (
+                <>
                   <p className="m-0 text-small text-fg-muted">
-                    {t.testPublicHost(check.host)}
+                    {t.testCurlNote}
                   </p>
-                ) : null}
-                <p className="m-0 text-small text-fg-muted">{check.message}</p>
-                {check.curl_command ? (
-                  <>
-                    <CodeBlock
-                      label={t.testCurlLabel}
-                      code={check.curl_command}
-                      language="shell"
-                      lineNumbers="off"
-                    />
-                    <p className="m-0 text-small text-fg-muted">
-                      {t.testCurlNote}
-                    </p>
-                    <p className="m-0 text-small text-fg-muted">
-                      {check.probe_expires_at ? (
-                        <Trans
-                          id="object-storage.test-curl-expires-at"
-                          comment="Note under the curl command. The placeholder slot is the time the link in the command expires, a few minutes after the test."
-                        >
-                          The link in this command expires a few minutes after
-                          the test, at{" "}
-                          <Timestamp
-                            iso={check.probe_expires_at}
-                            timeZone={zone}
-                          />
-                          . Click test connection again for a new one.
-                        </Trans>
-                      ) : (
-                        t.testCurlExpires
-                      )}
-                    </p>
-                  </>
-                ) : null}
-              </section>
-            </>
+                  <CodeBlock
+                    label={t.testCurlLabel}
+                    code={probe.curl_command}
+                    language="shell"
+                    lineNumbers="off"
+                  />
+                  <p className="m-0 text-small text-fg-muted">
+                    <Trans
+                      id="object-storage.test-curl-expires-at"
+                      comment="Note under the curl command. The placeholder slot is the time the link in the command expires, a few minutes after the test."
+                    >
+                      Anyone with this link can read a small test file until{" "}
+                      <Timestamp iso={probe.expires_at} timeZone={zone} />.
+                      Test again for a new link.
+                    </Trans>
+                  </p>
+                </>
+              ) : (
+                <p className="m-0 text-small text-fg-muted">
+                  {t.testProbeFailed}
+                </p>
+              )}
+            </section>
           ) : null}
         </div>
       </PanelBody>
