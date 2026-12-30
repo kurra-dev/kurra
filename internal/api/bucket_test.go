@@ -51,7 +51,7 @@ func (f *fakeBucketStore) SetBucket(ctx context.Context, tenantID string, params
 		TenantID: tenantID, Name: params.Bucket, Region: params.Region, AuthMode: params.AuthMode,
 		Endpoint: params.Endpoint, PublicEndpoint: params.PublicEndpoint, ForcePathStyle: params.ForcePathStyle,
 		AllowPrivateEndpoint: params.AllowPrivateEndpoint, RoleARN: params.RoleARN, ExternalID: externalID,
-		AccessKeyID: params.AccessKeyID,
+		AccessKeyID: params.AccessKeyID, ServiceAccount: params.ServiceAccount,
 	}
 	f.byTenant[tenantID] = b
 	f.secrets[tenantID] = params.SecretAccessKey
@@ -93,14 +93,21 @@ func (f *fakeBucketStore) BucketsNamed(ctx context.Context, name string) ([]buck
 type fakeBucketTester struct {
 	result    bucket.TestResult
 	markerErr error
+	claimErr  error
 
 	tested   bucket.ResolvedBucket
 	verified []bucket.ResolvedBucket
+	claimed  []bucket.ResolvedBucket
 }
 
 func (f *fakeBucketTester) Test(ctx context.Context, tenantID string, b bucket.ResolvedBucket) bucket.TestResult {
 	f.tested = b
 	return f.result
+}
+
+func (f *fakeBucketTester) VerifyClaim(ctx context.Context, tenantID string, b bucket.ResolvedBucket) error {
+	f.claimed = append(f.claimed, b)
+	return f.claimErr
 }
 
 func (f *fakeBucketTester) VerifyMarker(ctx context.Context, tenantID string, b bucket.ResolvedBucket) error {

@@ -14,6 +14,7 @@ func TestIdentity(t *testing.T) {
 		want     string
 	}{
 		{"no endpoint is AWS", AuthModeAssumeRole, "", "data", "aws/data"},
+		{"a GCS bucket is GCS's global namespace", AuthModeGCPServiceAccount, "", "data", "gcs/data"},
 		{"AWS bucket reached with static keys is AWS too", AuthModeStatic, "", "data", "aws/data"},
 		{"the global S3 endpoint", AuthModeStatic, "https://s3.amazonaws.com", "data", "aws/data"},
 		{"a regional S3 endpoint", AuthModeStatic, "https://s3.eu-west-2.amazonaws.com", "data", "aws/data"},

@@ -60,6 +60,35 @@ images.
 | `KIND_CLUSTER` | `kurra-kind` | cluster name; another name keeps its state in `.work-<name>` |
 | `KIND_ENV_FILE` | `.env` | the `.env` whose GitHub/SSO/telemetry settings are passed on |
 | `KIND_OSV_SYNC` | empty | `1` turns the OSV advisory sync on and raises kurra's memory limit to 1.5 GiB for its first import |
+| `KIND_GCP_SERVICE_ACCOUNT`, `KIND_GCP_CREDENTIALS` | empty | kurra's own Google service account and a credentials file for it; together they turn on Google Cloud Storage buckets (see below) |
+
+### Google Cloud Storage buckets
+
+A real deployment signs kurra in to Google without a key (GKE Workload Identity, or a Workload Identity Federation
+file; see [docs/storage.md](../../docs/storage.md#google-cloud-storage)). kind has neither, so the stack takes a
+credentials file for kurra's own service account. Tenants still use no key: kurra impersonates their service accounts.
+
+The file can be your own gcloud login acting as kurra's service account, which needs no service account key (new Google
+Cloud organizations refuse keys by default, `constraints/iam.disableServiceAccountKeyCreation`):
+
+```sh
+gcloud services enable storage.googleapis.com iamcredentials.googleapis.com
+gcloud iam service-accounts create kurra-dev
+gcloud iam service-accounts add-iam-policy-binding kurra-dev@PROJECT.iam.gserviceaccount.com \
+  --member=user:YOU@EXAMPLE.COM --role=roles/iam.serviceAccountTokenCreator
+# Writes ~/.config/gcloud/application_default_credentials.json, replacing your own; run a plain
+# `gcloud auth application-default login` afterwards to put yours back.
+gcloud auth application-default login --impersonate-service-account=kurra-dev@PROJECT.iam.gserviceaccount.com
+cp ~/.config/gcloud/application_default_credentials.json deploy/kind/.work/gcp-credentials.json
+make dev-up EDITION=enterprise KIND_IDP=oidc \
+  KIND_GCP_SERVICE_ACCOUNT=kurra-dev@PROJECT.iam.gserviceaccount.com \
+  KIND_GCP_CREDENTIALS=deploy/kind/.work/gcp-credentials.json
+```
+
+A service account key file for `kurra-dev` works too, where keys are allowed. The file lands in Secret `kurra-gcp`; a
+`dev-up` without the two variables deletes it and turns the mode off. The file holds your gcloud refresh token: it lives
+only in `.work` and the cluster, and `gcloud auth application-default revoke` ends it. The bootstrap tenant already
+holds content on rustfs and can't move buckets, so try GCS on a second tenant.
 
 A second stack beside the first needs every port changed, for example
 `KIND_CLUSTER=two KIND_HTTP_PORT=8080 KIND_HTTPS_PORT=8443 KIND_PG_PORT=15432 KIND_S3_PORT=19000 KIND_VALKEY_PORT=16379 make dev-up`;

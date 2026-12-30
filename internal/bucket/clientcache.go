@@ -13,6 +13,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/kurra-dev/kurra/internal/storage"
+	gcsstore "github.com/kurra-dev/kurra/internal/storage/gcs"
 	s3store "github.com/kurra-dev/kurra/internal/storage/s3"
 )
 
@@ -69,6 +70,13 @@ type storeOptions struct {
 // reaches any S3-compatible endpoint with b's own stored access key.
 var newStore = func(ctx context.Context, stsSource STSSource, o storeOptions, b ResolvedBucket) (storage.Store, error) {
 	switch b.AuthMode {
+	case AuthModeGCPServiceAccount:
+		return gcsstore.New(ctx, gcsstore.Config{
+			Bucket:          b.Name,
+			ServiceAccount:  b.ServiceAccount,
+			ReadIdleTimeout: o.readIdle,
+			CommitPartSize:  o.partSize,
+		})
 	case AuthModeStatic:
 		return s3store.New(ctx, s3store.Config{
 			Bucket:          b.Name,
@@ -216,5 +224,5 @@ func closeIdle(s storage.Store) {
 
 func fingerprint(b ResolvedBucket) string {
 	return string(b.AuthMode) + "|" + b.Name + "|" + b.Region + "|" + b.Endpoint + "|" + b.PublicEndpoint + "|" + fmt.Sprint(b.ForcePathStyle) + "|" +
-		fmt.Sprint(b.AllowPrivateEndpoint) + "|" + b.RoleARN + "|" + b.ExternalID + "|" + b.AccessKeyID + "|" + b.SecretAccessKey
+		fmt.Sprint(b.AllowPrivateEndpoint) + "|" + b.RoleARN + "|" + b.ExternalID + "|" + b.AccessKeyID + "|" + b.SecretAccessKey + "|" + b.ServiceAccount
 }

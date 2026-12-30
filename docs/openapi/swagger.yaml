@@ -955,6 +955,12 @@ definitions:
         type: string
       force_path_style:
         type: boolean
+      gcp_setup:
+        allOf:
+        - $ref: '#/definitions/GCPBucketSetup'
+        description: |-
+          GCPSetup is auth_mode "gcp_service_account" only: the grants and claim
+          object the bucket needs.
       has_content:
         description: |-
           HasContent reports whether the tenant has stored anything. Once it
@@ -981,6 +987,11 @@ definitions:
           when `auth_mode` is "assume_role", and a static bucket has one so its
           trust policy can be written before switching.
         type: string
+      service_account:
+        description: |-
+          ServiceAccount applies only when auth_mode is "gcp_service_account":
+          the email of the tenant's Google service account kurra impersonates.
+        type: string
       tenant_id:
         type: string
       trust_policy:
@@ -999,10 +1010,12 @@ definitions:
     enum:
     - assume_role
     - static
+    - gcp_service_account
     type: string
     x-enum-varnames:
     - AuthModeAssumeRole
     - AuthModeStatic
+    - AuthModeGCPServiceAccount
   BucketConnectionTestResult:
     properties:
       can_presign:
@@ -2061,6 +2074,45 @@ definitions:
     required:
     - field
     - message
+    type: object
+  GCPBucketSetup:
+    properties:
+      claim_object:
+        description: ClaimObject is the object the tenant uploads, holding ClaimValue.
+        type: string
+      claim_value:
+        description: ClaimValue is this tenant's ID.
+        type: string
+      commands:
+        description: |-
+          Commands are gcloud commands that make both grants and upload the
+          claim object, run as someone who administers the bucket and the
+          service account.
+        items:
+          type: string
+        type: array
+      kurra_service_account:
+        description: |-
+          KurraServiceAccount is this deployment's own service account, which
+          needs Token Creator on service_account.
+        type: string
+    required:
+    - claim_object
+    - claim_value
+    - commands
+    - kurra_service_account
+    type: object
+  GCPBucketSetupRequest:
+    properties:
+      bucket:
+        description: Bucket is the Google Cloud Storage bucket's name.
+        type: string
+      service_account:
+        description: ServiceAccount is the tenant's service account email.
+        type: string
+    required:
+    - bucket
+    - service_account
     type: object
   GoModuleAdminRequest:
     properties:
@@ -4697,6 +4749,10 @@ definitions:
         type: string
       secret_access_key:
         description: AuthModeStatic; write-only, never returned, see bucketResponse
+        type: string
+      service_account:
+        description: AuthModeGCPServiceAccount; the tenant's Google service account
+          email
         type: string
     required:
     - auth_mode
@@ -11138,8 +11194,11 @@ paths:
         anything can be fetched, published or downloaded. auth_mode "assume_role" (real AWS, cross-account STS)
         returns the IAM trust policy and bucket policy documents the tenant pastes into their own AWS account, and
         requires this deployment to have an AWS role it can assume. auth_mode "static" reaches any S3-compatible
-        endpoint (RustFS, AWS) with a long-lived access key. `allow_private_endpoint` also needs the
-        `network_allowlist:write` permission, held by the owner organization role.
+        endpoint (RustFS, AWS) with a long-lived access key. auth_mode "gcp_service_account" reaches a Google
+        Cloud Storage bucket by impersonating service_account; it needs this deployment to have a Google service
+        account, and is refused (422) until the bucket holds the claim object POST .../bucket/gcp-setup describes.
+        `allow_private_endpoint` also needs the `network_allowlist:write` permission, held by the owner
+        organization role.
 
         public_endpoint is the address presigned URLs are signed for, when clients reach storage at a different
         address than kurra does. It must be https (unless the deployment allows http), have no path, query or
@@ -11245,6 +11304,48 @@ paths:
       security:
       - BearerAuth: []
       summary: Get the AWS policies for switching the tenant's bucket to a role
+      tags:
+      - storage
+  /api/v1/tenants/{tenant_id}/bucket/gcp-setup:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Requires the `bucket:write` permission on `tenant_id`. Returns the gcloud commands that let this
+        deployment's service account act as service_account, grant service_account access to the bucket, and
+        upload the claim object that proves the bucket is this tenant's. Run them, then PUT the bucket with
+        auth_mode "gcp_service_account". Changes nothing. Needs this deployment to have a Google service account.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Bucket and service account
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/GCPBucketSetupRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/GCPBucketSetup'
+        "400":
+          description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: bucket or service_account is invalid, or
+            this deployment has no Google service account'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get the setup steps for a Google Cloud Storage bucket
       tags:
       - storage
   /api/v1/tenants/{tenant_id}/bucket/test-connection:

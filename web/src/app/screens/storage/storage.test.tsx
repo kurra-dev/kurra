@@ -81,6 +81,32 @@ const staticKeys = (over: Partial<TenantBucket> = {}): TenantBucket => ({
   ...over,
 });
 
+const SA = "storage@acme-prod.iam.gserviceaccount.com";
+const GCP_COMMANDS = [
+  `gcloud iam service-accounts add-iam-policy-binding ${SA} --project=acme-prod --member=serviceAccount:kurra@kurra.iam.gserviceaccount.com --role=roles/iam.serviceAccountTokenCreator`,
+  `gcloud storage buckets add-iam-policy-binding gs://acme-kurra --member=serviceAccount:${SA} --role=roles/storage.objectUser`,
+  "printf '%s' 't1' | gcloud storage cp - gs://acme-kurra/.kurra/claim",
+];
+const gcpSetupOf = (bucket: string) => ({
+  kurra_service_account: "kurra@kurra.iam.gserviceaccount.com",
+  claim_object: `gs://${bucket}/.kurra/claim`,
+  claim_value: "t1",
+  commands: GCP_COMMANDS,
+});
+const gcpBucket = (over: Partial<TenantBucket> = {}): TenantBucket => ({
+  tenant_id: "t1",
+  bucket: "acme-kurra",
+  region: "",
+  auth_mode: "gcp_service_account",
+  service_account: SA,
+  external_id: "ext-1",
+  created_at: AT,
+  gcp_setup: gcpSetupOf("acme-kurra"),
+  can_presign: false,
+  has_content: false,
+  ...over,
+});
+
 const SECRET = "wJalrXUtnFEMI-s3cr3t-value";
 
 const failure = (
@@ -126,6 +152,10 @@ function stub(world: World) {
             bucket_policy: `{"Principal":"${role_arn}"}`,
           });
     }
+    if (url.pathname === "/api/v1/tenants/t1/bucket/gcp-setup") {
+      const { bucket } = JSON.parse(String(init?.body)) as { bucket: string };
+      return json(gcpSetupOf(bucket));
+    }
     if (url.pathname !== "/api/v1/tenants/t1/bucket") return json({}, 404);
     if (method === "PUT") {
       const refusal = world.put?.();
@@ -137,7 +167,9 @@ function stub(world: World) {
       world.bucket = {
         ...(body.auth_mode === "static"
           ? staticKeys(rest)
-          : assumeRole(rest)),
+          : body.auth_mode === "gcp_service_account"
+            ? gcpBucket(rest)
+            : assumeRole(rest)),
         has_content: world.bucket?.has_content ?? false,
       } as TenantBucket;
       return json(world.bucket);
@@ -583,6 +615,88 @@ describe("Object storage: addresses", () => {
   });
 });
 
+describe("Object storage: Google Cloud Storage", () => {
+  const SETUP = "/api/v1/tenants/t1/bucket/gcp-setup";
+  const openGCP = async (user: User) => {
+    const page = await form();
+    await user.click(within(page).getByRole("combobox", { name: /^Authentication/ }));
+    await user.click(await screen.findByRole("option", { name: "Google service account" }));
+    return page;
+  };
+  const panel = () => screen.getByRole("region", { name: "Google Cloud setup" });
+
+  it("asks only for the bucket and service account, gets the setup commands, then saves", async () => {
+    const fn = stub({ bucket: null });
+    const { user } = render();
+    const page = await openGCP(user);
+    expect(within(page).queryByLabelText(/^Region/)).toBeNull();
+    expect(within(page).queryByLabelText(/^Endpoint/)).toBeNull();
+    expect(within(panel()).getByRole("button", { name: "Get the setup commands" })).toHaveAttribute("aria-disabled", "true");
+
+    await type(user, page, /^Bucket/, "acme-kurra");
+    await type(user, page, /^Service account/, SA);
+    await user.click(within(panel()).getByRole("button", { name: "Get the setup commands" }));
+    await waitFor(() => expect(panel()).toHaveTextContent("gs://acme-kurra/.kurra/claim"));
+    expect(bodies(fn, "POST", SETUP)).toEqual([{ bucket: "acme-kurra", service_account: SA }]);
+    expect(bodies(fn, "PUT")).toEqual([]);
+
+    await user.click(within(page).getByRole("button", { name: "Save object storage" }));
+    await waitFor(() =>
+      expect(bodies(fn, "PUT")).toEqual([
+        { bucket: "acme-kurra", region: "", auth_mode: "gcp_service_account", service_account: SA },
+      ]),
+    );
+    await screen.findByText("Saved object storage");
+    await waitFor(() => expect(panel()).toHaveTextContent(/Keep them in place/));
+  });
+
+  it("drops commands got for another bucket than the one in the form", async () => {
+    stub({ bucket: null });
+    const { user } = render();
+    const page = await openGCP(user);
+    await type(user, page, /^Bucket/, "acme-kurra");
+    await type(user, page, /^Service account/, SA);
+    await user.click(within(panel()).getByRole("button", { name: "Get the setup commands" }));
+    await waitFor(() => expect(panel()).toHaveTextContent("gcloud"));
+    await user.type(within(page).getByLabelText(/^Bucket/), "-2");
+    expect(panel()).not.toHaveTextContent("gcloud");
+  });
+
+  it("refuses a service account that isn't a Google one before sending", async () => {
+    const fn = stub({ bucket: null });
+    const { user } = render();
+    const page = await openGCP(user);
+    await type(user, page, /^Bucket/, "acme-kurra");
+    await type(user, page, /^Service account/, "storage@example.com");
+    await user.click(within(page).getByRole("button", { name: "Save object storage" }));
+    await within(page).findByText("Enter a service account email that ends in .gserviceaccount.com.");
+    expect(bodies(fn, "PUT")).toEqual([]);
+  });
+
+  it("shows the server's claim refusal on the bucket field", async () => {
+    const claim = "The bucket has no claim object. Upload .kurra/claim holding this tenant's ID.";
+    stub({
+      bucket: null,
+      put: () => failure(422, "validation_error", "kurra can't confirm this bucket is this tenant's", [{ field: "bucket", message: claim }]),
+    });
+    const { user } = render();
+    const page = await openGCP(user);
+    await type(user, page, /^Bucket/, "acme-kurra");
+    await type(user, page, /^Service account/, SA);
+    await user.click(within(page).getByRole("button", { name: "Save object storage" }));
+    await within(page).findByText(claim);
+  });
+
+  it("shows the saved bucket's commands without asking for them", async () => {
+    const fn = stub({ bucket: gcpBucket() });
+    render();
+    await form();
+    await waitFor(() => expect(panel()).toHaveTextContent("gs://acme-kurra/.kurra/claim"));
+    expect(bodies(fn, "POST", SETUP)).toEqual([]);
+    expect(screen.queryByRole("region", { name: "AWS policies" })).toBeNull();
+  });
+});
+
 describe("Object storage: refusals", () => {
   it.each([
     "another tenant already uses this bucket; each tenant needs a bucket of its own",
@@ -1008,6 +1122,19 @@ describe("Object storage: pseudo-locale", () => {
         !/^(Version|Statement|Effect|Principal|Action|Resource|Sid|AWS|Allow|Condition|2012-10-17|Kurra)/.test(
           text,
         ),
+    );
+    expect(left).toEqual([]);
+  });
+
+  it("has no untranslated text in the Google Cloud setup", async () => {
+    stub({ bucket: gcpBucket() });
+    const { container } = render(writer, "en-XA");
+    await waitFor(() =>
+      expect(container.querySelector('[data-slot="storage-gcp-setup"]')).not.toBeNull(),
+    );
+    const left = untranslatedText(container, { allow }).filter(
+      // The gcloud commands and the service account are code, not copy.
+      (text) => !/gcloud|gserviceaccount|^printf /.test(text),
     );
     expect(left).toEqual([]);
   });

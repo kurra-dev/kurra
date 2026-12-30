@@ -3,11 +3,7 @@
 import type { PublicEndpointStatus } from "../../lib/types-storage";
 
 export type StoragePublicEndpointProblem =
-  | "invalid"
-  | "credentials"
-  | "path"
-  | "scheme"
-  | null;
+  "invalid" | "credentials" | "path" | "scheme" | null;
 
 /**
  * The address clients download from, when it differs from the one kurra uses. Refused here: not an absolute http(s) URL, a
@@ -64,6 +60,13 @@ export function validateRoleArn(raw: string): boolean {
   return value.startsWith("arn:aws:iam::") && value.includes(":role/");
 }
 
+/** A Google service account email, by the rule the server applies. */
+export function validateServiceAccount(raw: string): boolean {
+  return /^[a-z0-9][a-z0-9-]*@[a-z0-9][a-z0-9.-]*\.gserviceaccount\.com$/.test(
+    raw.trim(),
+  );
+}
+
 export const SIGNATURE_AGE_DEFAULT_SECONDS = 600;
 
 export interface PolicyConditions {
@@ -117,7 +120,11 @@ export function composeBucketPolicy(
         NotIpAddress: { "aws:SourceIp": [...cidrs] },
       },
     });
-  return JSON.stringify({ ...doc, Statement: [...doc.Statement, ...extra] }, null, 2);
+  return JSON.stringify(
+    { ...doc, Statement: [...doc.Statement, ...extra] },
+    null,
+    2,
+  );
 }
 
 /** A comma, space or newline separated list of ranges, trimmed, in order and without repeats. */

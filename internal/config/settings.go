@@ -242,6 +242,7 @@ var coreSettings = []Setting{
 
 	{Env: "KURRA_AWS_REGION", Path: "aws.region", Description: "Region of the STS client used for tenant buckets reached by assuming a role."},
 	{Env: "KURRA_AWS_ASSUMER_ROLE_ARN", Path: "aws.assumer_role_arn", Description: "kurra's own IAM role, which tenant bucket roles trust; empty disables assume_role buckets."},
+	{Env: "KURRA_GCP_SERVICE_ACCOUNT", Path: "gcp.service_account", Description: "kurra's own Google service account email, which tenants grant Token Creator on theirs; kurra signs in with Application Default Credentials. Empty disables gcp_service_account buckets."},
 
 	{Env: "KURRA_PRESIGN_TTL", Path: "delivery.presign_ttl", Description: "How long a presigned download URL stays valid; at most 7 days."},
 	{Env: "KURRA_REDIRECT_MIN_BYTES", Path: "delivery.redirect_min_bytes", Description: "Smallest object a redirect-mode registry sends to storage with a 307; smaller ones stream."},

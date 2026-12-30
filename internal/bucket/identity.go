@@ -16,6 +16,9 @@ import (
 // AWS, so the endpoint used to reach one doesn't change which bucket it is.
 const awsIdentity = "aws"
 
+// gcsIdentity stands for Google Cloud Storage, whose bucket names are global.
+const gcsIdentity = "gcs"
+
 // Identity names the physical bucket a config points at: the normalised
 // endpoint host ("aws" for AWS, whichever endpoint reaches it) and the bucket
 // name. Two configs with the same identity are the same bucket.
@@ -24,6 +27,9 @@ func Identity(authMode AuthMode, endpoint, name string) string {
 }
 
 func endpointIdentity(authMode AuthMode, endpoint string) string {
+	if authMode == AuthModeGCPServiceAccount {
+		return gcsIdentity
+	}
 	// An assumed-role bucket is always reached through AWS's own endpoint.
 	if endpoint == "" || authMode == AuthModeAssumeRole {
 		return awsIdentity
@@ -74,7 +80,11 @@ const MarkerKey = ".kurra/tenant"
 // ReadMarker returns the tenant ID in store's marker, and false when there is
 // none.
 func ReadMarker(ctx context.Context, store storage.Store) (string, bool, error) {
-	rc, err := store.Get(ctx, MarkerKey)
+	return readTenantID(ctx, store, MarkerKey)
+}
+
+func readTenantID(ctx context.Context, store storage.Store, key string) (string, bool, error) {
+	rc, err := store.Get(ctx, key)
 	if errors.Is(err, storage.ErrNotFound) {
 		return "", false, nil
 	}
@@ -93,6 +103,32 @@ func ReadMarker(ctx context.Context, store storage.Store) (string, bool, error) 
 func WriteMarker(ctx context.Context, store storage.Store, tenantID string) error {
 	if _, err := store.Put(ctx, MarkerKey, strings.NewReader(tenantID)); err != nil {
 		return fmt.Errorf("bucket: write ownership marker: %w", err)
+	}
+	return nil
+}
+
+// ClaimKey is the object a tenant uploads itself to prove that a Google
+// Cloud Storage bucket is its own before kurra uses it: kurra impersonates a
+// service account another tenant could also name, but only the bucket's
+// owner can write into it. It holds the tenant's ID.
+const ClaimKey = ".kurra/claim"
+
+// Errors CheckClaim reports.
+var (
+	ErrClaimMissing  = errors.New("bucket: the bucket has no claim object")
+	ErrClaimMismatch = errors.New("bucket: the bucket's claim object names another tenant")
+)
+
+// CheckClaim returns nil only if store's claim object names tenantID.
+func CheckClaim(ctx context.Context, store storage.Store, tenantID string) error {
+	owner, found, err := readTenantID(ctx, store, ClaimKey)
+	switch {
+	case err != nil:
+		return fmt.Errorf("bucket: read claim object: %w", err)
+	case !found:
+		return ErrClaimMissing
+	case owner != tenantID:
+		return ErrClaimMismatch
 	}
 	return nil
 }

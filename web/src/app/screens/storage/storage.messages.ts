@@ -155,12 +155,82 @@ export function useStorageMessages() {
         comment:
           "Option of the authentication field: Kurra signs in with a long-lived access key and secret.",
       }),
+      authModeGcp: t({
+        id: "object-storage.auth-mode-gcp",
+        message: "Google service account",
+        comment:
+          "Option of the authentication field: Kurra reaches a Google Cloud Storage bucket by acting as a service account, with no key stored. Google is a product name.",
+      }),
       authModeHelp: t({
         id: "object-storage.auth-mode-help",
         message:
-          "Assuming a role reaches a bucket in your AWS account without a long-lived key. An access key reaches AWS or any S3-compatible storage, such as MinIO or RustFS.",
+          "Assuming a role reaches a bucket in your AWS account without a long-lived key. An access key reaches AWS or any S3-compatible storage, such as MinIO or RustFS. A Google service account reaches a Google Cloud Storage bucket without a key.",
         comment:
-          "Helper text of the authentication field. AWS and S3 are product and protocol names and stay as written.",
+          "Helper text of the authentication field. AWS, S3 and Google Cloud Storage are product and protocol names and stay as written.",
+      }),
+      serviceAccountLabel: t({
+        id: "object-storage.service-account-label",
+        message: "Service account",
+        comment:
+          "Label of the field for the Google service account Kurra acts as to reach the bucket.",
+      }),
+      serviceAccountHelp: t({
+        id: "object-storage.service-account-help",
+        message:
+          "The Google service account Kurra acts as, such as kurra-storage@my-project.iam.gserviceaccount.com. Run the setup commands beside the form before you save.",
+        comment:
+          "Helper text of the service account field. The email is an example and stays as written.",
+      }),
+      serviceAccountInvalid: t({
+        id: "object-storage.service-account-invalid",
+        message:
+          "Enter a service account email that ends in .gserviceaccount.com.",
+        comment:
+          "Validation error when the service account field isn't a Google service account email. The domain stays as written.",
+      }),
+      gcpSetupTitle: t({
+        id: "object-storage.gcp-setup-title",
+        message: "Google Cloud setup",
+        comment:
+          "Heading of the panel with the commands that prepare a Google Cloud Storage bucket for Kurra. Google Cloud is a product name.",
+      }),
+      gcpSetupDescription: t({
+        id: "object-storage.gcp-setup-description",
+        message:
+          "Run these commands as someone who administers the bucket and the service account, then save. Kurra refuses the bucket until the claim object is in it: only the bucket's owner can write it, so it proves the bucket is this tenant's.",
+        comment:
+          "Description of the Google Cloud setup panel before the bucket is saved. A claim object is a small file holding the tenant's ID.",
+      }),
+      gcpSetupSavedDescription: t({
+        id: "object-storage.gcp-setup-saved-description",
+        message:
+          "The grants and the claim object this bucket uses. Keep them in place: without them Kurra can't reach the bucket.",
+        comment:
+          "Description of the Google Cloud setup panel once the bucket is saved.",
+      }),
+      gcpSetupGet: t({
+        id: "object-storage.gcp-setup-get",
+        message: "Get the setup commands",
+        comment:
+          "Button that asks the server for the setup commands for the bucket and service account in the form. Changes nothing.",
+      }),
+      gcpSetupNeedsFields: t({
+        id: "object-storage.gcp-setup-needs-fields",
+        message: "Enter the bucket and a service account in the form first",
+        comment: "Why the get setup commands button is unavailable.",
+      }),
+      gcpSetupFailed: (reason: string) =>
+        t({
+          id: "object-storage.gcp-setup-failed",
+          message: `Couldn't get the setup commands. ${reason}`,
+          comment:
+            "Error in the Google Cloud setup panel. The placeholder is a sentence that says why and what to do.",
+        }),
+      gcpSetupCommandsLabel: t({
+        id: "object-storage.gcp-setup-commands-label",
+        message: "Setup commands",
+        comment:
+          "Accessible name of the block of gcloud commands. gcloud is a command name.",
       }),
       bucketLabel: t({
         id: "object-storage.bucket-label",
@@ -252,7 +322,9 @@ export function useStorageMessages() {
         comment:
           "Warning under the public endpoint field when the address starts with http. apt and go are tool names and stay as written.",
       }),
-      publicEndpointProblem: (problem: Exclude<StoragePublicEndpointProblem, null>) => {
+      publicEndpointProblem: (
+        problem: Exclude<StoragePublicEndpointProblem, null>,
+      ) => {
         switch (problem) {
           case "scheme":
             return t({
@@ -457,7 +529,8 @@ export function useStorageMessages() {
       maxAgeLabel: t({
         id: "object-storage.max-age-label",
         message: "Maximum age in seconds",
-        comment: "Label of the field for the longest age of a signed link, in seconds.",
+        comment:
+          "Label of the field for the longest age of a signed link, in seconds.",
       }),
       maxAgeInvalid: t({
         id: "object-storage.max-age-invalid",
@@ -616,7 +689,8 @@ export function useStorageMessages() {
       }),
       testCannotPresign: t({
         id: "object-storage.test-cannot-presign",
-        message: "This bucket has no public endpoint, so Kurra signs no links for it.",
+        message:
+          "This bucket has no public endpoint, so Kurra signs no links for it.",
         comment: "Line in the test result.",
       }),
 
@@ -642,7 +716,8 @@ export function useStorageMessages() {
       removeAction: t({
         id: "object-storage.remove-action",
         message: "Remove object storage",
-        comment: "Button that opens the dialog that removes the object storage.",
+        comment:
+          "Button that opens the dialog that removes the object storage.",
       }),
       removeDialogTitle: t({
         id: "object-storage.remove-dialog-title",

@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"regexp"
 	"time"
 )
 
@@ -160,6 +161,12 @@ type Config struct {
 	// own compute identity, e.g. an EKS IRSA role) — there's no separate
 	// static credential to configure for this.
 	AWSAssumerRoleARN string
+
+	// GCPServiceAccount is kurra's own Google service account email, which
+	// a tenant grants Token Creator on the service account its Google Cloud
+	// Storage bucket is reached as. Kurra signs in with Application Default
+	// Credentials. Empty means auth_mode "gcp_service_account" is refused.
+	GCPServiceAccount string
 
 	// AllowHTTPPublicEndpoint lets a tenant bucket's public_endpoint use
 	// plain http. Off by default: apt and the go command refuse an
@@ -702,6 +709,9 @@ type Config struct {
 
 // Validate reports settings that would make kurra misbehave. The server
 // refuses to start on a non-nil result.
+// gcpServiceAccountPattern is a Google service account email.
+var gcpServiceAccountPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*@[a-z0-9][a-z0-9.-]*\.gserviceaccount\.com$`)
+
 func (c Config) Validate() error {
 	if c.configFileErr != nil {
 		return c.configFileErr
@@ -718,6 +728,9 @@ func (c Config) Validate() error {
 	}
 	if c.UsageFlushInterval <= 0 || c.UsageFlushInterval > MaxUsageFlushInterval {
 		errs = append(errs, fmt.Errorf("KURRA_USAGE_FLUSH_INTERVAL must be a duration greater than zero and at most %s, such as 5s", MaxUsageFlushInterval))
+	}
+	if c.GCPServiceAccount != "" && !gcpServiceAccountPattern.MatchString(c.GCPServiceAccount) {
+		errs = append(errs, errors.New("KURRA_GCP_SERVICE_ACCOUNT must be a service account email, such as kurra@my-project.iam.gserviceaccount.com"))
 	}
 	if c.OSVWorkers < 1 {
 		errs = append(errs, errors.New("KURRA_OSV_WORKERS must be a whole number of at least 1, such as 4"))
@@ -1047,6 +1060,7 @@ func Load() Config {
 
 		AWSRegion:               getEnv("KURRA_AWS_REGION", "us-east-1"),
 		AWSAssumerRoleARN:       getEnv("KURRA_AWS_ASSUMER_ROLE_ARN", ""),
+		GCPServiceAccount:       getEnv("KURRA_GCP_SERVICE_ACCOUNT", ""),
 		AllowPrivateUpstreams:   getEnvBool("KURRA_ALLOW_PRIVATE_UPSTREAMS"),
 		PresignTTL:              getEnvDurationChecked("KURRA_PRESIGN_TTL", DefaultPresignTTL),
 		SettingsCacheTTL:        getEnvDurationChecked("KURRA_SETTINGS_CACHE_TTL", DefaultSettingsCacheTTL),

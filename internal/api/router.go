@@ -812,6 +812,9 @@ type Deps struct {
 	// AWSAssumerRoleARN is kurra's own IAM role ARN, templated into
 	// PUT .../bucket's trust-policy response — see internal/api/bucket.go.
 	AWSAssumerRoleARN string `wire:"optional"`
+	// GCPServiceAccount is kurra's own Google service account email, named
+	// in the setup commands for a gcp_service_account bucket.
+	GCPServiceAccount string `wire:"optional"`
 	// PresignTTL bounds a presigned download URL's lifetime.
 	PresignTTL time.Duration `wire:"optional"`
 	// RedirectMinBytes is the smallest object a registry in redirect
@@ -1401,6 +1404,7 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.DELETE("/bucket", RequireAdminPermission(rbac.PermissionBucketWrite), deleteBucketHandler(deps))
 	tenants.POST("/bucket/test-connection", RequireAdminPermission(rbac.PermissionBucketTest), bucketTestConnectionHandler(deps))
 	tenants.POST("/bucket/assume-role-policies", RequireAdminPermission(rbac.PermissionBucketWrite), assumeRolePoliciesHandler(deps))
+	tenants.POST("/bucket/gcp-setup", RequireAdminPermission(rbac.PermissionBucketWrite), gcpSetupHandler(deps))
 
 	// Organization/tenant hierarchy — see internal/org and
 	// the architecture doc. Organization creation itself stays

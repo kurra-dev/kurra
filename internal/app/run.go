@@ -1298,6 +1298,7 @@ func run(version string, ed Edition) int {
 		MirrorCache:             catalogStore,
 		MirrorUpstreamChanged:   ext.MirrorUpstreamChanged,
 		AWSAssumerRoleARN:       cfg.AWSAssumerRoleARN,
+		GCPServiceAccount:       cfg.GCPServiceAccount,
 		PresignTTL:              cfg.PresignTTL,
 		RedirectMinBytes:        cfg.RedirectMinBytes,
 		WriteIdleTimeout:        cfg.HTTPWriteIdleTimeout,

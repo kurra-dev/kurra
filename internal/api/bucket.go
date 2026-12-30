@@ -31,6 +31,7 @@ type putBucketRequest struct {
 	RoleARN              string          `json:"role_arn,omitempty"`               // AuthModeAssumeRole; the tenant's own IAM role, created in their AWS account ahead of time
 	AccessKeyID          string          `json:"access_key_id,omitempty"`          // AuthModeStatic
 	SecretAccessKey      string          `json:"secret_access_key,omitempty"`      // AuthModeStatic; write-only, never returned, see bucketResponse
+	ServiceAccount       string          `json:"service_account,omitempty"`        // AuthModeGCPServiceAccount; the tenant's Google service account email
 } //@name SetBucketRequest
 
 // bucketResponse describes the tenant's configured S3-compatible bucket.
@@ -43,6 +44,9 @@ type bucketResponse struct {
 	bucket.Bucket
 	TrustPolicy  string `json:"trust_policy,omitempty"`  // auth_mode "assume_role" only: paste as role_arn's trust policy
 	BucketPolicy string `json:"bucket_policy,omitempty"` // auth_mode "assume_role" only: paste as the bucket's own bucket policy
+	// GCPSetup is auth_mode "gcp_service_account" only: the grants and claim
+	// object the bucket needs.
+	GCPSetup *gcpSetupResponse `json:"gcp_setup,omitempty"`
 	// CanPresign reports whether this storage can mint presigned URLs, which
 	// a registry's redirect delivery mode needs.
 	CanPresign bool `json:"can_presign"`
@@ -59,8 +63,11 @@ type bucketResponse struct {
 // @Description	anything can be fetched, published or downloaded. auth_mode "assume_role" (real AWS, cross-account STS)
 // @Description	returns the IAM trust policy and bucket policy documents the tenant pastes into their own AWS account, and
 // @Description	requires this deployment to have an AWS role it can assume. auth_mode "static" reaches any S3-compatible
-// @Description	endpoint (RustFS, AWS) with a long-lived access key. `allow_private_endpoint` also needs the
-// @Description	`network_allowlist:write` permission, held by the owner organization role.
+// @Description	endpoint (RustFS, AWS) with a long-lived access key. auth_mode "gcp_service_account" reaches a Google
+// @Description	Cloud Storage bucket by impersonating service_account; it needs this deployment to have a Google service
+// @Description	account, and is refused (422) until the bucket holds the claim object POST .../bucket/gcp-setup describes.
+// @Description	`allow_private_endpoint` also needs the `network_allowlist:write` permission, held by the owner
+// @Description	organization role.
 // @Description
 // @Description	public_endpoint is the address presigned URLs are signed for, when clients reach storage at a different
 // @Description	address than kurra does. It must be https (unless the deployment allows http), have no path, query or
@@ -114,6 +121,9 @@ func putBucketHandler(deps Deps) gin.HandlerFunc {
 		if !ok {
 			return
 		}
+		if !checkGCPClaim(c, deps, tenantID, existing, req) {
+			return
+		}
 
 		b, err := deps.Buckets.SetBucket(ctx, tenantID, bucket.SetBucketParams{
 			Bucket:               req.Bucket,
@@ -126,6 +136,7 @@ func putBucketHandler(deps Deps) gin.HandlerFunc {
 			RoleARN:              req.RoleARN,
 			AccessKeyID:          req.AccessKeyID,
 			SecretAccessKey:      req.SecretAccessKey,
+			ServiceAccount:       req.ServiceAccount,
 		})
 		if err != nil {
 			WriteInternalError(c, err, "set bucket")
@@ -153,6 +164,9 @@ func bucketSetAuditMetadata(existing *bucket.ResolvedBucket, req putBucketReques
 		m["public_endpoint"] = req.PublicEndpoint
 		m["allow_private_endpoint"] = req.AllowPrivateEndpoint
 		m["force_path_style"] = req.ForcePathStyle
+		if req.ServiceAccount != "" {
+			m["service_account"] = req.ServiceAccount
+		}
 		return m
 	}
 	ch := audit.Changes{}
@@ -163,6 +177,7 @@ func bucketSetAuditMetadata(existing *bucket.ResolvedBucket, req putBucketReques
 	ch.Set("allow_private_endpoint", existing.AllowPrivateEndpoint, req.AllowPrivateEndpoint)
 	ch.Set("public_endpoint", existing.PublicEndpoint, req.PublicEndpoint)
 	ch.Set("force_path_style", existing.ForcePathStyle, req.ForcePathStyle)
+	ch.Set("service_account", existing.ServiceAccount, req.ServiceAccount)
 	ch.SetSensitive("role_arn", existing.RoleARN != req.RoleARN)
 	ch.SetSensitive("access_key_id", existing.AccessKeyID != req.AccessKeyID)
 	ch.SetSensitive("secret_access_key", existing.SecretAccessKey != req.SecretAccessKey)
@@ -218,7 +233,7 @@ func checkBucketChange(c *gin.Context, deps Deps, tenantID string, req putBucket
 			TenantID: tenantID, Name: req.Bucket, Region: req.Region, AuthMode: req.AuthMode,
 			Endpoint: req.Endpoint, PublicEndpoint: req.PublicEndpoint, ForcePathStyle: req.ForcePathStyle,
 			AllowPrivateEndpoint: req.AllowPrivateEndpoint, RoleARN: req.RoleARN, ExternalID: existing.ExternalID,
-			AccessKeyID: req.AccessKeyID,
+			AccessKeyID: req.AccessKeyID, ServiceAccount: req.ServiceAccount,
 		},
 		SecretAccessKey: req.SecretAccessKey,
 	}
@@ -249,7 +264,8 @@ func bucketChanges(existing bucket.ResolvedBucket, req putBucketRequest) []strin
 	add(existing.Endpoint != req.Endpoint, "endpoint")
 	add(existing.Region != req.Region, "region")
 	add(existing.AuthMode != req.AuthMode, "auth_mode")
-	add(existing.RoleARN != req.RoleARN || existing.AccessKeyID != req.AccessKeyID || existing.SecretAccessKey != req.SecretAccessKey, "credentials")
+	add(existing.RoleARN != req.RoleARN || existing.AccessKeyID != req.AccessKeyID || existing.SecretAccessKey != req.SecretAccessKey ||
+		existing.ServiceAccount != req.ServiceAccount, "credentials")
 	add(existing.AllowPrivateEndpoint != req.AllowPrivateEndpoint, "allow_private_endpoint")
 	add(existing.PublicEndpoint != req.PublicEndpoint, "public_endpoint")
 	add(existing.ForcePathStyle != req.ForcePathStyle, "force_path_style")
@@ -276,6 +292,10 @@ func describeMarkerError(err error) string {
 		return "the bucket they reach belongs to another tenant"
 	case errors.Is(err, bucket.ErrMarkerMissing):
 		return "the bucket they reach has no kurra ownership marker, so it isn't this tenant's bucket"
+	case errors.Is(err, bucket.ErrClaimMissing):
+		return "The bucket has no claim object. Upload " + bucket.ClaimKey + " holding this tenant's ID, as POST .../bucket/gcp-setup shows, to prove the bucket is this tenant's."
+	case errors.Is(err, bucket.ErrClaimMismatch):
+		return "The bucket's claim object names another tenant."
 	default:
 		return describeBucketTestError(err)
 	}
@@ -319,10 +339,12 @@ func validatePutBucketRequest(ctx context.Context, orgID string, deps Deps, req 
 	if req.Bucket == "" {
 		details = append(details, FieldError{Field: "bucket", Message: "is required"})
 	}
-	if req.Region == "" {
+	if req.Region == "" && req.AuthMode != bucket.AuthModeGCPServiceAccount {
 		details = append(details, FieldError{Field: "region", Message: "is required"})
 	}
 	switch req.AuthMode {
+	case bucket.AuthModeGCPServiceAccount:
+		details = append(details, validateGCPBucketRequest(deps, req)...)
 	case bucket.AuthModeAssumeRole:
 		if deps.AWSAssumerRoleARN == "" {
 			details = append(details, FieldError{Field: "auth_mode", Message: "this deployment has no AWS assumer role configured — use \"static\" instead"})
@@ -352,9 +374,12 @@ func validatePutBucketRequest(ctx context.Context, orgID string, deps Deps, req 
 			details = append(details, FieldError{Field: "endpoint", Message: "must be a public, resolvable http(s) URL — not loopback, link-local, or a private address (an organization owner can approve a private endpoint with allow_private_endpoint)"})
 		}
 	default:
-		details = append(details, FieldError{Field: "auth_mode", Message: "must be \"assume_role\" or \"static\""})
+		details = append(details, FieldError{Field: "auth_mode", Message: "must be \"assume_role\", \"static\" or \"gcp_service_account\""})
 	}
-	if req.PublicEndpoint != "" {
+	if req.ServiceAccount != "" && req.AuthMode != bucket.AuthModeGCPServiceAccount {
+		details = append(details, FieldError{Field: "service_account", Message: "applies only to auth_mode \"gcp_service_account\""})
+	}
+	if req.PublicEndpoint != "" && req.AuthMode != bucket.AuthModeGCPServiceAccount {
 		if msg := validatePublicEndpoint(req.PublicEndpoint, deps.AllowHTTPPublicEndpoint); msg != "" {
 			details = append(details, FieldError{Field: "public_endpoint", Message: msg})
 		}
@@ -522,6 +547,10 @@ func toBucketResponse(ctx context.Context, deps Deps, b bucket.Bucket) bucketRes
 	if b.AuthMode == bucket.AuthModeAssumeRole {
 		resp.TrustPolicy = trustPolicyJSON(deps.AWSAssumerRoleARN, b.ExternalID)
 		resp.BucketPolicy = bucketPolicyJSON(b.RoleARN, b.Name)
+	}
+	if b.AuthMode == bucket.AuthModeGCPServiceAccount && deps.GCPServiceAccount != "" {
+		setup := gcpSetup(deps.GCPServiceAccount, b.TenantID, b.Name, b.ServiceAccount)
+		resp.GCPSetup = &setup
 	}
 	return resp
 }
@@ -725,6 +754,9 @@ var errUnclassifiedProbe = errors.New("unclassified")
 func describeBucketTestError(err error) string {
 	if errors.Is(err, bucket.ErrNoExternalID) {
 		return "This bucket has no external ID to assume the role with. Save the bucket once to generate one, then update the role's trust policy."
+	}
+	if msg, ok := describeGCSError(err); ok {
+		return msg
 	}
 	var apiErr smithy.APIError
 	if errors.As(err, &apiErr) {
