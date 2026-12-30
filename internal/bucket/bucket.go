@@ -45,6 +45,11 @@ const (
 	// internal/credential's outbound upstream credentials are (see
 	// postgres.Store).
 	AuthModeStatic AuthMode = "static"
+	// AuthModeGCPServiceAccount reaches a Google Cloud Storage bucket by
+	// impersonating ServiceAccount from kurra's own Google credentials — no
+	// secret stored. Only Name and ServiceAccount apply. The bucket must hold
+	// a claim object (ClaimKey) naming the tenant before kurra will use it.
+	AuthModeGCPServiceAccount AuthMode = "gcp_service_account"
 )
 
 // Bucket is one tenant's configured S3-compatible bucket — metadata only,
@@ -94,6 +99,10 @@ type Bucket struct {
 	// over the admin API. Its paired secret access key never is.
 	AccessKeyID string `json:"access_key_id,omitempty"`
 
+	// ServiceAccount applies only when auth_mode is "gcp_service_account":
+	// the email of the tenant's Google service account kurra impersonates.
+	ServiceAccount string `json:"service_account,omitempty"`
+
 	CreatedAt time.Time `json:"created_at"`
 }
 
@@ -127,6 +136,8 @@ type SetBucketParams struct {
 	// reaches disk.
 	AccessKeyID     string
 	SecretAccessKey string
+	// ServiceAccount — AuthModeGCPServiceAccount only.
+	ServiceAccount string
 }
 
 // Store persists each tenant's bucket config — one row per tenant.

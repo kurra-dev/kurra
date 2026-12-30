@@ -170,6 +170,10 @@ aws:
   # kurra's own IAM role, which tenant bucket roles trust; empty disables assume_role buckets.
   assumer_role_arn: # KURRA_AWS_ASSUMER_ROLE_ARN
 
+gcp:
+  # kurra's own Google service account email, which tenants grant Token Creator on theirs; kurra signs in with Application Default Credentials. Empty disables gcp_service_account buckets.
+  service_account: # KURRA_GCP_SERVICE_ACCOUNT
+
 delivery:
   # How long a presigned download URL stays valid; at most 7 days. Default: 15m.
   presign_ttl: # KURRA_PRESIGN_TTL

@@ -170,7 +170,7 @@ variables in the environment apply as they would at start.
 | Piece | Bundled default | Swap for |
 |---|---|---|
 | Database | The chart's single-node Postgres (`postgresql.enabled`) | Any managed Postgres — set `KURRA_DATABASE_URL` (`secrets.databaseURL`) and turn the bundled one off. Pure env-var change. |
-| Blob storage | The chart's rustfs (`rustfs.enabled`) — RustFS and AWS S3 are the storage backends kurra supports | An AWS S3 bucket — register it as the tenant's bucket and turn the bundled one off. |
+| Blob storage | The chart's rustfs (`rustfs.enabled`) — RustFS, AWS S3 and Google Cloud Storage are the storage backends kurra supports | An AWS S3 or Google Cloud Storage bucket — register it as the tenant's bucket and turn the bundled one off. See [docs/storage.md](../docs/storage.md). |
 | TLS | None bundled | See below. |
 
 Each kurra process keeps a pool of database connections for requests,

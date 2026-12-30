@@ -71,6 +71,10 @@ type Tester interface {
 	// endpoint. For AuthModeAssumeRole it assumes the role first.
 	Test(ctx context.Context, tenantID string, b ResolvedBucket) TestResult
 
+	// VerifyClaim returns nil only if b's claim object (ClaimKey) names
+	// tenantID. Only AuthModeGCPServiceAccount buckets carry one.
+	VerifyClaim(ctx context.Context, tenantID string, b ResolvedBucket) error
+
 	// VerifyMarker reads b's ownership marker through b's own settings and
 	// returns nil only if it names tenantID — proof that changed connection
 	// settings still reach the same bucket.
@@ -103,6 +107,12 @@ func (t *tester) Test(ctx context.Context, tenantID string, b ResolvedBucket) Te
 			return res
 		}
 	}
+	if b.AuthMode == AuthModeGCPServiceAccount {
+		if err := CheckClaim(ctx, store, tenantID); err != nil {
+			res.EndpointErr = err
+			return res
+		}
+	}
 	owner, found, err := ReadMarker(ctx, store)
 	switch {
 	case err != nil:
@@ -119,6 +129,15 @@ func (t *tester) Test(ctx context.Context, tenantID string, b ResolvedBucket) Te
 	}
 	res.Public = signProbe(ctx, store)
 	return res
+}
+
+func (t *tester) VerifyClaim(ctx context.Context, tenantID string, b ResolvedBucket) error {
+	store, err := newStore(ctx, t.sts, storeOptions{presignTTL: t.presignTTL}, b)
+	if err != nil {
+		return err
+	}
+	defer closeIdle(store)
+	return CheckClaim(ctx, store, tenantID)
 }
 
 func (t *tester) VerifyMarker(ctx context.Context, tenantID string, b ResolvedBucket) error {

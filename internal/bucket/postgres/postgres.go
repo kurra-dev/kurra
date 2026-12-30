@@ -29,6 +29,7 @@ type dbBucket struct {
 	ExternalID                *string   `bun:"external_id"`
 	AccessKeyID               string    `bun:"access_key_id,notnull"`
 	SecretAccessKeyCiphertext []byte    `bun:"secret_access_key_ciphertext"`
+	ServiceAccount            string    `bun:"service_account,notnull"`
 	CreatedAt                 time.Time `bun:"created_at,notnull,default:now()"`
 }
 
@@ -45,6 +46,7 @@ func (b dbBucket) toDomain() bucket.Bucket {
 		RoleARN:              strVal(b.RoleARN),
 		ExternalID:           strVal(b.ExternalID),
 		AccessKeyID:          b.AccessKeyID,
+		ServiceAccount:       b.ServiceAccount,
 		CreatedAt:            b.CreatedAt,
 	}
 }
@@ -97,6 +99,7 @@ func (s *Store) SetBucket(ctx context.Context, tenantID string, params bucket.Se
 		PublicEndpoint:       params.PublicEndpoint,
 		AllowPrivateEndpoint: params.AllowPrivateEndpoint,
 		AccessKeyID:          params.AccessKeyID,
+		ServiceAccount:       params.ServiceAccount,
 	}
 
 	// Every row gets an external ID, whatever its mode, so a static bucket
@@ -135,6 +138,7 @@ func (s *Store) SetBucket(ctx context.Context, tenantID string, params bucket.Se
 		Set("role_arn = EXCLUDED.role_arn").
 		Set("access_key_id = EXCLUDED.access_key_id").
 		Set("secret_access_key_ciphertext = EXCLUDED.secret_access_key_ciphertext").
+		Set("service_account = EXCLUDED.service_account").
 		Set("external_id = COALESCE(b.external_id, EXCLUDED.external_id)")
 
 	if _, err := q.Returning("*").Exec(ctx); err != nil {

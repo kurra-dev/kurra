@@ -20,3 +20,6 @@ export type BucketConnectionTest = Schema<"BucketConnectionTestResult">;
 
 /** POST /api/v1/tenants/{id}/bucket/assume-role-policies: the policies a role needs before the saved bucket can switch to it. */
 export type AssumeRolePolicies = Schema<"AssumeRolePolicies">;
+
+/** POST /api/v1/tenants/{id}/bucket/gcp-setup: the grants and claim object a Google Cloud Storage bucket needs before it saves. */
+export type GCPBucketSetup = Schema<"GCPBucketSetup">;

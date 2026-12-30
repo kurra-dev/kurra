@@ -1,14 +1,14 @@
 # Object storage
 
-kurra has no storage of its own and starts without any. **Every tenant configures its own S3-compatible bucket** before
+kurra has no storage of its own and starts without any. **Every tenant configures its own bucket** before
 its registries can serve files: until it does, every request for that tenant that reads or writes a stored file (an
 artifact download, a publish, a hosted read) answers `424` with code `bucket_not_configured` and the message "this
 tenant has no storage configured; an admin must configure object storage". Metadata a mirror proxies live without
 storing it, such as an npm package document, still answers `200`, so a client can resolve versions and then fail on
 the download. There is no shared bucket to fall back to.
 
-Two backends are supported and verified: **AWS S3** and self-hosted **RustFS**. Other S3-compatible stores will
-probably work through the same code, but are not claimed.
+Three backends are supported: **AWS S3**, self-hosted **RustFS**, and **Google Cloud Storage**. Other S3-compatible
+stores will probably work through the same code, but are not claimed.
 
 ## A bucket's two addresses
 
@@ -86,7 +86,7 @@ request:
 ## One bucket per tenant
 
 - A bucket another tenant already uses is refused with `409` `conflict`. A bucket is identified by its endpoint's host
-  (every AWS endpoint counts as one) and its name.
+  (every AWS endpoint counts as one, and so does Google Cloud Storage) and its name.
 - Switching a tenant to a different bucket isn't supported. Once the tenant has stored anything (a cached mirror object
   or a published package):
   - the **bucket name** can't change (`409`);
@@ -158,6 +158,40 @@ screen offers them as toggles):
 
 `s3:signatureAge` is in milliseconds (900000 is 15 minutes). An `aws:SourceIp` condition must list the clients'
 egress addresses as well as kurra's.
+
+## Google Cloud Storage
+
+`auth_mode: "gcp_service_account"` reaches a Google Cloud Storage bucket with no stored key. kurra signs in to Google as
+itself, with Application Default Credentials:
+
+- GKE Workload Identity: annotate kurra's Kubernetes service account with `iam.gke.io/gcp-service-account`;
+- a Compute Engine instance's attached service account;
+- on AWS or elsewhere, a Workload Identity Federation credential configuration file named in
+  `GOOGLE_APPLICATION_CREDENTIALS`.
+
+It then acts as the tenant's own service account (it impersonates it). The deployment names its own account in
+`gcp.service_account` (`KURRA_GCP_SERVICE_ACCOUNT`); empty refuses this mode.
+
+A bucket takes only `bucket` and `service_account`; region, endpoints and keys don't apply. Setup:
+
+1. `POST /api/v1/tenants/{tenant_id}/bucket/gcp-setup` with `{"bucket": "...", "service_account": "..."}` (needs
+   `bucket:write`) returns three `gcloud` commands, and changes nothing. The console shows them beside the form. Run
+   them as someone who administers the bucket and the service account:
+   - grant kurra's account `roles/iam.serviceAccountTokenCreator` on the tenant's service account;
+   - grant the tenant's service account `roles/storage.objectUser` on the bucket;
+   - upload the **claim object** `.kurra/claim`, holding the tenant's ID.
+2. `PUT` the bucket. kurra acts as the service account, reads the claim object, and refuses the bucket (`422`) unless it
+   names this tenant. It checks again whenever the bucket or service account changes.
+
+The claim object is the counterpart of AWS's external ID. Any tenant could name a service account that trusts kurra,
+and kurra would act as it. Only the bucket's owner can write into it, though, so another tenant can't produce the claim.
+Leave the object in place: it is cheap, and the connection test reads it too.
+
+`roles/storage.objectUser` covers everything kurra does: objects, listing, and multipart uploads (kurra sends large
+cold files as a multipart upload through GCS's XML API, and aborts the ones a crashed write left open). kurra checks
+the bucket by listing one object, so it needs no bucket-level read permission.
+
+This backend doesn't sign URLs: registries in redirect delivery mode stream downloads through kurra instead.
 
 ## RustFS
 

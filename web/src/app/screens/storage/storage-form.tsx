@@ -22,7 +22,7 @@ import { TextInput } from "@/components/text-input";
 
 import { APIError } from "../../lib/api";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
-import { useSetBucket } from "../../lib/queries/storage";
+import { useSetBucket, type GCPDraft } from "../../lib/queries/storage";
 import type {
   BucketAuthMode,
   SetBucketInput,
@@ -33,6 +33,7 @@ import {
   validateEndpoint,
   validatePublicEndpoint,
   validateRoleArn,
+  validateServiceAccount,
 } from "./storage-model";
 import { useStorageMessages, type StorageMessages } from "./storage.messages";
 
@@ -48,6 +49,7 @@ const SERVER_FIELDS = new Set([
   "public_endpoint",
   "access_key_id",
   "secret_access_key",
+  "service_account",
 ]);
 
 /**
@@ -89,6 +91,8 @@ export interface StorageFormProps {
    * otherwise. The page shows the policies to apply before the save.
    */
   onRoleSwitch?: ((roleArn: string | null) => void) | undefined;
+  /** While a Google service account is chosen: the bucket and service account in the form, trimmed. Null otherwise. */
+  onGCPDraft?: ((draft: GCPDraft | null) => void) | undefined;
 }
 
 /**
@@ -103,6 +107,7 @@ export function StorageForm({
   navigationBlocker,
   onSaved,
   onRoleSwitch,
+  onGCPDraft,
 }: StorageFormProps) {
   const t = useStorageMessages();
   const describe = useApiErrorCopy();
@@ -114,6 +119,10 @@ export function StorageForm({
     bucket?.public_endpoint ?? "",
   );
   const [roleArn, setRoleArn] = useState(bucket?.role_arn ?? "");
+  const [bucketName, setBucketName] = useState(bucket?.bucket ?? "");
+  const [serviceAccount, setServiceAccount] = useState(
+    bucket?.service_account ?? "",
+  );
   // A fresh form after a save or a cancel: it drops what was typed, the secret included.
   const [formKey, setFormKey] = useState(0);
   // The fields take their values from the saved configuration when they mount, so a change to it (the save just made
@@ -128,14 +137,16 @@ export function StorageForm({
         bucket.role_arn,
         bucket.access_key_id,
         bucket.force_path_style,
+        bucket.service_account,
         bucket.has_content,
       ].join("|")
     : "none";
   const saved = useRef<TenantBucket | null>(null);
   const locked = !canWrite;
   const static_ = mode === "static";
+  const gcp = mode === "gcp_service_account";
   const hasContent = bucket?.has_content === true;
-  const count = static_ ? 8 : 7;
+  const count = gcp ? 3 : static_ ? 8 : 7;
   // The server checks the bucket through the role before it saves this switch, so the role's policies come first.
   const switching =
     bucket?.auth_mode === "static" && hasContent && mode === "assume_role";
@@ -143,10 +154,24 @@ export function StorageForm({
   useEffect(() => {
     onRoleSwitch?.(switchRole);
   }, [onRoleSwitch, switchRole]);
+  const draftBucket = gcp ? bucketName.trim() : null;
+  const draftAccount = serviceAccount.trim();
+  useEffect(() => {
+    onGCPDraft?.(
+      draftBucket === null
+        ? null
+        : { bucket: draftBucket, serviceAccount: draftAccount },
+    );
+  }, [onGCPDraft, draftBucket, draftAccount]);
 
   const validate = (values: FormData): FormErrors => {
     const errors: Record<string, ReactNode> = {};
     if (!text(values.get("bucket")).trim()) errors.bucket = t.bucketRequired;
+    if (gcp) {
+      if (!validateServiceAccount(text(values.get("service_account"))))
+        errors.service_account = t.serviceAccountInvalid;
+      return errors;
+    }
     if (!text(values.get("region")).trim()) errors.region = t.regionRequired;
     if (!static_) {
       if (!validateRoleArn(text(values.get("role_arn"))))
@@ -169,26 +194,33 @@ export function StorageForm({
   const onSubmit = async (values: FormData): Promise<CreateEditResult> => {
     const endpoint = text(values.get("endpoint")).trim();
     const publicValue = text(values.get("public_endpoint")).trim();
-    const input: SetBucketInput = {
-      bucket: text(values.get("bucket")).trim(),
-      region: text(values.get("region")).trim(),
-      auth_mode: mode,
-      ...(endpoint ? { endpoint } : {}),
-      ...(publicValue ? { public_endpoint: publicValue } : {}),
-      ...(values.get("force_path_style") === "on"
-        ? { force_path_style: true }
-        : {}),
-      ...(static_
-        ? {
-            access_key_id: text(values.get("access_key_id")).trim(),
-            secret_access_key: text(values.get("secret_access_key")),
-            // An organization owner's approval of a private address stays as it was.
-            ...(bucket?.allow_private_endpoint
-              ? { allow_private_endpoint: true }
-              : {}),
-          }
-        : { role_arn: text(values.get("role_arn")).trim() }),
-    };
+    const input: SetBucketInput = gcp
+      ? {
+          bucket: text(values.get("bucket")).trim(),
+          region: "",
+          auth_mode: mode,
+          service_account: text(values.get("service_account")).trim(),
+        }
+      : {
+          bucket: text(values.get("bucket")).trim(),
+          region: text(values.get("region")).trim(),
+          auth_mode: mode,
+          ...(endpoint ? { endpoint } : {}),
+          ...(publicValue ? { public_endpoint: publicValue } : {}),
+          ...(values.get("force_path_style") === "on"
+            ? { force_path_style: true }
+            : {}),
+          ...(static_
+            ? {
+                access_key_id: text(values.get("access_key_id")).trim(),
+                secret_access_key: text(values.get("secret_access_key")),
+                // An organization owner's approval of a private address stays as it was.
+                ...(bucket?.allow_private_endpoint
+                  ? { allow_private_endpoint: true }
+                  : {}),
+              }
+            : { role_arn: text(values.get("role_arn")).trim() }),
+        };
     try {
       saved.current = await save.mutateAsync(input);
       return { ok: true, message: t.saved };
@@ -214,6 +246,8 @@ export function StorageForm({
         setMode(bucket?.auth_mode ?? "assume_role");
         setPublicEndpoint(bucket?.public_endpoint ?? "");
         setRoleArn(bucket?.role_arn ?? "");
+        setBucketName(bucket?.bucket ?? "");
+        setServiceAccount(bucket?.service_account ?? "");
         setFormKey((k) => k + 1);
       }}
       onSuccess={() => {
@@ -230,7 +264,12 @@ export function StorageForm({
           value={mode}
           disabled={locked}
           onValueChange={(v) => {
-            if (v !== "static" && v !== "assume_role") return;
+            if (
+              v !== "static" &&
+              v !== "assume_role" &&
+              v !== "gcp_service_account"
+            )
+              return;
             setMode(v);
             // The role field mounts again with the saved value.
             setRoleArn(bucket?.role_arn ?? "");
@@ -240,6 +279,7 @@ export function StorageForm({
           <SelectContent>
             <SelectItem value="assume_role">{t.authModeAssumeRole}</SelectItem>
             <SelectItem value="static">{t.authModeStatic}</SelectItem>
+            <SelectItem value="gcp_service_account">{t.authModeGcp}</SelectItem>
           </SelectContent>
         </Select>
         <FieldDescription>{t.authModeHelp}</FieldDescription>
@@ -253,25 +293,43 @@ export function StorageForm({
           autoComplete="off"
           inputMode="text"
           defaultValue={bucket?.bucket ?? ""}
+          onValueChange={setBucketName}
         />
         <FieldDescription>
           {hasContent ? t.hasContent : t.bucketHelp}
         </FieldDescription>
       </CreateEditField>
 
-      <CreateEditField name="region" required readOnly={locked}>
-        <FieldLabel>{t.regionLabel}</FieldLabel>
-        <TextInput
-          name="region"
-          identifier
-          autoComplete="off"
-          inputMode="text"
-          defaultValue={bucket?.region ?? ""}
-        />
-        <FieldDescription>{t.regionHelp}</FieldDescription>
-      </CreateEditField>
+      {gcp ? (
+        <CreateEditField name="service_account" required readOnly={locked}>
+          <FieldLabel>{t.serviceAccountLabel}</FieldLabel>
+          <TextInput
+            name="service_account"
+            identifier
+            autoComplete="off"
+            inputMode="email"
+            defaultValue={bucket?.service_account ?? ""}
+            onValueChange={setServiceAccount}
+          />
+          <FieldDescription>{t.serviceAccountHelp}</FieldDescription>
+        </CreateEditField>
+      ) : null}
 
-      {!static_ ? (
+      {gcp ? null : (
+        <CreateEditField name="region" required readOnly={locked}>
+          <FieldLabel>{t.regionLabel}</FieldLabel>
+          <TextInput
+            name="region"
+            identifier
+            autoComplete="off"
+            inputMode="text"
+            defaultValue={bucket?.region ?? ""}
+          />
+          <FieldDescription>{t.regionHelp}</FieldDescription>
+        </CreateEditField>
+      )}
+
+      {!static_ && !gcp ? (
         <CreateEditField name="role_arn" required readOnly={locked}>
           <FieldLabel>{t.roleArnLabel}</FieldLabel>
           <TextInput
@@ -291,46 +349,50 @@ export function StorageForm({
         </CreateEditField>
       ) : null}
 
-      <CreateEditField name="endpoint" optional readOnly={locked}>
-        <FieldLabel>{t.endpointLabel}</FieldLabel>
-        <TextInput
-          name="endpoint"
-          identifier
-          autoComplete="off"
-          inputMode="url"
-          defaultValue={bucket?.endpoint ?? ""}
-        />
-        <FieldDescription>{t.endpointHelp}</FieldDescription>
-      </CreateEditField>
+      {gcp ? null : (
+        <>
+          <CreateEditField name="endpoint" optional readOnly={locked}>
+            <FieldLabel>{t.endpointLabel}</FieldLabel>
+            <TextInput
+              name="endpoint"
+              identifier
+              autoComplete="off"
+              inputMode="url"
+              defaultValue={bucket?.endpoint ?? ""}
+            />
+            <FieldDescription>{t.endpointHelp}</FieldDescription>
+          </CreateEditField>
 
-      <CreateEditField name="public_endpoint" optional readOnly={locked}>
-        <FieldLabel>{t.publicEndpointLabel}</FieldLabel>
-        <TextInput
-          name="public_endpoint"
-          identifier
-          autoComplete="off"
-          inputMode="url"
-          defaultValue={bucket?.public_endpoint ?? ""}
-          onValueChange={setPublicEndpoint}
-        />
-        <FieldDescription>{t.publicEndpointHelp}</FieldDescription>
-        {publicEndpointUsesHttp(publicEndpoint) ? (
-          <InlineAlert tone="warning" insertion="dynamic">
-            {t.publicEndpointHttp}
-          </InlineAlert>
-        ) : null}
-      </CreateEditField>
+          <CreateEditField name="public_endpoint" optional readOnly={locked}>
+            <FieldLabel>{t.publicEndpointLabel}</FieldLabel>
+            <TextInput
+              name="public_endpoint"
+              identifier
+              autoComplete="off"
+              inputMode="url"
+              defaultValue={bucket?.public_endpoint ?? ""}
+              onValueChange={setPublicEndpoint}
+            />
+            <FieldDescription>{t.publicEndpointHelp}</FieldDescription>
+            {publicEndpointUsesHttp(publicEndpoint) ? (
+              <InlineAlert tone="warning" insertion="dynamic">
+                {t.publicEndpointHttp}
+              </InlineAlert>
+            ) : null}
+          </CreateEditField>
 
-      <CreateEditField name="force_path_style">
-        <Switch
-          name="force_path_style"
-          defaultChecked={bucket?.force_path_style === true}
-          description={t.forcePathStyleHelp}
-          disabled={locked}
-        >
-          {t.forcePathStyleLabel}
-        </Switch>
-      </CreateEditField>
+          <CreateEditField name="force_path_style">
+            <Switch
+              name="force_path_style"
+              defaultChecked={bucket?.force_path_style === true}
+              description={t.forcePathStyleHelp}
+              disabled={locked}
+            >
+              {t.forcePathStyleLabel}
+            </Switch>
+          </CreateEditField>
+        </>
+      )}
 
       {static_ ? (
         <>

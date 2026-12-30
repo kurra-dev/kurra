@@ -30,12 +30,14 @@ import {
   storageStateOf,
   useRemoveBucket,
   useTenantBucket,
+  type GCPDraft,
 } from "../../lib/queries/storage";
 import { TenantName } from "../../lib/tenant-name";
 import { useDocumentTitle } from "../../lib/use-document-title";
 import { useTimeZonePreference } from "../../lib/use-time-zone";
 import { StoragePolicies } from "./storage-policies";
 import { StorageForm } from "./storage-form";
+import { StorageGCPSetup } from "./storage-gcp";
 import { StorageSwitchPolicies } from "./storage-switch";
 import { StorageTest } from "./storage-test";
 import { STORAGE_ROUTE_KEY, useStorageMessages } from "./storage.messages";
@@ -46,7 +48,7 @@ export interface ObjectStorageProps {
 }
 
 /**
- * Registry > Object storage: the tenant's S3-compatible bucket. Reading needs bucket:read, changing and removing
+ * Registry > Object storage: the tenant's bucket (S3-compatible or Google Cloud Storage). Reading needs bucket:read, changing and removing
  * bucket:write, the connection test bucket:test. Nothing can be fetched or published until it is saved. See ./README.md.
  */
 export function ObjectStorage({ navigationBlocker }: ObjectStorageProps) {
@@ -71,6 +73,8 @@ export function ObjectStorage({ navigationBlocker }: ObjectStorageProps) {
   const [removeError, setRemoveError] = useState<ReactNode>(null);
   // The role ARN in the form while a static bucket with content is being switched to a role.
   const [switchRole, setSwitchRole] = useState<string | null>(null);
+  // The bucket and service account in the form while a Google service account is chosen.
+  const [gcpDraft, setGCPDraft] = useState<GCPDraft | null>(null);
 
   // Before the header's own effect checks the title (PGH-05).
   useDocumentTitle(t.documentTitle);
@@ -127,9 +131,16 @@ export function ObjectStorage({ navigationBlocker }: ObjectStorageProps) {
                 navigationBlocker={navigationBlocker}
                 onSaved={() => undefined}
                 onRoleSwitch={setSwitchRole}
+                onGCPDraft={setGCPDraft}
               />
 
-              {saved?.auth_mode === "assume_role" ? (
+              {gcpDraft ? (
+                <StorageGCPSetup
+                  tenantId={tenantId}
+                  bucket={saved}
+                  draft={gcpDraft}
+                />
+              ) : saved?.auth_mode === "assume_role" ? (
                 <StoragePolicies bucket={saved} />
               ) : saved && switchRole !== null ? (
                 <StorageSwitchPolicies
@@ -190,11 +201,10 @@ export function ObjectStorage({ navigationBlocker }: ObjectStorageProps) {
         <PageHeaderDescription>
           <Trans
             id="object-storage.description"
-            comment="Description under the Object storage heading. The placeholder is the tenant name, shown emphasized. S3 is the storage protocol and stays as written."
+            comment="Description under the Object storage heading. The placeholder is the tenant name, shown emphasized."
           >
-            The S3-compatible bucket where Kurra keeps the packages it caches
-            and the packages that the <TenantName>{tenantName}</TenantName>{" "}
-            tenant publishes.
+            The bucket where Kurra keeps the packages it caches and the packages
+            that the <TenantName>{tenantName}</TenantName> tenant publishes.
           </Trans>
         </PageHeaderDescription>
       </PageHeader>

@@ -544,6 +544,11 @@ export interface components {
             external_id?: string;
             force_path_style?: boolean;
             /**
+             * @description GCPSetup is auth_mode "gcp_service_account" only: the grants and claim
+             *     object the bucket needs.
+             */
+            gcp_setup?: components["schemas"]["GCPBucketSetup"];
+            /**
              * @description HasContent reports whether the tenant has stored anything. Once it
              *     has, the bucket name can't change and the config can't be deleted:
              *     switching a tenant to a different bucket isn't supported.
@@ -568,12 +573,17 @@ export interface components {
              *     trust policy can be written before switching.
              */
             role_arn?: string;
+            /**
+             * @description ServiceAccount applies only when auth_mode is "gcp_service_account":
+             *     the email of the tenant's Google service account kurra impersonates.
+             */
+            service_account?: string;
             tenant_id: string;
             /** @description auth_mode "assume_role" only: paste as role_arn's trust policy */
             trust_policy?: string;
         };
         /** @enum {string} */
-        BucketAuthMode: "assume_role" | "static";
+        BucketAuthMode: "assume_role" | "static" | "gcp_service_account";
         BucketConnectionTestResult: {
             /** @description CanPresign reports whether this storage can mint presigned URLs. */
             can_presign: boolean;
@@ -1187,6 +1197,29 @@ export interface components {
         FieldError: {
             field: string;
             message: string;
+        };
+        GCPBucketSetup: {
+            /** @description ClaimObject is the object the tenant uploads, holding ClaimValue. */
+            claim_object: string;
+            /** @description ClaimValue is this tenant's ID. */
+            claim_value: string;
+            /**
+             * @description Commands are gcloud commands that make both grants and upload the
+             *     claim object, run as someone who administers the bucket and the
+             *     service account.
+             */
+            commands: string[];
+            /**
+             * @description KurraServiceAccount is this deployment's own service account, which
+             *     needs Token Creator on service_account.
+             */
+            kurra_service_account: string;
+        };
+        GCPBucketSetupRequest: {
+            /** @description Bucket is the Google Cloud Storage bucket's name. */
+            bucket: string;
+            /** @description ServiceAccount is the tenant's service account email. */
+            service_account: string;
         };
         /** @enum {string} */
         "github_com_kurra-dev_kurra_internal_auth.RegistryScope": "all" | "selected";
@@ -2837,6 +2870,8 @@ export interface components {
             role_arn?: string;
             /** @description AuthModeStatic; write-only, never returned, see bucketResponse */
             secret_access_key?: string;
+            /** @description AuthModeGCPServiceAccount; the tenant's Google service account email */
+            service_account?: string;
         };
         SetLicensePolicyRequest: {
             /** @description Expressions lists one license per item (no AND/OR); matching ignores letter case. */

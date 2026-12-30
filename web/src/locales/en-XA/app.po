@@ -8909,7 +8909,13 @@ msgstr ""
 msgid "object-storage.auth-mode-assume-role"
 msgstr ""
 
-#. Helper text of the authentication field. AWS and S3 are product and protocol names and stay as written.
+#. Option of the authentication field: Kurra reaches a Google Cloud Storage bucket by acting as a service account, with no key stored. Google is a product name.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.auth-mode-gcp"
+msgstr ""
+
+#. Helper text of the authentication field. AWS, S3 and Google Cloud Storage are product and protocol names and stay as written.
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts
 msgid "object-storage.auth-mode-help"
@@ -9017,7 +9023,7 @@ msgstr ""
 msgid "object-storage.conditions-title"
 msgstr ""
 
-#. Description under the Object storage heading. The placeholder is the tenant name, shown emphasized. S3 is the storage protocol and stays as written.
+#. Description under the Object storage heading. The placeholder is the tenant name, shown emphasized.
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.tsx
 msgid "object-storage.description"
@@ -9057,6 +9063,48 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts
 msgid "object-storage.force-path-style-label"
+msgstr ""
+
+#. Accessible name of the block of gcloud commands. gcloud is a command name.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.gcp-setup-commands-label"
+msgstr ""
+
+#. Description of the Google Cloud setup panel before the bucket is saved. A claim object is a small file holding the tenant's ID.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.gcp-setup-description"
+msgstr ""
+
+#. Error in the Google Cloud setup panel. The placeholder is a sentence that says why and what to do.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.gcp-setup-failed"
+msgstr ""
+
+#. Button that asks the server for the setup commands for the bucket and service account in the form. Changes nothing.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.gcp-setup-get"
+msgstr ""
+
+#. Why the get setup commands button is unavailable.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.gcp-setup-needs-fields"
+msgstr ""
+
+#. Description of the Google Cloud setup panel once the bucket is saved.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.gcp-setup-saved-description"
+msgstr ""
+
+#. Heading of the panel with the commands that prepare a Google Cloud Storage bucket for Kurra. Google Cloud is a product name.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.gcp-setup-title"
 msgstr ""
 
 #. Helper text under the bucket field once the tenant has stored packages. Stored content means cached or published packages.
@@ -9357,6 +9405,24 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts
 msgid "object-storage.secret-set"
+msgstr ""
+
+#. Helper text of the service account field. The email is an example and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.service-account-help"
+msgstr ""
+
+#. Validation error when the service account field isn't a Google service account email. The domain stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.service-account-invalid"
+msgstr ""
+
+#. Label of the field for the Google service account Kurra acts as to reach the bucket.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.service-account-label"
 msgstr ""
 
 #. Button that saves the object storage for the first time.

@@ -6086,7 +6086,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `bucket:write` permission on `tenant_id`. Every tenant must configure its own bucket before\nanything can be fetched, published or downloaded. auth_mode \"assume_role\" (real AWS, cross-account STS)\nreturns the IAM trust policy and bucket policy documents the tenant pastes into their own AWS account, and\nrequires this deployment to have an AWS role it can assume. auth_mode \"static\" reaches any S3-compatible\nendpoint (RustFS, AWS) with a long-lived access key. `allow_private_endpoint` also needs the\n`network_allowlist:write` permission, held by the owner organization role.\n\npublic_endpoint is the address presigned URLs are signed for, when clients reach storage at a different\naddress than kurra does. It must be https (unless the deployment allows http), have no path, query or\nfragment, and not be kurra's own host or a subdomain of it. The proxy in front of it must pass the Host header\nand path through unchanged.\n\nOne bucket belongs to one tenant: a bucket another tenant uses is refused (409). Once the tenant has stored\ncontent, the bucket name can't change (409), and a change to the endpoint, region, auth mode or credentials is\naccepted only if kurra can read the bucket's ownership marker through the new settings and it names this\ntenant (409 otherwise). public_endpoint and force_path_style stay editable. Refusals are audited.",
+                "description": "Requires the `bucket:write` permission on `tenant_id`. Every tenant must configure its own bucket before\nanything can be fetched, published or downloaded. auth_mode \"assume_role\" (real AWS, cross-account STS)\nreturns the IAM trust policy and bucket policy documents the tenant pastes into their own AWS account, and\nrequires this deployment to have an AWS role it can assume. auth_mode \"static\" reaches any S3-compatible\nendpoint (RustFS, AWS) with a long-lived access key. auth_mode \"gcp_service_account\" reaches a Google\nCloud Storage bucket by impersonating service_account; it needs this deployment to have a Google service\naccount, and is refused (422) until the bucket holds the claim object POST .../bucket/gcp-setup describes.\n`allow_private_endpoint` also needs the `network_allowlist:write` permission, held by the owner\norganization role.\n\npublic_endpoint is the address presigned URLs are signed for, when clients reach storage at a different\naddress than kurra does. It must be https (unless the deployment allows http), have no path, query or\nfragment, and not be kurra's own host or a subdomain of it. The proxy in front of it must pass the Host header\nand path through unchanged.\n\nOne bucket belongs to one tenant: a bucket another tenant uses is refused (409). Once the tenant has stored\ncontent, the bucket name can't change (409), and a change to the endpoint, region, auth mode or credentials is\naccepted only if kurra can read the bucket's ownership marker through the new settings and it names this\ntenant (409 otherwise). public_endpoint and force_path_style stay editable. Refusals are audited.",
                 "produces": [
                     "application/json"
                 ],
@@ -6262,6 +6262,64 @@
                     },
                     "500": {
                         "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/bucket/gcp-setup": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `bucket:write` permission on `tenant_id`. Returns the gcloud commands that let this\ndeployment's service account act as service_account, grant service_account access to the bucket, and\nupload the claim object that proves the bucket is this tenant's. Run them, then PUT the bucket with\nauth_mode \"gcp_service_account\". Changes nothing. Needs this deployment to have a Google service account.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "storage"
+                ],
+                "summary": "Get the setup steps for a Google Cloud Storage bucket",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Bucket and service account",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/GCPBucketSetupRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/GCPBucketSetup"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: malformed body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: bucket or service_account is invalid, or this deployment has no Google service account",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -25979,6 +26037,14 @@
                 "force_path_style": {
                     "type": "boolean"
                 },
+                "gcp_setup": {
+                    "description": "GCPSetup is auth_mode \"gcp_service_account\" only: the grants and claim\nobject the bucket needs.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/GCPBucketSetup"
+                        }
+                    ]
+                },
                 "has_content": {
                     "description": "HasContent reports whether the tenant has stored anything. Once it\nhas, the bucket name can't change and the config can't be deleted:\nswitching a tenant to a different bucket isn't supported.",
                     "type": "boolean"
@@ -25994,6 +26060,10 @@
                     "description": "`role_arn` applies only when `auth_mode` is \"assume_role\".\n`external_id` is generated by kurra (never customer-supplied) when the\nbucket is first set, whatever its mode, and never changes: it is used\nwhen `auth_mode` is \"assume_role\", and a static bucket has one so its\ntrust policy can be written before switching.",
                     "type": "string"
                 },
+                "service_account": {
+                    "description": "ServiceAccount applies only when auth_mode is \"gcp_service_account\":\nthe email of the tenant's Google service account kurra impersonates.",
+                    "type": "string"
+                },
                 "tenant_id": {
                     "type": "string"
                 },
@@ -26007,11 +26077,13 @@
             "type": "string",
             "enum": [
                 "assume_role",
-                "static"
+                "static",
+                "gcp_service_account"
             ],
             "x-enum-varnames": [
                 "AuthModeAssumeRole",
-                "AuthModeStatic"
+                "AuthModeStatic",
+                "AuthModeGCPServiceAccount"
             ]
         },
         "BucketConnectionTestResult": {
@@ -27247,6 +27319,53 @@
                     "type": "string"
                 },
                 "message": {
+                    "type": "string"
+                }
+            }
+        },
+        "GCPBucketSetup": {
+            "type": "object",
+            "required": [
+                "claim_object",
+                "claim_value",
+                "commands",
+                "kurra_service_account"
+            ],
+            "properties": {
+                "claim_object": {
+                    "description": "ClaimObject is the object the tenant uploads, holding ClaimValue.",
+                    "type": "string"
+                },
+                "claim_value": {
+                    "description": "ClaimValue is this tenant's ID.",
+                    "type": "string"
+                },
+                "commands": {
+                    "description": "Commands are gcloud commands that make both grants and upload the\nclaim object, run as someone who administers the bucket and the\nservice account.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "kurra_service_account": {
+                    "description": "KurraServiceAccount is this deployment's own service account, which\nneeds Token Creator on service_account.",
+                    "type": "string"
+                }
+            }
+        },
+        "GCPBucketSetupRequest": {
+            "type": "object",
+            "required": [
+                "bucket",
+                "service_account"
+            ],
+            "properties": {
+                "bucket": {
+                    "description": "Bucket is the Google Cloud Storage bucket's name.",
+                    "type": "string"
+                },
+                "service_account": {
+                    "description": "ServiceAccount is the tenant's service account email.",
                     "type": "string"
                 }
             }
@@ -30522,6 +30641,10 @@
                 },
                 "secret_access_key": {
                     "description": "AuthModeStatic; write-only, never returned, see bucketResponse",
+                    "type": "string"
+                },
+                "service_account": {
+                    "description": "AuthModeGCPServiceAccount; the tenant's Google service account email",
                     "type": "string"
                 }
             }

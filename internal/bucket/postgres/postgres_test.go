@@ -73,3 +73,31 @@ func TestSetBucket_ExternalIDOutlivesModeSwitches(t *testing.T) {
 		t.Fatalf("stored = %+v", stored)
 	}
 }
+
+func TestSetBucket_GCPServiceAccount(t *testing.T) {
+	store, tenant := connect(t)
+	ctx := t.Context()
+	gcp := bucket.SetBucketParams{Bucket: "acme-kurra", AuthMode: bucket.AuthModeGCPServiceAccount, ServiceAccount: "storage@acme.iam.gserviceaccount.com"}
+	if _, err := store.SetBucket(ctx, tenant, gcp); err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.ResolveBucket(ctx, tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.AuthMode != gcp.AuthMode || got.ServiceAccount != gcp.ServiceAccount || got.Region != "" || got.SecretAccessKey != "" {
+		t.Fatalf("stored = %+v", got)
+	}
+
+	static := bucket.SetBucketParams{Bucket: "acme", Region: "us-east-1", AuthMode: bucket.AuthModeStatic, AccessKeyID: "AKIA", SecretAccessKey: "s"}
+	if _, err := store.SetBucket(ctx, tenant, static); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := store.GetBucket(ctx, tenant); got.ServiceAccount != "" {
+		t.Fatalf("switching to static kept service account %q", got.ServiceAccount)
+	}
+
+	if _, err := store.SetBucket(ctx, tenant, bucket.SetBucketParams{Bucket: "acme", AuthMode: bucket.AuthModeGCPServiceAccount}); err == nil {
+		t.Fatal("a gcp bucket with no service account was stored")
+	}
+}

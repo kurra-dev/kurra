@@ -11,6 +11,7 @@ import { APIError, request } from "../api";
 import type {
   AssumeRolePolicies,
   BucketConnectionTest,
+  GCPBucketSetup,
   SetBucketInput,
   TenantBucket,
 } from "../types-storage";
@@ -36,6 +37,12 @@ export const storageApi = {
       path(tenantId, "/assume-role-policies"),
       { role_arn: roleArn },
     ),
+  /** Builds the setup commands for a bucket and service account; changes nothing. */
+  gcpSetup: (tenantId: string, bucket: string, serviceAccount: string) =>
+    request<GCPBucketSetup>("POST", path(tenantId, "/gcp-setup"), {
+      bucket,
+      service_account: serviceAccount,
+    }),
 };
 
 /** True when the error is the answer for a tenant that has no storage configured. */
@@ -107,6 +114,20 @@ export function useAssumeRolePolicies(tenantId: string) {
     mutationFn: (roleArn: string) =>
       storageApi.assumeRolePolicies(tenantId, roleArn),
   });
+}
+
+/** The setup commands for a Google Cloud Storage bucket, asked for on demand. A read: nothing changes on the server. */
+export function useGCPSetup(tenantId: string) {
+  return useMutation({
+    mutationFn: (draft: GCPDraft) =>
+      storageApi.gcpSetup(tenantId, draft.bucket, draft.serviceAccount),
+  });
+}
+
+/** A Google Cloud Storage bucket as typed in the form, trimmed. */
+export interface GCPDraft {
+  bucket: string;
+  serviceAccount: string;
 }
 
 /** A probe, not a change. The result belongs to the caller: nothing is cached (the probe URL is a bearer URL). */

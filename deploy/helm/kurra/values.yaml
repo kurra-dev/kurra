@@ -383,6 +383,10 @@ serviceAccount:
   # e.g. for IRSA on EKS:
   # annotations:
   #   eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/kurra
+  # or for GKE Workload Identity (Google Cloud Storage buckets; also set
+  # gcp.service_account in configFile to the same account):
+  # annotations:
+  #   iam.gke.io/gcp-service-account: kurra@my-project.iam.gserviceaccount.com
 
 # -----------------------------------------------------------------------
 # Graceful shutdown — on SIGTERM kurra fails its readiness probe at once but
