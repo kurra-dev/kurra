@@ -42,6 +42,7 @@ func TestValidatePutBucketRequest_GCP(t *testing.T) {
 		{"no deployment account", Deps{}, func(*putBucketRequest) {}, "auth_mode"},
 		{"bad service account", deps, func(r *putBucketRequest) { r.ServiceAccount = "storage@example.com" }, "service_account"},
 		{"shell characters in the account", deps, func(r *putBucketRequest) { r.ServiceAccount = "a'b@x.iam.gserviceaccount.com" }, "service_account"},
+		{"kurra's own account", deps, func(r *putBucketRequest) { r.ServiceAccount = testKurraGCPAccount }, "service_account"},
 		{"bad bucket name", deps, func(r *putBucketRequest) { r.Bucket = "Acme Kurra" }, "bucket"},
 		{"S3 fields refused", deps, func(r *putBucketRequest) {
 			r.Region, r.Endpoint, r.AccessKeyID = "us-east-1", "https://s3.example.com", "AKIA"
@@ -152,6 +153,8 @@ func TestGCPSetup(t *testing.T) {
 	requireBucketError(t, bucketAdminRequest(gcpSetupHandler(Deps{}), http.MethodPost, gcpSetupRequest{Bucket: "acme-kurra", ServiceAccount: testTenantGCPAccount}),
 		http.StatusUnprocessableEntity, CodeValidationError)
 	requireBucketError(t, bucketAdminRequest(gcpSetupHandler(deps), http.MethodPost, gcpSetupRequest{Bucket: "acme;rm", ServiceAccount: testTenantGCPAccount}),
+		http.StatusUnprocessableEntity, CodeValidationError)
+	requireBucketError(t, bucketAdminRequest(gcpSetupHandler(deps), http.MethodPost, gcpSetupRequest{Bucket: "acme-kurra", ServiceAccount: testKurraGCPAccount}),
 		http.StatusUnprocessableEntity, CodeValidationError)
 }
 

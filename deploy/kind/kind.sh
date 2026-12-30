@@ -23,7 +23,9 @@
 # the port), KIND_PG_PORT (5432), KIND_S3_PORT (9000), KIND_VALKEY_PORT
 # (6379), KIND_ENV_FILE (the .env to read, see apply_dev_env), KIND_OSV_SYNC
 # (empty; 1 turns the OSV advisory sync on, with room for its first import),
-# EDITION (oss;
+# KIND_GCP_SERVICE_ACCOUNT and KIND_GCP_CREDENTIALS (empty; kurra's own Google
+# service account and a credentials file for it, which turn on Google Cloud
+# Storage buckets), EDITION (oss;
 # enterprise builds enterprise/cmd/kurra with the dev license key compiled
 # in and runs it with deploy/dev-license/license, which `make dev-up
 # EDITION=enterprise` mints first, and Valkey).
@@ -55,6 +57,8 @@ KIND_PG_PORT="${KIND_PG_PORT:-5432}"
 KIND_S3_PORT="${KIND_S3_PORT:-9000}"
 KIND_VALKEY_PORT="${KIND_VALKEY_PORT:-6379}"
 KIND_OSV_SYNC="${KIND_OSV_SYNC:-}"
+KIND_GCP_SERVICE_ACCOUNT="${KIND_GCP_SERVICE_ACCOUNT:-}"
+KIND_GCP_CREDENTIALS="${KIND_GCP_CREDENTIALS:-}"
 LICENSE_DIR="deploy/dev-license"
 
 # A cluster other than the default keeps its own state beside it.
@@ -133,6 +137,13 @@ preflight() {
   done
   docker info >/dev/null 2>&1 || die "the docker daemon is not reachable"
   [[ "$KIND_REPLICAS" =~ ^[1-9][0-9]*$ ]] || die "KIND_REPLICAS must be a positive integer (got '${KIND_REPLICAS}')"
+  if [ -n "$KIND_GCP_SERVICE_ACCOUNT" ] || [ -n "$KIND_GCP_CREDENTIALS" ]; then
+    [ -n "$KIND_GCP_SERVICE_ACCOUNT" ] && [ -n "$KIND_GCP_CREDENTIALS" ] ||
+      die "KIND_GCP_SERVICE_ACCOUNT and KIND_GCP_CREDENTIALS go together: kurra's service account and a credentials file for it"
+    [ -s "$KIND_GCP_CREDENTIALS" ] || die "KIND_GCP_CREDENTIALS: no such file: ${KIND_GCP_CREDENTIALS}"
+    jq -e 'type == "object" and has("type")' "$KIND_GCP_CREDENTIALS" >/dev/null 2>&1 ||
+      die "KIND_GCP_CREDENTIALS is not a Google credentials file (JSON with a type field): ${KIND_GCP_CREDENTIALS}"
+  fi
   if ! cluster_exists; then
     local port
     for port in "$KIND_HTTP_PORT" "$KIND_HTTPS_PORT" "$KIND_PG_PORT" "$KIND_S3_PORT" "$KIND_VALKEY_PORT"; do
@@ -215,6 +226,13 @@ EOF
   if [ "$EDITION" = "enterprise" ]; then
     kubectl -n kurra create secret generic kurra-license --from-file="license=${LICENSE_DIR}/license" \
       --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  fi
+  # A run without the Google variables takes the credentials away again.
+  if [ -n "$KIND_GCP_CREDENTIALS" ]; then
+    kubectl -n kurra create secret generic kurra-gcp --from-file="credentials.json=${KIND_GCP_CREDENTIALS}" \
+      --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  else
+    kubectl -n kurra delete secret kurra-gcp --ignore-not-found >/dev/null
   fi
 }
 
@@ -334,6 +352,15 @@ EOF
     extra_volumes+=("{name: kurra-license, secret: {secretName: kurra-license}}")
     extra_volume_mounts+=("{name: kurra-license, mountPath: /etc/kurra-license, readOnly: true}")
   fi
+  # Google Cloud Storage buckets: kurra signs in to Google with the mounted
+  # credentials and impersonates each tenant's service account.
+  if [ -n "$KIND_GCP_SERVICE_ACCOUNT" ]; then
+    extra+=(--set-string "configFile.gcp.service_account=${KIND_GCP_SERVICE_ACCOUNT}"
+      --set-string "podAnnotations.gcp-credentials-checksum=$(shasum -a 256 "$KIND_GCP_CREDENTIALS" | cut -c1-16)")
+    extra_env+=("{name: GOOGLE_APPLICATION_CREDENTIALS, value: /etc/kurra-gcp/credentials.json}")
+    extra_volumes+=("{name: kurra-gcp, secret: {secretName: kurra-gcp}}")
+    extra_volume_mounts+=("{name: kurra-gcp, mountPath: /etc/kurra-gcp, readOnly: true}")
+  fi
   ext kind_ext_values
   # A list in a later values file replaces the earlier one, so the lists are
   # written once, from everything added to them.
@@ -434,6 +461,7 @@ print_ready() {
   echo "    Dev admin token: ${TOKEN_FILE} (tests/scripts/lib.sh reads it; valid 24h, dev-up renews it)"
   echo "    Web UI: $(base_url)/dashboard/ — trust ${KIND_DIR}/.work/tls.crt with 'make setup-dev' first"
   echo "    Storage: bucket ${BUCKET} on rustfs, presigned URLs at $(s3_url)"
+  [ -z "$KIND_GCP_SERVICE_ACCOUNT" ] || echo "    Google Cloud Storage buckets: on, kurra signs in as ${KIND_GCP_SERVICE_ACCOUNT}"
   echo "    kubectl:  export KUBECONFIG=${KIND_DIR}/.work/kubeconfig"
   [ -z "$DEV_ENV_GITHUB" ] || echo "    GitHub sign-in is on: the OAuth App's callback URL must be $(base_url)/oauth/github/callback"
   ext kind_ext_ready

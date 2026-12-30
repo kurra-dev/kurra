@@ -11,8 +11,16 @@ See `../README.md` first for how to start the server and get a token.
 ```sh
 cd tests/npm
 rm -rf node_modules package-lock.json
-npm install   # cache miss — fetched from registry.npmjs.org through kurra
+# Node keeps its own CA list, so it doesn't trust the dev stack's self-signed
+# certificate even after `make setup-dev`; a fresh --cache keeps npm's own
+# cache from answering instead of kurra.
+NODE_EXTRA_CA_CERTS=../../deploy/kind/.work/tls.crt npm install --cache "$(mktemp -d)"   # cache miss through kurra
 ```
+
+Without `NODE_EXTRA_CA_CERTS`, every request fails with
+`DEPTH_ZERO_SELF_SIGNED_CERT`; npm retries for about a minute per package and
+then installs from its own cache, so the install looks hung and never reaches
+kurra.
 
 That proves real npm tooling can auth and install through kurra.
 To confirm the *cache* specifically hit, re-request the same tarball

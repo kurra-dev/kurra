@@ -33,8 +33,8 @@ func validateGCPBucketRequest(deps Deps, req putBucketRequest) []FieldError {
 	if req.Bucket != "" && !gcsBucketNamePattern.MatchString(req.Bucket) {
 		details = append(details, FieldError{Field: "bucket", Message: "must be a Google Cloud Storage bucket name: lowercase letters, digits, dots, dashes and underscores"})
 	}
-	if !gcpServiceAccountPattern.MatchString(req.ServiceAccount) {
-		details = append(details, FieldError{Field: "service_account", Message: "must be a service account email, such as kurra-storage@my-project.iam.gserviceaccount.com"})
+	if msg := serviceAccountProblem(deps, req.ServiceAccount); msg != "" {
+		details = append(details, FieldError{Field: "service_account", Message: msg})
 	}
 	for _, f := range []struct {
 		name string
@@ -164,8 +164,8 @@ func gcpSetupHandler(deps Deps) gin.HandlerFunc {
 		if !gcsBucketNamePattern.MatchString(req.Bucket) {
 			details = append(details, FieldError{Field: "bucket", Message: "must be a Google Cloud Storage bucket name: lowercase letters, digits, dots, dashes and underscores"})
 		}
-		if !gcpServiceAccountPattern.MatchString(req.ServiceAccount) {
-			details = append(details, FieldError{Field: "service_account", Message: "must be a service account email, such as kurra-storage@my-project.iam.gserviceaccount.com"})
+		if msg := serviceAccountProblem(deps, req.ServiceAccount); msg != "" {
+			details = append(details, FieldError{Field: "service_account", Message: msg})
 		}
 		if len(details) > 0 {
 			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "these settings can't reach a Google Cloud Storage bucket", details...)
@@ -173,6 +173,19 @@ func gcpSetupHandler(deps Deps) gin.HandlerFunc {
 		}
 		c.JSON(http.StatusOK, gcpSetup(deps.GCPServiceAccount, tenantID, req.Bucket, req.ServiceAccount))
 	}
+}
+
+// serviceAccountProblem says why sa can't be a tenant's service account, or "".
+// Kurra's own account is refused: the tenant's grants belong on an account of
+// their own, and kurra can't impersonate itself without a grant on itself.
+func serviceAccountProblem(deps Deps, sa string) string {
+	if !gcpServiceAccountPattern.MatchString(sa) {
+		return "must be a service account email, such as kurra-storage@my-project.iam.gserviceaccount.com"
+	}
+	if deps.GCPServiceAccount != "" && strings.EqualFold(sa, deps.GCPServiceAccount) {
+		return "is kurra's own service account; name the service account that has access to the bucket"
+	}
+	return ""
 }
 
 // describeGCSError maps a Google Cloud Storage or impersonation error to a
