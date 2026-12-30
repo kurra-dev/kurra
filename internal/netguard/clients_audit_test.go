@@ -47,6 +47,7 @@ var unguardedClientAllowed = map[string]string{
 	"internal/storage/storagetest/conformance.go": "test support",
 	"internal/storage/s3/transport.go":            "the S3 SDK's own clients, dialing through registry.DialControl, SafeDialContext and PrivateAwareDialContext",
 	"internal/osvingest/client.go":                "fixed vendor host (OSV bucket)",
+	"internal/storage/gcs/gcs.go":                 "fixed vendor hosts (Google Cloud Storage and IAM); the tenant's bucket name is only a validated path segment",
 }
 
 // enterpriseAllowlist is unguardedClientAllowed for the enterprise/ submodule,
