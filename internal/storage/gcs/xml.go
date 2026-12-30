@@ -57,7 +57,7 @@ func (a *xmlAPI) do(req *http.Request) (*http.Response, error) {
 	if resp.StatusCode/100 == 2 {
 		return resp, nil
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 	var e xmlError
 	_ = xml.Unmarshal(body, &e)
@@ -80,7 +80,7 @@ func (a *xmlAPI) initiate(ctx context.Context, key string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	var out struct {
 		UploadID string `xml:"UploadId"`
 	}
@@ -123,7 +123,7 @@ func (a *xmlAPI) uploadPart(ctx context.Context, key, uploadID string, n int, r 
 	if err != nil {
 		return "", err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	_, _ = io.Copy(io.Discard, resp.Body)
 	etag := resp.Header.Get("ETag")
 	if etag == "" {
@@ -154,7 +154,7 @@ func (a *xmlAPI) complete(ctx context.Context, key, uploadID string, parts []com
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	_, _ = io.Copy(io.Discard, resp.Body)
 	return nil
 }
@@ -172,7 +172,7 @@ func (a *xmlAPI) abort(ctx context.Context, key, uploadID string) error {
 	if err != nil {
 		return err
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	return nil
 }
 
@@ -206,7 +206,7 @@ func (a *xmlAPI) listUploads(ctx context.Context, prefix, keyMarker, idMarker st
 	if err != nil {
 		return uploadsPage{}, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	var page uploadsPage
 	if err := xml.NewDecoder(resp.Body).Decode(&page); err != nil {
 		return uploadsPage{}, fmt.Errorf("decode upload list: %w", err)
