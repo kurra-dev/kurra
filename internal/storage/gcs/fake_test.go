@@ -2,6 +2,11 @@ package gcs
 
 import (
 	"bytes"
+	"context"
+	"crypto"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha256"
 	"encoding/xml"
 	"fmt"
 	"io"
@@ -63,8 +68,23 @@ func (f *fakeGCS) store(t *testing.T) *Store {
 	if err != nil {
 		t.Fatalf("store: %v", err)
 	}
+	s.serviceAccount = "kurra-storage@acme-prod.iam.gserviceaccount.com"
+	s.sign = rsaSigner(t)
 	t.Cleanup(s.CloseIdleConnections)
 	return s
+}
+
+// rsaSigner signs locally with a throwaway key, standing in for signBlob.
+func rsaSigner(t *testing.T) signFunc {
+	t.Helper()
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return func(_ context.Context, payload []byte) ([]byte, error) {
+		sum := sha256.Sum256(payload)
+		return rsa.SignPKCS1v15(rand.Reader, key, crypto.SHA256, sum[:])
+	}
 }
 
 func xmlFail(w http.ResponseWriter, status int, code string) {
