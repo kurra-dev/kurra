@@ -226,14 +226,12 @@ describe("unselected", () => {
 });
 
 describe("results", () => {
-  it("lists rows with name, ecosystem, version count and relative time", async () => {
+  it("lists rows with name, ecosystem and version count, and no last-accessed time", async () => {
     stubApi();
     renderBrowser({ query: "l" });
     const option = await screen.findByRole("option", { name: /lodash/ });
     expect(within(option).getByText(/3 versions/)).toBeInTheDocument();
-    expect(
-      within(option).getByText("Last accessed just now"),
-    ).toBeInTheDocument();
+    expect(within(option).queryByText(/Last accessed/)).toBeNull();
     expect(screen.getByText("2 packages")).toBeInTheDocument();
     expect(screen.queryByText(/for "l"/)).toBeNull();
   });
@@ -516,10 +514,7 @@ describe("selected", () => {
   // selected, and the pane is handed the hosted package's catalog id.
   it("selects the hosted package of a name, not the mirror's, and hands the pane its catalog id", async () => {
     stubApi({
-      packages: [
-        row("idna", "pypi"),
-        { ...row("idna", "pypi"), hosted: true },
-      ],
+      packages: [row("idna", "pypi"), { ...row("idna", "pypi"), hosted: true }],
     });
     renderBrowser({
       selected: { ecosystem: "pypi", hosted: true, name: "idna" },

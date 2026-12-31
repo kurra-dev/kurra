@@ -25,7 +25,6 @@ import type {
   SigningKey,
   VulnerabilityStatus,
 } from "../../lib/types-package-detail";
-import { EpssFooter } from "../../lib/epss-footer";
 import { AdvisoriesTable } from "./advisories-table";
 import { LAYER_EVENT, type LayerFilter } from "./advisory-reveal";
 import {
@@ -205,14 +204,6 @@ function AdvisoriesPanel({
       />
       {v.image ? <ImageNotChecked image={v.image} /> : null}
       <KevEntries advisories={advisories} />
-      <EpssFooter
-        epssAsOf={v.epss_as_of}
-        epssSyncedAt={v.epss_synced_at}
-        osvCheckedAt={v.osv_checked_at}
-        kevAsOf={v.kev_as_of}
-        kevSyncedAt={v.kev_synced_at}
-        className="border-t border-border-default px-4 py-2"
-      />
     </Section>
   );
 }

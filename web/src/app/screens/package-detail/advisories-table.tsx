@@ -158,27 +158,33 @@ export function AdvisoriesTable({
 
   const columns: readonly TableColumn<Row>[] = [
     {
+      id: "id",
+      header: t.advisoriesColId,
+      priority: 2,
+      width: 208,
+      sortable: true,
+      mono: true,
+      // The ID is the link to the full advisory on its source site.
+      cell: (r) =>
+        r.advisory.url && isSafeHttpUrl(r.advisory.url) ? (
+          <Link
+            href={r.advisory.url}
+            external
+            aria-label={t.viewAdvisoryName(r.advisory.title)}
+          >
+            {r.advisory.id}
+          </Link>
+        ) : (
+          r.advisory.id
+        ),
+    },
+    {
       id: "severity",
       header: t.advisoriesColSeverity,
       priority: 1,
       width: 104,
       sortable: true,
       cell: (r) => <SeverityPill severity={r.advisory.severity} />,
-    },
-    {
-      id: "epss",
-      header: kev.columnHeader,
-      priority: 2,
-      // Fixed at the badge (about 167px) plus the cell's padding, so the leftover width goes to the advisory's title; a
-      // likelihood pill beside the badge wraps below it.
-      width: 184,
-      sortable: true,
-      cell: (r) => (
-        <div className="flex flex-wrap items-center gap-1">
-          <KevBadge entries={r.advisory.kev} />
-          <ExploitLikelihood reading={r.advisory.epss} />
-        </div>
-      ),
     },
     {
       id: "title",
@@ -224,25 +230,19 @@ export function AdvisoriesTable({
       },
     },
     {
-      id: "id",
-      header: t.advisoriesColId,
+      id: "epss",
+      header: kev.columnHeader,
       priority: 2,
-      width: 208,
+      // Fixed at the badge (about 167px) plus the cell's padding, so the leftover width goes to the advisory's title; a
+      // likelihood pill beside the badge wraps below it.
+      width: 184,
       sortable: true,
-      mono: true,
-      // The ID is the link to the full advisory on its source site.
-      cell: (r) =>
-        r.advisory.url && isSafeHttpUrl(r.advisory.url) ? (
-          <Link
-            href={r.advisory.url}
-            external
-            aria-label={t.viewAdvisoryName(r.advisory.title)}
-          >
-            {r.advisory.id}
-          </Link>
-        ) : (
-          r.advisory.id
-        ),
+      cell: (r) => (
+        <div className="flex flex-wrap items-center gap-1">
+          <KevBadge entries={r.advisory.kev} />
+          <ExploitLikelihood reading={r.advisory.epss} />
+        </div>
+      ),
     },
   ];
 

@@ -12173,24 +12173,6 @@ msgstr "Service provider entity ID"
 msgid "org-settings.unsaved-changes"
 msgstr "Unsaved changes"
 
-#. In a result row. The placeholder is a relative time such as 5 minutes ago.
-#. js-lingui-explicit-id
-#: src/app/screens/package-browser/package-browser.messages.ts
-msgid "package-browser.accessed-ago"
-msgstr "Last accessed {relative}"
-
-#. Tooltip on a relative time: the exact moment, written in UTC. The placeholder is a date and time.
-#. js-lingui-explicit-id
-#: src/app/screens/package-browser/package-browser.messages.ts
-msgid "package-browser.accessed-exact"
-msgstr "{dateTime} UTC"
-
-#. In a result row: the package was last requested less than a minute ago.
-#. js-lingui-explicit-id
-#: src/app/screens/package-browser/package-browser.messages.ts
-msgid "package-browser.accessed-just-now"
-msgstr "Last accessed just now"
-
 #. Shown after the last page of results has loaded.
 #. js-lingui-explicit-id
 #: src/app/screens/package-browser/package-browser.messages.ts

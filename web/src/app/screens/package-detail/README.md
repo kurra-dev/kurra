@@ -124,7 +124,7 @@ The right-hand side of the Packages page once a package is selected. The seam wi
 
 - **Vulnerability `checked_at`** is the cache entry's check time for npm but `time.Now()` for OSV ecosystems, so the
   label says "Advisories last checked". It says nothing about how fresh the OSV data is; `osv_checked_at` does (the newest
-  sync activity of the ecosystem), and the source line under the table shows it as "Advisory data as of".
+  sync activity of the ecosystem); this page does not show it.
 - **Exploit likelihood** (EPSS) is an optional `epss` on each advisory: the highest-probability reading among the
   advisory's CVEs, with a server-decided `tier` on a five-level scale (Very high 90% or more, High 50-89%, Moderate 20-49%,
   Low 5-19%, Very low under 5%); the range is always shown with the name. The table has a sortable "Exploit likelihood" column; an advisory with no
@@ -137,9 +137,9 @@ The right-hand side of the Packages page once a package is selected. The seam wi
   checked against a threshold, or a version cached since the last periodic pass. Without `advisory_check` it falls back to
   "Kurra hasn't evaluated this exact version yet." Its Skipped pill keeps the neutral colour and gains a warning glyph,
   with "N known advisories affect this version" and a link to the panel, when the version has advisories.
-- **Source line** under the advisories table: "EPSS scores from FIRST.org, as of <date>" when `epss_as_of` is present
-  (FIRST asks for attribution), "Advisory data as of <time>" from `osv_checked_at`, and "Data may be out of date." when
-  either is more than three days old.
+- **No source line** under the advisories table: when the EPSS, KEV and advisory data were last updated is not for the
+  people reading this page. The security advisories list keeps that line (`EpssFooter`).
+- **Advisories table columns**, in order: ID, Severity, Advisory, Exploit signals.
 - **Known exploited (CISA KEV)** is an optional `kev` on each advisory: the catalogue entries for its CVEs, ransomware-linked
   first and then the earliest listed, at most five. An advisory with one shows a "Known exploited (CISA)" badge (a filled badge
   with a flame glyph, apart from every tinted pill; "+N" counts further entries) in the same column as the likelihood pill, which
@@ -151,5 +151,3 @@ The right-hand side of the Packages page once a package is selected. The seam wi
   check row adds "N advisories have CVEs on CISA's Known Exploited Vulnerabilities list" for the matched advisories, and a CVE on
   the list makes the priority line "Patch first" whatever the severity or score. The match is by CVE id, so an advisory with no
   CVE id cannot be matched.
-- The source line also reads "KEV catalog from CISA, as of <date>, matched by CVE id." from `kev_as_of`, and only when that is
-  present; the stale warning for it keys on `kev_synced_at`.
