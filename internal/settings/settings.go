@@ -48,6 +48,8 @@ const (
 	KeyMinAgeSecurityFixBypass = "min_age_security_fix_bypass"
 	KeyMinAgeFirstSeen         = "min_age_first_seen"
 
+	KeyReputationAction = "reputation_action"
+
 	KeySignaturePolicy            = "signature_policy"
 	KeySignaturePolicyOverrides   = "signature_policy_overrides"
 	KeyAttestationPolicy          = "attestation_policy"
@@ -146,11 +148,13 @@ var definitions = []Definition{
 
 	{KeyTokenMaxLifetimeDays, KindNumber, nil, "Longest lifetime, in days, of a newly issued user token; an organization's value is a ceiling."},
 
-	{KeyMinAgeDays, KindNumber, nil, "Days a version must have been published before it can be consumed."},
+	{KeyMinAgeDays, KindNumber, nil, "Days a version must have been published before it can be consumed. Unset means 7; 0 turns the check off."},
 	{KeyMinAgeOverrides, KindObject, nil, "Minimum age in days per ecosystem."},
 	{KeyMinAgeUnknownAction, KindEnum, []string{"block", "allow"}, "What happens to a version with no known publish time."},
-	{KeyMinAgeSecurityFixBypass, KindEnum, []string{"off", "auto"}, "Whether a version that fixes a known advisory skips the age check."},
-	{KeyMinAgeFirstSeen, KindEnum, []string{"enforce", "off"}, "Whether a version whose publish time the publisher states is also held for the minimum age after a registry first saw it. Off still records when versions are first seen. Unset means enforce."},
+	{KeyMinAgeSecurityFixBypass, KindEnum, []string{"off", "auto"}, "Whether a version that fixes a known advisory skips the age check. Unset means auto."},
+	{KeyMinAgeFirstSeen, KindEnum, []string{"enforce", "off"}, "Whether a version whose publish time the publisher states is also held for the minimum age after a registry first saw it. Off still records when versions are first seen. Unset means off."},
+
+	{KeyReputationAction, KindEnum, []string{"warn", "block"}, "What a package whose name closely resembles a popular one gets: warn serves it with a warning header, block refuses it. An organization's block is a floor for its tenants. Unset means warn."},
 
 	{KeySignaturePolicy, KindEnum, []string{"off", "warn", "require"}, "Registry signature policy for every ecosystem that publishes signatures."},
 	{KeySignaturePolicyOverrides, KindObject, nil, "Registry signature policy per ecosystem."},

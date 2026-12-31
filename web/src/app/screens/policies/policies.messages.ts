@@ -333,24 +333,6 @@ export function usePoliciesMessages() {
                 "Error when a tenant's minimum age for one ecosystem is below the organization's. The first placeholder is an ecosystem name, the second a number of days such as 30 days.",
             });
       },
-      minAgeLockedTitle: t({
-        id: "policies.min-age-locked-title",
-        message: "Minimum release age isn't in your plan",
-        comment:
-          "Heading of the locked state that replaces the minimum release age settings.",
-      }),
-      minAgeLockedDescription: t({
-        id: "policies.min-age-locked-description",
-        message:
-          "Without it, Kurra doesn't hold back versions that were published recently. Advisory checks and ecosystem access still apply.",
-        comment: "Body of the locked state for minimum release age.",
-      }),
-      minAgeFeature: t({
-        id: "policies.min-age-feature",
-        message: "Minimum release age",
-        comment:
-          "Name of the locked feature, followed by the plan that includes it.",
-      }),
       groupVerification: t({
         id: "policies.group-verification",
         message: "Upstream verification",

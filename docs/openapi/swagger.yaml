@@ -408,8 +408,9 @@ definitions:
         - $ref: '#/definitions/AdvisoryCheckStatus'
         description: |-
           AdvisoryCheck is the tenant's advisory blocking policy. Omitted for a
-          caller without governance:read, like Reputation, and when the settings
-          cannot be read.
+          caller without governance:read, like Reputation, for an organization
+          not licensed for advisory blocking, and when the settings cannot be
+          read.
       attestations:
         $ref: '#/definitions/AttestationStatus'
       cached_at:
@@ -1932,8 +1933,6 @@ definitions:
         type: boolean
       advisory_block:
         type: boolean
-      artifact_governance:
-        type: boolean
       audit_export:
         type: boolean
       custom_roles:
@@ -1982,8 +1981,6 @@ definitions:
         type: integer
       member_count:
         type: integer
-      minimum_age:
-        type: boolean
       registry_signatures:
         type: boolean
       sbom:
@@ -1992,14 +1989,11 @@ definitions:
         type: boolean
       sso:
         type: boolean
-      typosquat_detection:
-        type: boolean
       workload_identity:
         type: boolean
     required:
     - advanced_rbac
     - advisory_block
-    - artifact_governance
     - audit_export
     - custom_roles
     - distributed_runtime
@@ -2008,12 +2002,10 @@ definitions:
     - max_mirrors
     - max_registry_hostnames
     - max_tenants
-    - minimum_age
     - registry_signatures
     - sbom
     - slsa_provenance
     - sso
-    - typosquat_detection
     - workload_identity
     type: object
   EverHosted:
@@ -4172,7 +4164,7 @@ definitions:
         type: string
       state:
         description: |-
-          State is "allowed", "blocked", "unknown", "no_policy", "locked",
+          State is "allowed", "blocked", "unknown", "no_policy",
           "not_applicable" or "error".
         type: string
       waived:
@@ -4203,7 +4195,7 @@ definitions:
         description: |-
           Status is "evaluated", "no_data" (the ecosystem has no popular package
           names to compare the name with, so it was not judged), "not_available"
-          (no checker, or not licensed) or "error".
+          (no checker) or "error".
         enum:
         - evaluated
         - no_data
@@ -5155,8 +5147,6 @@ definitions:
         type: boolean
       advisory_block:
         type: boolean
-      artifact_governance:
-        type: boolean
       audit_export:
         type: boolean
       custom_roles:
@@ -5181,8 +5171,6 @@ definitions:
           registry may hold: the license's limit when it sets one, else the
           deployment's ceiling. 0 means unlimited.
         type: integer
-      minimum_age:
-        type: boolean
       registry_signatures:
         type: boolean
       sbom:
@@ -5191,26 +5179,21 @@ definitions:
         type: boolean
       sso:
         type: boolean
-      typosquat_detection:
-        type: boolean
       workload_identity:
         type: boolean
     required:
     - advanced_rbac
     - advisory_block
-    - artifact_governance
     - audit_export
     - custom_roles
     - distributed_runtime
     - max_hosted_registries
     - max_mirrors
     - max_registry_hostnames
-    - minimum_age
     - registry_signatures
     - sbom
     - slsa_provenance
     - sso
-    - typosquat_detection
     - workload_identity
     type: object
   TenantMembership:
@@ -10579,7 +10562,6 @@ paths:
       summary: Clear an artifact's governance override
       tags:
       - governance
-      - enterprise
     get:
       description: |-
         Requires the `governance:read` permission on `tenant_id` (held by the `admin`, `security_manager` and `auditor` roles).
@@ -10663,7 +10645,6 @@ paths:
       summary: List a tenant's artifact governance overrides
       tags:
       - governance
-      - enterprise
     post:
       description: Requires the `security_manager` role (or the `admin` role) on `tenant_id`.
         decision is "block" (refuse every pull) or "allow" (an exception that lets
@@ -10712,7 +10693,6 @@ paths:
       summary: Denylist, isolate, or allow an artifact
       tags:
       - governance
-      - enterprise
   /api/v1/tenants/{tenant_id}/artifacts/governance/batch:
     post:
       consumes:
@@ -10768,7 +10748,6 @@ paths:
       summary: Set or clear many artifact governance overrides atomically
       tags:
       - governance
-      - enterprise
   /api/v1/tenants/{tenant_id}/artifacts/lookup:
     get:
       description: 'Requires the `artifacts:read` permission on `tenant_id`. ecosystem,

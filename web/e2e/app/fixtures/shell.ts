@@ -76,11 +76,8 @@ export const entitlementsAll = {
   max_registry_hostnames: 0,
   sso: true,
   advanced_rbac: true,
-  artifact_governance: true,
   sbom: true,
   custom_roles: true,
-  typosquat_detection: true,
-  minimum_age: true,
   registry_signatures: true,
   advisory_block: true,
   distributed_runtime: true,
@@ -92,7 +89,6 @@ export const entitlementsAll = {
 export const entitlementsCore = {
   ...entitlementsAll,
   advanced_rbac: false,
-  artifact_governance: false,
   custom_roles: false,
 };
 

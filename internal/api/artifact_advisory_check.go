@@ -4,6 +4,8 @@ import (
 	"context"
 	"log/slog"
 
+	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/settings"
 )
 
@@ -18,10 +20,19 @@ type advisoryCheckStatus struct {
 	FirstPull bool `json:"first_pull"`
 } //@name AdvisoryCheckStatus
 
-// advisoryCheckForDetail reads the tenant's effective settings; nil when they
-// cannot be read.
-func advisoryCheckForDetail(ctx context.Context, deps Deps, tenantID string) *advisoryCheckStatus {
-	if deps.Gateway == nil || deps.Gateway.Settings == nil {
+// advisoryCheckForDetail reads the tenant's effective settings; nil when the
+// organization is not licensed for advisory blocking, whose settings then
+// decide nothing, or when they cannot be read.
+func advisoryCheckForDetail(ctx context.Context, deps Deps, principal auth.Principal, tenantID string) *advisoryCheckStatus {
+	if deps.Gateway == nil || deps.Gateway.Settings == nil || deps.Entitlement == nil {
+		return nil
+	}
+	licensed, err := deps.Entitlement.HasFeature(ctx, principal.OrganizationID, entitlement.FeatureAdvisoryBlock)
+	if err != nil {
+		slog.WarnContext(ctx, "advisory check entitlement lookup failed for detail page", "err", err)
+		return nil
+	}
+	if !licensed {
 		return nil
 	}
 	s, err := deps.Gateway.Settings.EffectiveSettings(ctx, tenantID)

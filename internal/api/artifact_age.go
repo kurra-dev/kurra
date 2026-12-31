@@ -26,7 +26,7 @@ const detailAgeTimeout = 8 * time.Second
 // release age policy treats this artifact. Omitted for a caller without
 // governance:read, since it discloses the organization's policy.
 type releaseAgeStatus struct {
-	// State is "allowed", "blocked", "unknown", "no_policy", "locked",
+	// State is "allowed", "blocked", "unknown", "no_policy",
 	// "not_applicable" or "error".
 	State  string `json:"state"`
 	Reason string `json:"reason,omitempty"`

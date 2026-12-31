@@ -10,16 +10,9 @@ import {
   PageHeaderTitle,
 } from "@/components/page-header";
 import { SegmentedControl } from "@/components/segmented-control";
-import { Table } from "@/components/table";
 
 import { useNavigateToHref } from "../../layout/navigate";
-import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useTenantMe } from "../../lib/auth";
-import {
-  planAllows,
-  planLacks,
-  useEntitlements,
-} from "../../lib/queries/shell";
 import { useDocumentTitle } from "../../lib/use-document-title";
 import { useTimeZonePreference } from "../../lib/use-time-zone";
 import {
@@ -55,15 +48,12 @@ export function BlockedPackages({
 }: BlockedPackagesProps) {
   const t = useBlockedMessages();
   const o = useOverrideMessages();
-  const errorCopy = useApiErrorCopy();
   const me = useTenantMe();
   const [zone] = useTimeZonePreference();
   const iana = resolveZone(zone);
   const openHref = useNavigateToHref();
   const canRead = me.permissions.includes("governance:read");
   const canWrite = me.permissions.includes("governance:write");
-  const entitlements = useEntitlements(me.organization.id);
-  const licensed = planAllows(entitlements.data, "artifact_governance");
   const [blocking, setBlocking] = useState(false);
   const view = viewOf(search);
 
@@ -83,9 +73,6 @@ export function BlockedPackages({
     label: o.blockPackageAction,
     leading: <Icon name="octagon-stop" size={16} />,
     onSelect: () => setBlocking(true),
-    ...(planLacks(entitlements.data, "artifact_governance")
-      ? { unavailable: { reason: o.lockedReason } }
-      : {}),
   };
 
   let body;
@@ -110,55 +97,13 @@ export function BlockedPackages({
         onOpenHref={openHref}
       />
     );
-  } else if (planLacks(entitlements.data, "artifact_governance")) {
-    body = (
-      <EmptyState
-        variant="locked"
-        level={2}
-        feature={o.lockedFeature}
-        licenseNeed={o.lockedLicense}
-        title={o.lockedTitle}
-        description={o.lockedDescription}
-        action={{ label: o.lockedAction, href: o.lockedHref }}
-      />
-    );
-  } else if (entitlements.isPending || entitlements.isError) {
-    // The plan decides whether anything can be shown, so nothing is drawn before it is known.
-    body = (
-      <Table
-        variant="ledger"
-        aria-label={o.tableLabel(view === "exceptions" ? view : "manual")}
-        columns={[
-          {
-            id: "name",
-            header: t.colPackage,
-            priority: 1,
-            identity: true,
-            cell: () => null,
-          },
-        ]}
-        rows={[]}
-        getRowLabel={() => ""}
-        {...(entitlements.isError
-          ? {
-              status: "error" as const,
-              error: {
-                message: o.entitlementError(
-                  errorCopy(entitlements.error).reason,
-                ),
-                onRetry: () => void entitlements.refetch(),
-              },
-            }
-          : { status: "loading" as const })}
-      />
-    );
   } else {
     body = (
       <OverridesView
         view={view === "exceptions" ? "exceptions" : "manual"}
         search={search}
         onSearchChange={onSearchChange}
-        canWrite={canWrite && licensed}
+        canWrite={canWrite}
         tenantID={me.tenant.id}
         tenantName={me.tenant.name}
         zone={iana}

@@ -89,10 +89,8 @@ const (
 	// AgeUnknown: the upstream gave no publish time; Blocked says whether
 	// that stops the download.
 	AgeUnknown AgeState = "unknown"
-	// AgeNoPolicy: the feature is available but no minimum age is set.
+	// AgeNoPolicy: no minimum age applies.
 	AgeNoPolicy AgeState = "no_policy"
-	// AgeLocked: the organization lacks the feature.
-	AgeLocked AgeState = "locked"
 	// AgeNotApplicable: the ecosystem states no trustworthy publish time,
 	// or the file is not a versioned release.
 	AgeNotApplicable AgeState = "not_applicable"
@@ -121,12 +119,12 @@ type AgeExplainer interface {
 	ExplainAge(ctx context.Context, principal auth.Principal, art registry.Artifact, times ReleaseTimer) (AgeExplanation, error)
 }
 
-// ExplainAge reports how the policy treats art. Without a checker that can
-// explain (every OSS build) the feature is simply not available.
+// ExplainAge reports how the policy treats art. A checker that cannot
+// explain reports no policy.
 func (g *Gateway) ExplainAge(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (AgeExplanation, error) {
 	explainer, ok := g.Age.(AgeExplainer)
 	if !ok {
-		return AgeExplanation{State: AgeLocked}, nil
+		return AgeExplanation{State: AgeNoPolicy}, nil
 	}
 	return explainer.ExplainAge(ctx, principal, art, &adapterReleaseTimer{g: g, principal: principal, art: art, adapter: adapter})
 }

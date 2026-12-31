@@ -41,7 +41,7 @@ export type ImageEvaluation = Schema<"ImageEvaluation">;
 // lookalike that is served with a warning rather than blocked).
 export type ReputationStatus = Schema<"ReputationStatus">;
 
-// state: "allowed", "blocked", "unknown", "no_policy", "locked", "not_applicable" or "error".
+// state: "allowed", "blocked", "unknown", "no_policy", "not_applicable" or "error".
 export type ReleaseAge = Schema<"ReleaseAgeStatus">;
 
 export type RegistrySignature = Schema<"RegistrySignatureStatus">;
@@ -107,11 +107,5 @@ export type AdvisoryVerdict = Schema<"AdvisoryVerdict">;
 // GET /organizations/{id}/entitlements: only the flags the detail pane reads.
 export type DetailEntitlements = Pick<
   Schema<"Entitlements">,
-  | "artifact_governance"
-  | "sbom"
-  | "typosquat_detection"
-  | "minimum_age"
-  | "registry_signatures"
-  | "advisory_block"
-  | "slsa_provenance"
+  "sbom" | "registry_signatures" | "advisory_block" | "slsa_provenance"
 >;

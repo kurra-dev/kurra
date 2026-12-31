@@ -157,6 +157,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/apkpackage"
 	"github.com/kurra-dev/kurra/internal/aptpackage"
+	"github.com/kurra-dev/kurra/internal/artifactgovernance"
 	"github.com/kurra-dev/kurra/internal/audit"
 	auditpg "github.com/kurra-dev/kurra/internal/audit/postgres"
 	"github.com/kurra-dev/kurra/internal/auth"
@@ -177,6 +178,7 @@ import (
 	epsspg "github.com/kurra-dev/kurra/internal/epss/postgres"
 	"github.com/kurra-dev/kurra/internal/githubauth"
 	"github.com/kurra-dev/kurra/internal/gomodpackage"
+	"github.com/kurra-dev/kurra/internal/governance"
 	"github.com/kurra-dev/kurra/internal/helmhosted"
 	"github.com/kurra-dev/kurra/internal/homebrewpackage"
 	homebrewpg "github.com/kurra-dev/kurra/internal/homebrewpackage/postgres"
@@ -839,6 +841,17 @@ func run(version string, ed Edition) int {
 	// goroutine. Setting OnChange after Start would be a genuine data race,
 	// not just a wiring-order nicety.
 	githubProfileResolver := newGitHubProfileResolver(database)
+
+	// Manual blocks and exceptions, the reputation check and the minimum
+	// release age are in every edition.
+	governanceStore := governance.NewStore(database, settingsCache)
+	if err := governance.CanonicalizeOverrides(ctx, governanceStore.Store, auditLogger); err != nil {
+		log.Fatalf("%v", err)
+	}
+	gateway.Reputation = governance.NewReputation(governanceStore, gateway.Settings)
+	minAge := governance.NewMinAge(database, gateway.Settings, osvStore, catalogStore, governanceStore)
+	gateway.Age = minAge
+
 	ext, err := ed.Wire(ctx, &Core{
 		Config:             cfg,
 		SoleOrganizationID: soleOrganizationID,
@@ -858,6 +871,7 @@ func run(version string, ed Edition) int {
 		Sessions:           sessionStore,
 		Settings:           settingsCache,
 		Floors:             settingsCache,
+		Governance:         governanceStore,
 		Advisory:           advisoryResolver,
 		OSV:                osvStore,
 		OSVIngest:          osvIngestStore,
@@ -871,8 +885,6 @@ func run(version string, ed Edition) int {
 	if err != nil {
 		log.Fatalf("wire %s edition: %v", ed.Name(), err)
 	}
-	gateway.Reputation = ext.Reputation
-	gateway.Age = ext.Age
 	gateway.Signature = ext.Signature
 	gateway.Attestation = ext.Attestation
 	gateway.Jobs = ext.SBOMTrigger
@@ -1011,26 +1023,18 @@ func run(version string, ed Edition) int {
 	profileResolver := api.ProfileResolvers{githubProfileResolver}
 	profileResolver = append(profileResolver, ext.ProfileResolvers...)
 
-	// The edition's governance checker is wrapped in
-	// cache.NewCachedBlocklistChecker rather than set directly on the
-	// gateway — see the 2026-09-22 performance audit Finding 1: an
-	// uncached Gateway.Blocklist pays a real Postgres round trip on every
-	// single fetch, hit or miss. The cache is then threaded back into the
-	// edition's route builder as the admin routes' invalidator, so a manual
-	// SetOverride/ClearOverride takes effect on the very next fetch instead
-	// of waiting out the cache's TTL. A nil ext.Blocklist (the OSS edition)
-	// leaves gateway.Blocklist and the routes unset — the "unset means off"
-	// contract Gateway.checkBlocklist already relies on.
-	var extendArtifactGovernanceRoutes RouteFunc
-	if ext.Blocklist != nil {
-		cachedBlocklistChecker := cache.NewCachedBlocklistChecker(ext.Blocklist)
-		gateway.Blocklist = cachedBlocklistChecker
-		invalidationHub.SetBlocklist(cachedBlocklistChecker)
-		// Manual overrides invalidate through the hub as well, so they reach
-		// every instance, not only the one that handled the admin request.
-		if ext.BlocklistRoutes != nil {
-			extendArtifactGovernanceRoutes = ext.BlocklistRoutes(invalidationHub)
-		}
+	// The manual blocks and exceptions, over the edition's automated checkers.
+	// Cached, since an uncached blocklist pays a Postgres round trip on every
+	// fetch; a manual override invalidates through the hub, so it takes effect
+	// on the next fetch on every instance.
+	blocklist := governance.NewBlocklist(governanceStore, ext.BlocklistCheckers...)
+	cachedBlocklistChecker := cache.NewCachedBlocklistChecker(blocklist)
+	gateway.Blocklist = cachedBlocklistChecker
+	invalidationHub.SetBlocklist(cachedBlocklistChecker)
+	extendArtifactGovernanceRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
+		// The routes read the raw rows; they apply the floors themselves.
+		artifactgovernance.RegisterAdminRoutes(admin, governanceStore.Store, deps.Audit, invalidationHub, deps.BlockedArtifacts,
+			artifactgovernance.WithFloors(settingsCache))
 	}
 
 	// Every gate refusal is indexed, since a refused pull never reaches the
@@ -1061,11 +1065,10 @@ func run(version string, ed Edition) int {
 		defer cancel()
 		_ = detached.Wait(drainCtx) // Wait logs the names of what it gave up on
 	}()
-	// The governance, reputation and signature checkers re-evaluate open
-	// entries in an edition that has them; the OSS edition only resolves aged
-	// entries and prunes.
+	// The governance and reputation checkers, and the signature checkers of an
+	// edition that has them, re-evaluate open entries.
 	var recheckers blockindex.Recheckers
-	for _, c := range []any{ext.Blocklist, gateway.Reputation, gateway.Signature, gateway.Attestation} {
+	for _, c := range []any{blocklist, gateway.Reputation, gateway.Signature, gateway.Attestation} {
 		if rc, ok := c.(blockindex.Rechecker); ok {
 			recheckers = append(recheckers, rc)
 		}
@@ -1240,10 +1243,8 @@ func run(version string, ed Edition) int {
 		RBAC:               rbacStore,
 		PermissionResolver: permissionResolver,
 
-		// Blocklist is the same nil-until-licensed governance checker
-		// wired into gateway.Blocklist below — reused here for the
-		// detail endpoint's read-only status display rather than a
-		// second enterprise-specific interface.
+		// The gateway's blocklist, for the detail endpoint's read-only
+		// status display.
 		Blocklist: gateway.Blocklist,
 		// Settings and block-decision caches are told when settings are
 		// written, here and on every other instance.
@@ -1291,12 +1292,14 @@ func run(version string, ed Edition) int {
 
 		ExtendRoutes: composeExtendRoutes(extendRoutes...),
 
-		Buckets:                 bucketStore,
-		BucketCache:             bucketResolver,
-		BucketTester:            bucketTester,
-		TenantContent:           catalogStore,
-		MirrorCache:             catalogStore,
-		MirrorUpstreamChanged:   ext.MirrorUpstreamChanged,
+		Buckets:       bucketStore,
+		BucketCache:   bucketResolver,
+		BucketTester:  bucketTester,
+		TenantContent: catalogStore,
+		MirrorCache:   catalogStore,
+		MirrorUpstreamChanged: func(ctx context.Context, r registries.Registry) error {
+			return minAge.Forget(ctx, r.TenantID, r.ID)
+		},
 		AWSAssumerRoleARN:       cfg.AWSAssumerRoleARN,
 		GCPServiceAccount:       cfg.GCPServiceAccount,
 		PresignTTL:              cfg.PresignTTL,

@@ -91,8 +91,11 @@ func TestMinAge(t *testing.T) {
 	if p := MinAge(s, "cargo"); p.Age != 7*24*time.Hour {
 		t.Fatalf("base applies to other ecosystems: %v", p.Age)
 	}
-	if p := MinAge(map[string]any{}, "npm"); p.Age != 0 || !p.BlockUnknown || p.SecurityFixBypass {
+	if p := MinAge(map[string]any{}, "npm"); p.Age != 7*24*time.Hour || !p.BlockUnknown || !p.SecurityFixBypass || p.FirstSeenFloor {
 		t.Fatalf("defaults: %+v", p)
+	}
+	if p := MinAge(map[string]any{MinAgeDaysKey: 0.0}, "npm"); p.Age != 0 {
+		t.Fatalf("an explicit 0 turns the policy off: %+v", p)
 	}
 	p := MinAge(map[string]any{MinAgeUnknownActionKey: "allow", MinAgeSecurityFixBypassKey: "auto"}, "npm")
 	if p.BlockUnknown || !p.SecurityFixBypass {
@@ -100,9 +103,9 @@ func TestMinAge(t *testing.T) {
 	}
 }
 
-func TestMinAge_FirstSeenFloorDefaultsOn(t *testing.T) {
-	if !MinAge(map[string]any{}, "go").FirstSeenFloor {
-		t.Fatal("the first-seen floor must be on unless the organization turns it off")
+func TestMinAge_FirstSeenFloorDefaultsOff(t *testing.T) {
+	if MinAge(map[string]any{}, "go").FirstSeenFloor {
+		t.Fatal("the first-seen floor must be off unless the organization enforces it")
 	}
 	if !MinAge(map[string]any{MinAgeFirstSeenKey: MinAgeFirstSeenEnforce}, "go").FirstSeenFloor {
 		t.Fatal("enforce must keep the floor on")
@@ -110,8 +113,8 @@ func TestMinAge_FirstSeenFloorDefaultsOn(t *testing.T) {
 	if MinAge(map[string]any{MinAgeFirstSeenKey: MinAgeFirstSeenOff}, "go").FirstSeenFloor {
 		t.Fatal("off must turn the floor off")
 	}
-	if !MinAge(map[string]any{MinAgeFirstSeenKey: "bogus"}, "go").FirstSeenFloor {
-		t.Fatal("an unrecognised value must not turn the floor off")
+	if MinAge(map[string]any{MinAgeFirstSeenKey: "bogus"}, "go").FirstSeenFloor {
+		t.Fatal("an unrecognised value must mean the default, off")
 	}
 }
 
@@ -188,8 +191,10 @@ func TestValidateMinAgeFloors(t *testing.T) {
 	}
 }
 
-// An organization that requires an age and leaves the enum keys unset runs on
-// their strict defaults, and a tenant may not be looser than that.
+// An organization that requires an age and leaves the unknown action unset
+// runs on its strict default, and a tenant may not be looser than that. The
+// security-fix bypass defaults to auto, so only an organization that sets it
+// off holds its tenants to off.
 func TestMinAge_OrganizationAgeHoldsTheStrictDefaults(t *testing.T) {
 	loose := map[string]any{MinAgeUnknownActionKey: MinAgeActionAllow, MinAgeSecurityFixBypassKey: MinAgeBypassAuto}
 	for name, tc := range map[string]struct {
@@ -197,10 +202,11 @@ func TestMinAge_OrganizationAgeHoldsTheStrictDefaults(t *testing.T) {
 		blockUnknown, fixBypass bool
 		issues                  int
 	}{
-		"days":                 {map[string]any{MinAgeDaysKey: 14.0}, true, false, 2},
-		"one ecosystem":        {map[string]any{MinAgeOverridesKey: map[string]any{"npm": 14.0}}, true, false, 2},
-		"days, malformed enum": {map[string]any{MinAgeDaysKey: 14.0, MinAgeUnknownActionKey: "bogus"}, true, false, 2},
-		"days, allows unknown": {map[string]any{MinAgeDaysKey: 14.0, MinAgeUnknownActionKey: MinAgeActionAllow}, false, false, 1},
+		"days":                 {map[string]any{MinAgeDaysKey: 14.0}, true, true, 1},
+		"one ecosystem":        {map[string]any{MinAgeOverridesKey: map[string]any{"npm": 14.0}}, true, true, 1},
+		"days, malformed enum": {map[string]any{MinAgeDaysKey: 14.0, MinAgeUnknownActionKey: "bogus"}, true, true, 1},
+		"days, bypass off":     {map[string]any{MinAgeDaysKey: 14.0, MinAgeSecurityFixBypassKey: MinAgeBypassOff}, true, false, 2},
+		"days, allows unknown": {map[string]any{MinAgeDaysKey: 14.0, MinAgeUnknownActionKey: MinAgeActionAllow}, false, true, 0},
 		"days, allows both":    {map[string]any{MinAgeDaysKey: 14.0, MinAgeUnknownActionKey: MinAgeActionAllow, MinAgeSecurityFixBypassKey: MinAgeBypassAuto}, false, true, 0},
 		"no age":               {map[string]any{MinAgeDaysKey: 0.0, MinAgeOverridesKey: map[string]any{"npm": 0.0}}, false, true, 0},
 		"nothing set":          {nil, false, true, 0},

@@ -90,15 +90,15 @@ func TestGatewayReleasedAt_NotCoveredOrNotAVersionedFile(t *testing.T) {
 	}
 }
 
-func TestGatewayExplainAge_WithoutAnExplainerTheFeatureIsLocked(t *testing.T) {
+func TestGatewayExplainAge_WithoutAnExplainerThereIsNoPolicy(t *testing.T) {
 	adapter := &releaseTimeAdapter{fakeAdapter: &fakeAdapter{name: "npm"}, version: "1.0.0"}
 	gw, principal, art := releasedAtFixture(t, adapter)
 	got, err := gw.ExplainAge(context.Background(), principal, art, adapter)
-	if err != nil || got.State != AgeLocked {
+	if err != nil || got.State != AgeNoPolicy {
 		t.Fatalf("got %+v, %v", got, err)
 	}
 	gw.Age = fakeAgeChecker{} // checks, but cannot explain
-	if got, _ := gw.ExplainAge(context.Background(), principal, art, adapter); got.State != AgeLocked {
-		t.Fatalf("a checker that cannot explain is still locked: %+v", got)
+	if got, _ := gw.ExplainAge(context.Background(), principal, art, adapter); got.State != AgeNoPolicy {
+		t.Fatalf("a checker that cannot explain reports no policy: %+v", got)
 	}
 }

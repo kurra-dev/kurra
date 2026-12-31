@@ -8,7 +8,6 @@ import (
 	"log/slog"
 
 	"github.com/kurra-dev/kurra/internal/auth"
-	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registry"
 )
@@ -16,7 +15,7 @@ import (
 // reputationStatus is artifactDetail.Reputation's shape. Deliberately not
 // governanceStatus reused verbatim: Governance is a persisted,
 // admin-authored decision with its own override endpoints (see
-// enterprise/artifactgovernance); reputation/typosquat is a live,
+// internal/artifactgovernance); reputation/typosquat is a live,
 // unreviewed heuristic guess with no persisted row and no override path.
 //
 // Deliberately does not embed notAvailable the way attestationStatus
@@ -25,7 +24,7 @@ import (
 type reputationStatus struct {
 	// Status is "evaluated", "no_data" (the ecosystem has no popular package
 	// names to compare the name with, so it was not judged), "not_available"
-	// (no checker, or not licensed) or "error".
+	// (no checker) or "error".
 	Status   string   `json:"status" enums:"evaluated,no_data,not_available,error"`
 	Reason   string   `json:"reason,omitempty"`   // set when Status != "evaluated"
 	Decision string   `json:"decision,omitempty"` // set when Status == "evaluated": "allow" | "block"
@@ -34,33 +33,12 @@ type reputationStatus struct {
 } //@name ReputationStatus
 
 // reputationForDetail is lookupArtifactHandler's Reputation field
-// builder. Unlike Governance, absence of a checker/license reports
-// not_available explicitly, never a silent allow — three
-// independent paths can mean "nothing was really evaluated" (no checker
-// wired, org not licensed, ecosystem has no popularity seed data per
-// the typosquatting design's "Known gaps") and none of them get to look like a
-// real "allow" verdict. A check error degrades this field only, never
-// the whole artifactDetail response the way Governance's current error
-// handling does.
-//
-// The org's entitlement is checked explicitly here rather than trusted
-// to enterprise/typosquat/gate.go's own internal HasFeature check inside
-// Checker.Check — this makes the not_available/evaluated distinction
-// correct regardless of what that internal check returns when
-// unlicensed, at the cost of one extra cached HasFeature call.
+// builder. Unlike Governance, a missing checker or an ecosystem with no
+// popularity data reports so explicitly, never as a silent allow. A check
+// error degrades this field only, never the whole artifactDetail response.
 func reputationForDetail(ctx context.Context, deps Deps, principal auth.Principal, ecosystem, name, version, path string) *reputationStatus {
 	if deps.Gateway == nil || deps.Gateway.Reputation == nil {
 		return &reputationStatus{Status: "not_available", Reason: "no reputation checker configured"}
-	}
-	if deps.Entitlement != nil {
-		licensed, err := deps.Entitlement.HasFeature(ctx, principal.OrganizationID, entitlement.FeatureTyposquatDetection)
-		if err != nil {
-			slog.WarnContext(ctx, "reputation entitlement check failed", "err", err)
-			return &reputationStatus{Status: "error", Reason: "reputation check temporarily unavailable"}
-		}
-		if !licensed {
-			return &reputationStatus{Status: "not_available", Reason: "typosquat detection not licensed for this organization"}
-		}
 	}
 
 	// A checker with nothing to compare this ecosystem's names with can only

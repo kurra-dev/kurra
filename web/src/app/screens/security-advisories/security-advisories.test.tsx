@@ -84,8 +84,6 @@ interface World {
   status?: number;
   fail?: number;
   entitled?: boolean;
-  /** The plan has manual governance decisions (artifact_governance). */
-  governance?: boolean;
   verdicts?: unknown[];
   /** Answer with `meta.total`; otherwise as the server does when it could not count (a decision scan past its bound). */
   total?: boolean;
@@ -148,7 +146,6 @@ function stubApi(world: World = {}) {
     if (p.endsWith("/entitlements"))
       return json({
         advisory_block: world.entitled ?? false,
-        artifact_governance: world.governance ?? false,
       });
     if (p.endsWith("/artifacts/governance")) return json({});
     return json({}, 404);
@@ -362,7 +359,6 @@ describe("table", () => {
     const digest =
       "sha256:4a9bf53aa85c0123456789abcdef0123456789abcdef0123456789abcdef0123";
     stubApi({
-      governance: true,
       rows: [
         row(1, {
           kind: "image",
@@ -440,7 +436,7 @@ describe("table", () => {
   });
 
   it("blocks a version from the row menu with a reason", async () => {
-    const fn = stubApi({ governance: true });
+    const fn = stubApi();
     const { user } = renderPage(
       {},
       { ...me, permissions: [...me.permissions, "governance:write"] },
@@ -477,7 +473,7 @@ describe("table", () => {
   });
 
   it("marks the row's block action unavailable without governance:write", async () => {
-    stubApi({ governance: true });
+    stubApi();
     const { user } = renderPage();
     await user.click(
       (

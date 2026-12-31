@@ -52,63 +52,13 @@ export function useOverrideMessages() {
         comment: "Description of the empty History list.",
       }),
 
-      // Locked and errors
-      lockedFeature: t({
-        id: "blocked-packages.locked-feature",
-        message: "Exceptions and manual blocks",
-        comment: "Name of the feature that the current plan doesn't include.",
-      }),
-      lockedLicense: t({
-        id: "blocked-packages.locked-license",
-        message: "Requires Enterprise",
-        comment:
-          "Short label saying the feature needs the Enterprise plan. Enterprise is a plan name.",
-      }),
-      lockedTitle: t({
-        id: "blocked-packages.locked-title",
-        message: "Exceptions and manual blocks aren't in your plan",
-        comment:
-          "Title shown when the organization's plan lacks exceptions and manual blocks.",
-      }),
-      lockedDescription: t({
-        id: "blocked-packages.locked-description",
-        message:
-          "Exceptions let a blocked package through, and manual blocks let people refuse a package by hand. They're part of the Enterprise plan.",
-        comment:
-          "Explains what the feature does and which plan includes it. Enterprise is a plan name.",
-      }),
-      lockedAction: t({
-        id: "blocked-packages.locked-action",
-        message: "Contact sales",
-        comment: "Link that opens an email to the sales team.",
-      }),
-      lockedHref: `mailto:sales@kurra.dev?subject=${encodeURIComponent(
-        t({
-          id: "blocked-packages.locked-email-subject",
-          message: "Enterprise plan: exceptions and manual blocks",
-          comment:
-            "Subject line of the email that the Contact sales link opens. Enterprise is a plan name.",
-        }),
-      )}`,
-      lockedReason: t({
-        id: "blocked-packages.locked-reason",
-        message: "Manual blocks require the Enterprise plan.",
-        comment:
-          "Tooltip on the unavailable Block a package button. Enterprise is a plan name.",
-      }),
+      // Errors
       loadError: (reason: string) =>
         t({
           id: "blocked-packages.overrides-load-error",
           message: `Couldn't load the list. ${{ reason }}`,
           comment:
             "Error shown when the list of exceptions or manual blocks fails to load. The reason placeholder is a full sentence that explains why and what to do.",
-        }),
-      entitlementError: (reason: string) =>
-        t({
-          id: "blocked-packages.entitlement-error",
-          message: `Couldn't check your plan. ${{ reason }}`,
-          comment:
-            "Error shown when Kurra can't tell whether the plan includes exceptions and manual blocks. The reason placeholder is a full sentence that explains why and what to do.",
         }),
 
       // Tables

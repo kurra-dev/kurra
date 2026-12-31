@@ -220,7 +220,6 @@ export function OverridesView({
   ]);
   const isExceptions = view === "exceptions";
 
-  // The routes exist only on a licensed enterprise build: a 404 reads the same as an unlicensed organization.
   const listStatus = list.error instanceof APIError ? list.error.status : 0;
   if (listStatus === 403)
     return (
@@ -231,19 +230,6 @@ export function OverridesView({
         description={b.noPermissionDescription}
       />
     );
-  if (listStatus === 404)
-    return (
-      <EmptyState
-        variant="locked"
-        level={2}
-        feature={t.lockedFeature}
-        licenseNeed={t.lockedLicense}
-        title={t.lockedTitle}
-        description={t.lockedDescription}
-        action={{ label: t.lockedAction, href: t.lockedHref }}
-      />
-    );
-
   return (
     <div data-slot="overrides-view" className="flex min-w-0 flex-col gap-4">
       <FilterBulk

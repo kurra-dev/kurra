@@ -126,12 +126,6 @@ export function usePackageDetailMessages() {
         comment:
           "Reason a manual decision action isn't available. governance:write is a permission key and stays as written.",
       }),
-      needGovernanceEntitlement: t({
-        id: "package-detail.header.need-governance-entitlement",
-        message: "Manual decisions require the Enterprise plan.",
-        comment:
-          "Reason a manual decision action isn't available. Enterprise is a plan name.",
-      }),
       exceptionMenu: t({
         id: "package-detail.header.add-exception",
         message: "Add exception",
@@ -2436,24 +2430,12 @@ export function usePackageDetailMessages() {
         comment:
           "Accessible name of the button that copies a source commit's full hash.",
       }),
-      lockedReputation: t({
-        id: "package-detail.trust.locked-reputation",
-        message: "Reputation checks require the Enterprise plan.",
-        comment:
-          "Shown on the reputation row when the plan doesn't include it. Enterprise is a plan name.",
-      }),
       lockedAdvisory: t({
         id: "package-detail.trust.locked-advisory",
         message:
           "Automatic decisions from advisories require the Enterprise plan.",
         comment:
           "Shown on the advisory check row when the plan doesn't include it. Enterprise is a plan name.",
-      }),
-      lockedMinimumAge: t({
-        id: "package-detail.trust.locked-minimum-age",
-        message: "Minimum release age requires the Enterprise plan.",
-        comment:
-          "Shown on the minimum release age row when the plan doesn't include it. Enterprise is a plan name.",
       }),
       lockedProvenance: t({
         id: "package-detail.trust.locked-provenance",

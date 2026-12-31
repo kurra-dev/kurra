@@ -103,3 +103,15 @@ setup-dev: ## Trust the dev stack's certificate (deploy/kind/.work/tls.crt, made
 			echo "    sudo cp deploy/kind/.work/tls.crt /usr/local/share/ca-certificates/kurra-dev.crt && sudo update-ca-certificates"; \
 			;; \
 	esac
+
+## The reputation check's popular-name snapshots (internal/typosquat/data) are
+## generated from each registry's own ranking; the files are reviewed and
+## committed, so this rewrites them and the diff is what gets reviewed.
+## E= picks ecosystems (default: all with a source); MEASURE=1 writes nothing
+## and reports how many of the next ranks the check would flag instead.
+POPULAR_NAMES_E := $(if $(E),$(E),all)
+.PHONY: popular-names
+popular-names: ## Regenerate the popular-package-name snapshots the reputation check ships with (E=cargo,composer; MEASURE=1 to report the false-positive rate and write nothing)
+	@for eco in $$(echo "$(POPULAR_NAMES_E)" | tr ',' ' '); do \
+		go run ./cmd/popularnames -ecosystem $$eco $(if $(MEASURE),-measure -cache $${TMPDIR:-/tmp}/kurra-popular-names) || exit 1; \
+	done

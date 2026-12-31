@@ -2844,12 +2844,6 @@ msgstr "No manual blocks"
 msgid "blocked-packages.empty-title"
 msgstr "Nothing has been blocked"
 
-#. Error shown when Kurra can't tell whether the plan includes exceptions and manual blocks. The reason placeholder is a full sentence that explains why and what to do.
-#. js-lingui-explicit-id
-#: src/app/screens/blocked-packages/overrides.messages.ts
-msgid "blocked-packages.entitlement-error"
-msgstr "Couldn't check your plan. {reason}"
-
 #. Title of the message shown when the list fails to load.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
@@ -3473,48 +3467,6 @@ msgstr "The signature the registry published for this version is missing or does
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
 msgid "blocked-packages.hosted-mark"
 msgstr "Hosted"
-
-#. Link that opens an email to the sales team.
-#. js-lingui-explicit-id
-#: src/app/screens/blocked-packages/overrides.messages.ts
-msgid "blocked-packages.locked-action"
-msgstr "Contact sales"
-
-#. Explains what the feature does and which plan includes it. Enterprise is a plan name.
-#. js-lingui-explicit-id
-#: src/app/screens/blocked-packages/overrides.messages.ts
-msgid "blocked-packages.locked-description"
-msgstr "Exceptions let a blocked package through, and manual blocks let people refuse a package by hand. They're part of the Enterprise plan."
-
-#. Subject line of the email that the Contact sales link opens. Enterprise is a plan name.
-#. js-lingui-explicit-id
-#: src/app/screens/blocked-packages/overrides.messages.ts
-msgid "blocked-packages.locked-email-subject"
-msgstr "Enterprise plan: exceptions and manual blocks"
-
-#. Name of the feature that the current plan doesn't include.
-#. js-lingui-explicit-id
-#: src/app/screens/blocked-packages/overrides.messages.ts
-msgid "blocked-packages.locked-feature"
-msgstr "Exceptions and manual blocks"
-
-#. Short label saying the feature needs the Enterprise plan. Enterprise is a plan name.
-#. js-lingui-explicit-id
-#: src/app/screens/blocked-packages/overrides.messages.ts
-msgid "blocked-packages.locked-license"
-msgstr "Requires Enterprise"
-
-#. Tooltip on the unavailable Block a package button. Enterprise is a plan name.
-#. js-lingui-explicit-id
-#: src/app/screens/blocked-packages/overrides.messages.ts
-msgid "blocked-packages.locked-reason"
-msgstr "Manual blocks require the Enterprise plan."
-
-#. Title shown when the organization's plan lacks exceptions and manual blocks.
-#. js-lingui-explicit-id
-#: src/app/screens/blocked-packages/overrides.messages.ts
-msgid "blocked-packages.locked-title"
-msgstr "Exceptions and manual blocks aren't in your plan"
 
 #. Shown in the expires column when an exception does not expire.
 #. js-lingui-explicit-id
@@ -13223,12 +13175,6 @@ msgstr "This image was pulled by tag and Kurra didn't store it, so there's nothi
 msgid "package-detail.header.download-unavailable"
 msgstr "Download isn't available for this file"
 
-#. Reason a manual decision action isn't available. Enterprise is a plan name.
-#. js-lingui-explicit-id
-#: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.header.need-governance-entitlement"
-msgstr "Manual decisions require the Enterprise plan."
-
 #. Reason a manual decision action isn't available. governance:write is a permission key and stays as written.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
@@ -14477,12 +14423,6 @@ msgstr "Automatic decisions from advisories require the Enterprise plan."
 msgid "package-detail.trust.locked-attestations"
 msgstr "Enforcing build attestations requires the Enterprise plan."
 
-#. Shown on the minimum release age row when the plan doesn't include it. Enterprise is a plan name.
-#. js-lingui-explicit-id
-#: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.trust.locked-minimum-age"
-msgstr "Minimum release age requires the Enterprise plan."
-
 #. Shown on the provenance row when the plan doesn't include it. Enterprise is a plan name.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
@@ -14494,12 +14434,6 @@ msgstr "Provenance verification requires the Enterprise plan."
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.locked-registry-signatures"
 msgstr "Enforcing registry signatures requires the Enterprise plan."
-
-#. Shown on the reputation row when the plan doesn't include it. Enterprise is a plan name.
-#. js-lingui-explicit-id
-#: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.trust.locked-reputation"
-msgstr "Reputation checks require the Enterprise plan."
 
 #. Shown when a version meets the minimum release age and the server gave no explanation.
 #. js-lingui-explicit-id
@@ -15400,24 +15334,6 @@ msgstr "{days, plural, one {# day} other {# days}}"
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.min-age-eco-below-floor"
 msgstr "{floor, plural, one {The {eco} minimum age can't be less than the organization's # day.} other {The {eco} minimum age can't be less than the organization's # days.}}"
-
-#. Name of the locked feature, followed by the plan that includes it.
-#. js-lingui-explicit-id
-#: src/app/screens/policies/policies.messages.ts
-msgid "policies.min-age-feature"
-msgstr "Minimum release age"
-
-#. Body of the locked state for minimum release age.
-#. js-lingui-explicit-id
-#: src/app/screens/policies/policies.messages.ts
-msgid "policies.min-age-locked-description"
-msgstr "Without it, Kurra doesn't hold back versions that were published recently. Advisory checks and ecosystem access still apply."
-
-#. Heading of the locked state that replaces the minimum release age settings.
-#. js-lingui-explicit-id
-#: src/app/screens/policies/policies.messages.ts
-msgid "policies.min-age-locked-title"
-msgstr "Minimum release age isn't in your plan"
 
 #. Value of a minimum age that isn't set, so new versions are not held back.
 #. js-lingui-explicit-id
@@ -18729,12 +18645,6 @@ msgstr "{shown, plural, one {Showing the most severe advisory. The package page 
 #: src/app/screens/security-advisories/advisories.messages.ts
 msgid "security-advisories.any-severity"
 msgstr "Any"
-
-#. Why the row's block action isn't available. Enterprise is a plan name.
-#. js-lingui-explicit-id
-#: src/app/screens/security-advisories/advisories.messages.ts
-msgid "security-advisories.block-needs-plan"
-msgstr "Manual decisions require the Enterprise plan."
 
 #. Why the row's block action isn't available. governance:write is a permission key and stays as written.
 #. js-lingui-explicit-id

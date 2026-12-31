@@ -202,7 +202,7 @@ const detail = ({
   ...over,
 });
 
-function trust(a: ArtifactDetail, minimumAge = true, loading = false) {
+function trust(a: ArtifactDetail, loading = false) {
   const m = {
     ecosystem: catalogEcosystem(a.ecosystem, a.hosted),
     isNpm: false,
@@ -211,7 +211,7 @@ function trust(a: ArtifactDetail, minimumAge = true, loading = false) {
     entitled: () => true,
     entitlements: {
       isLoading: loading,
-      data: loading ? undefined : { minimum_age: minimumAge },
+      data: loading ? undefined : {},
     },
   } as unknown as PackageDetailModel;
   return renderWithProviders(<TrustSection m={m} artifact={a} />);
@@ -299,24 +299,6 @@ describe("minimum release age row", () => {
     ).toBeInTheDocument();
   });
 
-  it("locked: names the missing Enterprise feature", async () => {
-    trust(age({ state: "locked", blocked: false }));
-    expect(
-      await screen.findByText(
-        "Minimum release age requires the Enterprise plan.",
-      ),
-    ).toBeInTheDocument();
-  });
-
-  it("locked by the entitlement flag even when the state says otherwise", async () => {
-    trust(age({ state: "allowed", blocked: false }), false);
-    expect(
-      await screen.findByText(
-        "Minimum release age requires the Enterprise plan.",
-      ),
-    ).toBeInTheDocument();
-  });
-
   it("not applicable: explains, with no backdating note for npm", async () => {
     trust(age({ state: "not_applicable", blocked: false }));
     expect(
@@ -347,7 +329,7 @@ describe("minimum release age row", () => {
   });
 
   it("shows no sentence while entitlements load", async () => {
-    trust(age({ state: "allowed", blocked: false, reason: "old" }), true, true);
+    trust(age({ state: "allowed", blocked: false, reason: "old" }), true);
     await screen.findByText("Minimum release age");
     expect(screen.queryByText("old")).toBeNull();
   });

@@ -793,11 +793,10 @@ func TestGatewayFetch_BlocklistBlocked_BlocksAnAlreadyCachedHitToo(t *testing.T)
 // can be exercised (including a "this name is Malicious" case) without
 // ever making a real network call to npm/PyPI/etc., which is the only
 // way to be certain a test never actually downloads a real, possibly
-// still-live malicious package. See the typosquatting design's "Licensing"
-// section for where the real engine (enterprise/typosquat) lives — none
-// of it is imported here, on purpose: this package's own tests only need
+// still-live malicious package. The real engine (internal/typosquat) is
+// not imported here, on purpose: this package's own tests only need
 // to prove the *gate*, not the detection heuristics themselves (those
-// have their own offline, network-free tests in enterprise/typosquat).
+// have their own offline, network-free tests in internal/typosquat).
 
 // fakeReputationChecker returns a fixed policy.Verdict/error regardless
 // of the artifact asked about — enough to drive checkReputation/

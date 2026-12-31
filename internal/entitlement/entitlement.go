@@ -21,21 +21,10 @@ const (
 	// organization roles (internal/orgaccess; owner needs no licence) and
 	// per-upstream RBAC/IP allowlisting (enterprise/upstreamaccess).
 	FeatureAdvancedRBAC Feature = "advanced_rbac"
-	// FeatureArtifactGovernance gates manual artifact block
-	// overrides (enterprise/artifactgovernance) — see
-	// cache.BlocklistChecker's doc.
-	FeatureArtifactGovernance Feature = "artifact_governance"
-	// FeatureAdvisoryBlock gates automatic advisory-driven
-	// block verdicts (enterprise/advisoryblock), computed
-	// from npm's own advisory data against a tenant's configured severity
-	// thresholds. Deliberately a separate flag from
-	// FeatureArtifactGovernance — same "why separate" reasoning as
-	// FeatureCustomRoles/FeatureAdvancedRBAC just above: this is an
-	// automated, criteria-driven verdict computed off advisory data, while
-	// FeatureArtifactGovernance is a manual admin decision with nothing to
-	// do with scanning; an organization may license one without the
-	// other, and both cache.BlocklistChecker implementations can be
-	// composed together regardless.
+	// FeatureAdvisoryBlock gates automatic advisory-driven block verdicts
+	// (enterprise/advisoryblock), computed from advisory data against a
+	// tenant's configured severity thresholds. Manual blocks and exceptions
+	// need no licence.
 	FeatureAdvisoryBlock Feature = "advisory_block"
 	// FeatureSBOM gates automatic SBOM generation for docker/helm
 	// artifacts, and reading a homebrew bottle's embedded SBOM
@@ -47,17 +36,6 @@ const (
 	// capabilities (org-level roles + per-upstream IP/token scoping, vs.
 	// tenant-defined permission bundles).
 	FeatureCustomRoles Feature = "custom_roles"
-	// FeatureTyposquatDetection gates fast-path typo-squatting/name-abuse
-	// detection on package requests (enterprise/typosquat). Unlike
-	// FeatureAdvancedRBAC's (used by enterprise/upstreamaccess.Checker)
-	// "always wired in, gate lives inside the Checker" posture, this one
-	// also decides whether the edition wires cache.Gateway.Reputation in at
-	// all (see enterprise/wiring/typosquat.go) — but the same
-	// per-organization HasFeature check still runs inside
-	// enterprise/typosquat.Checker.Check on every request, since a single
-	// process serves many organizations and only some may be licensed for
-	// it.
-	FeatureTyposquatDetection Feature = "typosquat_detection"
 	// FeatureDistributedRuntime gates whether an organization's tenant
 	// rate limiting (enterprise/ratelimit) and Docker Hub quota tracking
 	// (enterprise/quota) get the Valkey-backed implementation — correct
@@ -109,19 +87,12 @@ const (
 	// convenience. See the workload identity design's "Product
 	// decision" section.
 	FeatureWorkloadIdentity Feature = "workload_identity"
-	// FeatureMinimumAge gates the minimum release age policy
-	// (enterprise/minage): an organization or tenant refuses a version
-	// until it has been published for a configured number of days. Like
-	// FeatureTyposquatDetection, the check runs per organization inside
-	// the enterprise Checker on every request, since one process serves
-	// organizations with different licenses. The settings keys live in
-	// OSS (internal/tenancy) but have no effect without this feature.
-	FeatureMinimumAge Feature = "minimum_age"
 	// FeatureRegistrySignatures gates the registry signature policy
 	// (enterprise/registrysignature): an organization or tenant verifies the
 	// signatures an upstream registry attaches to its metadata before
 	// serving a version. Checked per organization inside the enterprise
-	// Checker on every request, like FeatureMinimumAge. The settings keys
+	// Checker on every request, since one process serves organizations
+	// with different licenses. The settings keys
 	// live in OSS (internal/tenancy) but have no effect without this
 	// feature.
 	FeatureRegistrySignatures Feature = "registry_signatures"

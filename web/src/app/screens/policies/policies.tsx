@@ -127,7 +127,6 @@ export function Policies({ level, navigationBlocker }: PoliciesProps) {
   // The tenant's own unmerged map: settings:read is enough, no org_tenants:read needed.
   const own: SettingsMap = tenantSettings.data?.own ?? {};
   const withSources = entitlements.data?.advisory_block ?? true;
-  const withMinAge = entitlements.data?.minimum_age ?? true;
   const withVerification = entitlements.data?.registry_signatures ?? true;
   const withImages = withSources && (entitlements.data?.sbom ?? true);
 
@@ -142,27 +141,19 @@ export function Policies({ level, navigationBlocker }: PoliciesProps) {
   const groups: SettingGroup[] = useMemo(
     () =>
       (level === "organization"
-        ? organizationGroups(
-            states,
-            org,
-            withSources,
-            withMinAge,
-            withVerification,
-            t,
-          )
+        ? organizationGroups(states, org, withSources, withVerification, t)
         : tenantGroups(
             states,
             org,
             own,
             withSources,
-            withMinAge,
             withVerification,
             t,
             withImages,
           )
       ).map((g) => ({ ...g, anchorId: `policies-${g.id}` })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [level, states, withSources, withMinAge, withVerification, withImages, t],
+    [level, states, withSources, withVerification, withImages, t],
   );
   // The section list links each group and the coverage table; it takes 4 to 8 sections, so a short page has none (ANC-01).
   const sections: AnchorItem[] = [
@@ -311,17 +302,6 @@ export function Policies({ level, navigationBlocker }: PoliciesProps) {
                 title={t.advisoryLockedTitle}
                 description={t.advisoryLockedDescription}
                 feature={t.advisoryFeature}
-                licenseNeed={t.advisoryLicenseNeed}
-              />
-            ) : null}
-            {!withMinAge ? (
-              <EmptyState
-                variant="locked"
-                size="sm"
-                level={2}
-                title={t.minAgeLockedTitle}
-                description={t.minAgeLockedDescription}
-                feature={t.minAgeFeature}
                 licenseNeed={t.advisoryLicenseNeed}
               />
             ) : null}

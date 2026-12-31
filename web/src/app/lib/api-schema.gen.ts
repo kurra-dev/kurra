@@ -239,8 +239,9 @@ export interface components {
         ArtifactDetail: {
             /**
              * @description AdvisoryCheck is the tenant's advisory blocking policy. Omitted for a
-             *     caller without governance:read, like Reputation, and when the settings
-             *     cannot be read.
+             *     caller without governance:read, like Reputation, for an organization
+             *     not licensed for advisory blocking, and when the settings cannot be
+             *     read.
              */
             advisory_check?: components["schemas"]["AdvisoryCheckStatus"];
             attestations: components["schemas"]["AttestationStatus"];
@@ -1130,7 +1131,6 @@ export interface components {
         Entitlements: {
             advanced_rbac: boolean;
             advisory_block: boolean;
-            artifact_governance: boolean;
             audit_export: boolean;
             custom_roles: boolean;
             distributed_runtime: boolean;
@@ -1172,12 +1172,10 @@ export interface components {
              */
             max_tenants: number;
             member_count?: number;
-            minimum_age: boolean;
             registry_signatures: boolean;
             sbom: boolean;
             slsa_provenance: boolean;
             sso: boolean;
-            typosquat_detection: boolean;
             workload_identity: boolean;
         };
         EverHosted: {
@@ -2526,7 +2524,7 @@ export interface components {
             policy_days?: number;
             reason?: string;
             /**
-             * @description State is "allowed", "blocked", "unknown", "no_policy", "locked",
+             * @description State is "allowed", "blocked", "unknown", "no_policy",
              *     "not_applicable" or "error".
              */
             state: string;
@@ -2545,7 +2543,7 @@ export interface components {
             /**
              * @description Status is "evaluated", "no_data" (the ecosystem has no popular package
              *     names to compare the name with, so it was not judged), "not_available"
-             *     (no checker, or not licensed) or "error".
+             *     (no checker) or "error".
              * @enum {string}
              */
             status: "evaluated" | "no_data" | "not_available" | "error";
@@ -3120,7 +3118,6 @@ export interface components {
         TenantEntitlements: {
             advanced_rbac: boolean;
             advisory_block: boolean;
-            artifact_governance: boolean;
             audit_export: boolean;
             custom_roles: boolean;
             distributed_runtime: boolean;
@@ -3142,12 +3139,10 @@ export interface components {
              *     deployment's ceiling. 0 means unlimited.
              */
             max_registry_hostnames: number;
-            minimum_age: boolean;
             registry_signatures: boolean;
             sbom: boolean;
             slsa_provenance: boolean;
             sso: boolean;
-            typosquat_detection: boolean;
             workload_identity: boolean;
         };
         TenantMembership: {

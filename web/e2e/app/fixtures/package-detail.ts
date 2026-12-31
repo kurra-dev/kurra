@@ -207,10 +207,7 @@ export interface Recorded {
 }
 
 const ALL_ENTITLED = {
-  artifact_governance: true,
   sbom: true,
-  typosquat_detection: true,
-  minimum_age: true,
   registry_signatures: true,
   advisory_block: true,
   slsa_provenance: true,

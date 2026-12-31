@@ -136,9 +136,7 @@ export function SecurityAdvisories({
   );
   const blockUnavailable = !me.permissions.includes("governance:write")
     ? t.blockNeedsWrite
-    : entitlements.data?.artifact_governance !== true
-      ? t.blockNeedsPlan
-      : undefined;
+    : undefined;
   const columns = useMemo(
     () => advisoryColumns(t, onOpenHref, setBlockTarget, blockUnavailable),
     [t, onOpenHref, blockUnavailable],
