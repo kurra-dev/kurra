@@ -515,8 +515,7 @@ func setOverrideHandler(store Store, auditLogger *audit.Logger, invalidate cache
 		}
 
 		var req setOverrideRequest
-		if err := c.ShouldBindJSON(&req); err != nil {
-			api.WriteError(c, http.StatusBadRequest, api.CodeBadRequest, "invalid request body")
+		if !api.BindJSON(c, &req) {
 			return
 		}
 		if req.Ecosystem == "" || req.Name == "" {
@@ -613,8 +612,12 @@ func clearOverrideHandler(store Store, auditLogger *audit.Logger, invalidate cac
 			var body struct {
 				Reason string `json:"reason"`
 			}
-			if err := c.ShouldBindJSON(&body); err != nil && !errors.Is(err, io.EOF) {
-				api.WriteError(c, http.StatusBadRequest, api.CodeBadRequest, "invalid request body")
+			if err := api.BindJSONErr(c, &body); err != nil && !errors.Is(err, io.EOF) {
+				status := http.StatusBadRequest
+				if errors.Is(err, api.ErrBodyTooLarge) {
+					status = http.StatusRequestEntityTooLarge
+				}
+				api.WriteError(c, status, api.CodeBadRequest, "invalid request body")
 				return
 			}
 			reason = body.Reason
@@ -854,8 +857,7 @@ func batchHandler(store Store, auditLogger *audit.Logger, invalidate cache.Block
 		}
 
 		var req batchRequest
-		if err := c.ShouldBindJSON(&req); err != nil {
-			api.WriteError(c, http.StatusBadRequest, api.CodeBadRequest, "invalid request body")
+		if !api.BindJSON(c, &req) {
 			return
 		}
 		if len(req.Entries) == 0 || len(req.Entries) > maxBatchEntries {
