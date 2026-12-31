@@ -22,6 +22,12 @@ func (g *Gateway) recordRefusal(ctx context.Context, principal auth.Principal, a
 	g.recordRefusalUntil(ctx, principal, art, verdict, fallbackGate, nil)
 }
 
+// RecordReputationRefusal indexes a reputation refusal made before the
+// gateway's own check ran, such as a route's pre-check.
+func (g *Gateway) RecordReputationRefusal(ctx context.Context, principal auth.Principal, art registry.Artifact, verdict policy.Verdict) {
+	g.recordRefusal(ctx, principal, art, verdict, policy.GateReputation)
+}
+
 // recordAgeRefusal indexes a minimum-release-age refusal with the time the
 // version clears the policy, when known, so the entry can resolve then.
 func (g *Gateway) recordAgeRefusal(ctx context.Context, principal auth.Principal, art registry.Artifact, v AgeVerdict) {

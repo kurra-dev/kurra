@@ -174,15 +174,19 @@ const reputationWarningHeader = "X-Kurra-Security-Warning"
 // verdict that changes between this pre-check and the actual fetch can't
 // slip a since-blocked artifact through just because this ran first.
 func checkReputationGate(c *gin.Context, deps Deps, principal auth.Principal, art registry.Artifact) bool {
-	verdict, err := deps.Gateway.CheckReputation(c.Request.Context(), principal, art)
+	ctx := c.Request.Context()
+	verdict, err := deps.Gateway.CheckReputation(ctx, principal, art)
 	if err != nil {
-		slog.ErrorContext(c.Request.Context(), "reputation check failed, blocking fail-secure", "ecosystem", art.Ecosystem, "name", art.Name, "err", err)
-		writeReputationBlocked(c, art, []string{"reputation check error"})
+		slog.ErrorContext(ctx, "reputation check failed, blocking fail-secure", "ecosystem", art.Ecosystem, "name", art.Name, "err", err)
+		reasons := []string{"reputation check error"}
+		deps.Gateway.RecordReputationRefusal(ctx, principal, art, policy.Verdict{Decision: policy.Block, Reasons: reasons})
+		writeReputationBlocked(c, art, reasons)
 		return false
 	}
 	switch verdict.Decision {
 	case policy.Block:
-		slog.WarnContext(c.Request.Context(), "artifact blocked: typosquat/name-abuse risk", "ecosystem", art.Ecosystem, "name", art.Name, "reasons", verdict.Reasons)
+		slog.WarnContext(ctx, "artifact blocked: typosquat/name-abuse risk", "ecosystem", art.Ecosystem, "name", art.Name, "reasons", verdict.Reasons)
+		deps.Gateway.RecordReputationRefusal(ctx, principal, art, verdict)
 		writeReputationBlocked(c, art, verdict.Reasons)
 		return false
 	case policy.Warn:
