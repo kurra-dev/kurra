@@ -40,7 +40,7 @@ export function useRegistryCommonMessages() {
       editSectionsNote: t({
         id: "registry-common.edit-sections-note",
         message:
-          "The sections below take effect as soon as you change them. Save changes above doesn't apply to them.",
+          "The sections below save as soon as you change them. They don't need Save changes.",
         comment:
           "Note on a registry's Edit page, above the sections that sit under its form. Save changes is the name of the form's button.",
       }),
@@ -81,17 +81,17 @@ export function useRegistryCommonMessages() {
       removeConfirm: (noun: Noun) =>
         noun === "mirror"
           ? t({
-            id: "registry-common.remove-confirm-mirror",
-            message: "Remove mirror",
-            comment:
-              "Button that confirms removing a mirror. Verb and object.",
-          })
+              id: "registry-common.remove-confirm-mirror",
+              message: "Remove mirror",
+              comment:
+                "Button that confirms removing a mirror. Verb and object.",
+            })
           : t({
-            id: "registry-common.remove-confirm-hosted",
-            message: "Remove hosted registry",
-            comment:
-              "Button that confirms removing a hosted registry. Verb and object.",
-          }),
+              id: "registry-common.remove-confirm-hosted",
+              message: "Remove hosted registry",
+              comment:
+                "Button that confirms removing a hosted registry. Verb and object.",
+            }),
       removeFailed: (name: string, reason: string) =>
         t({
           id: "registry-common.remove-failed",
@@ -305,52 +305,52 @@ export function useRegistryCommonMessages() {
       deliveryValue: (mode: string, source: string) =>
         mode === "redirect"
           ? t({
-            id: "registry-common.delivery-redirect",
-            message: `Redirect to storage (${{ source }})`,
-            comment:
-              "Value of the delivery fact in the details panel. The placeholder says where the mode comes from, such as Set on this registry.",
-          })
+              id: "registry-common.delivery-redirect",
+              message: `Redirect to storage (${{ source }})`,
+              comment:
+                "Value of the delivery fact in the details panel. The placeholder says where the mode comes from, such as Set on this registry.",
+            })
           : t({
-            id: "registry-common.delivery-proxy",
-            message: `Proxy through Kurra (${{ source }})`,
-            comment:
-              "Value of the delivery fact in the details panel. The placeholder says where the mode comes from, such as Set on this registry.",
-          }),
+              id: "registry-common.delivery-proxy",
+              message: `Proxy through Kurra (${{ source }})`,
+              comment:
+                "Value of the delivery fact in the details panel. The placeholder says where the mode comes from, such as Set on this registry.",
+            }),
       deliverySource: (source: string) =>
         source === "registry"
           ? t({
-            id: "registry-common.delivery-source-registry",
-            message: "set on this registry",
-            comment:
-              "Where a registry's delivery mode comes from: the registry's own setting. Lowercase, inside parentheses.",
-          })
+              id: "registry-common.delivery-source-registry",
+              message: "set on this registry",
+              comment:
+                "Where a registry's delivery mode comes from: the registry's own setting. Lowercase, inside parentheses.",
+            })
           : source === "tenant"
             ? t({
-              id: "registry-common.delivery-source-tenant",
-              message: "inherited from the tenant",
-              comment:
-                "Where a registry's delivery mode comes from: the tenant's setting. Lowercase, inside parentheses.",
-            })
+                id: "registry-common.delivery-source-tenant",
+                message: "inherited from the tenant",
+                comment:
+                  "Where a registry's delivery mode comes from: the tenant's setting. Lowercase, inside parentheses.",
+              })
             : t({
-              id: "registry-common.delivery-source-default",
-              message: "default",
-              comment:
-                "Where a registry's delivery mode comes from: nothing is set, so the default applies. Lowercase, inside parentheses.",
-            }),
+                id: "registry-common.delivery-source-default",
+                message: "default",
+                comment:
+                  "Where a registry's delivery mode comes from: nothing is set, so the default applies. Lowercase, inside parentheses.",
+              }),
       deliveryEffective: (mode: string) =>
         mode === "redirect"
           ? t({
-            id: "registry-common.delivery-effective-redirect",
-            message: "Downloads redirect to storage now.",
-            comment:
-              "Detail under the delivery fact: what actually happens to downloads.",
-          })
+              id: "registry-common.delivery-effective-redirect",
+              message: "Downloads redirect to storage now.",
+              comment:
+                "Detail under the delivery fact: what actually happens to downloads.",
+            })
           : t({
-            id: "registry-common.delivery-effective-proxy",
-            message: "Downloads stream through Kurra now.",
-            comment:
-              "Detail under the delivery fact: what actually happens to downloads.",
-          }),
+              id: "registry-common.delivery-effective-proxy",
+              message: "Downloads stream through Kurra now.",
+              comment:
+                "Detail under the delivery fact: what actually happens to downloads.",
+            }),
     }),
     [t],
   );

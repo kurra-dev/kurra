@@ -153,7 +153,7 @@ export function useServicePrincipalsMessages() {
       emptyDescription: t({
         id: "service-principals.empty-description",
         message:
-          "A service principal gives a CI job or other automation its own tokens, which keep working when the person who set it up leaves.",
+          "Create a service principal to give a CI job or other automation its own account, with a role and tokens of its own.",
         comment: "Body of the first-use empty state.",
       }),
       emptyNoWrite: t({
@@ -262,7 +262,7 @@ export function useServicePrincipalsMessages() {
       createDescription: t({
         id: "service-principals.create-description",
         message:
-          "A machine identity that owns its own tokens. Its role is the most any of its tokens can do.",
+          "An account for a CI job or other automation. Its role caps what its tokens can do.",
         comment: "Description in the create service principal dialog.",
       }),
       createSubmit: t({
@@ -351,7 +351,7 @@ export function useServicePrincipalsMessages() {
       roleNotAllowed: t({
         id: "service-principals.role-not-allowed",
         message:
-          "This role can’t limit a service principal. Choose publisher, reader, or a custom role that holds only registry permissions.",
+          "Service principals can’t use this role. Choose publisher, reader, or a custom role with only registry permissions.",
         comment:
           "Error when the server refuses a role for a service principal. Publisher and reader are role names.",
       }),

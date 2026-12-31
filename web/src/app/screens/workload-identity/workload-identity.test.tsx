@@ -439,7 +439,7 @@ const table = async () => {
 const slow = { timeout: 5000 };
 
 describe("Workload identity: the ledger", () => {
-  it("lists policies with names, plain-words trust, access and the token lifetime", async () => {
+  it("lists policies with names, plain-words trust and access", async () => {
     stub(world({ settings: { workload_identity_token_ttl_seconds: 600 } }));
     renderSection();
     const t = await table();
@@ -456,18 +456,6 @@ describe("Workload identity: the ledger", () => {
     expect(within(t).getByText("1 registry")).toBeInTheDocument();
     expect(within(t).getByText("Pattern")).toBeInTheDocument();
     expect(within(t).getByText("by ada@acme.test")).toBeInTheDocument();
-    expect(
-      screen.getByText(/Tokens issued to CI jobs last 10 minutes\./),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "Change it under Operational limits" }),
-    ).toHaveAttribute(
-      "href",
-      expect.stringMatching(/\/organization\/settings#limits$/),
-    );
-    expect(
-      screen.getByText(/policies of the platform-team tenant/),
-    ).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { level: 1, name: "Workload identity" }),
     ).toBeInTheDocument();
@@ -496,15 +484,6 @@ describe("Workload identity: the ledger", () => {
     expect(order()).toEqual(["my-org/*", "my-org/api"]);
     await u.click(header);
     expect(order()).toEqual(["my-org/api", "my-org/*"]);
-  });
-
-  it("falls back to 15 minutes when no lifetime is saved", async () => {
-    stub(world());
-    renderSection();
-    await table();
-    expect(
-      screen.getByText(/Tokens issued to CI jobs last 15 minutes\./),
-    ).toBeInTheDocument();
   });
 
   it("pages with Load more and searches on the server", async () => {
@@ -540,9 +519,7 @@ describe("Workload identity: the ledger", () => {
       screen.getByText(/no CI job can get a Kurra token this way/i),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(
-        /trades it for a short-lived Kurra token\. Nothing secret is stored in CI/i,
-      ),
+      screen.getByText(/Let CI jobs sign in to Kurra without stored secrets/i),
     ).toBeInTheDocument();
     // The empty state's Add is the primary; the header's steps back to secondary.
     await waitFor(() =>
@@ -822,7 +799,7 @@ describe("Workload identity: the inspector", () => {
     const drawer = await screen.findByRole("dialog");
     await u.click(within(drawer).getByRole("button", { name: "Test" }));
     expect(
-      await within(drawer).findByText(/more specific policy is used instead/),
+      await within(drawer).findByText(/a more specific one wins/),
     ).toBeInTheDocument();
   });
 });
@@ -854,9 +831,6 @@ describe("Workload identity: add", () => {
     const tenant = within(form).getByRole("textbox", { name: "Tenant" });
     expect(tenant).toHaveValue("platform-team");
     expect(tenant).toHaveAttribute("readonly");
-    expect(
-      within(form).getByText(/A policy belongs to this tenant, platform-team/),
-    ).toBeInTheDocument();
     expect(current.wiNew).toBe("add");
   });
 

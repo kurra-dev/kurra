@@ -167,17 +167,17 @@ beforeEach(() => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
-      observe() { }
-      unobserve() { }
-      disconnect() { }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
     },
   );
   vi.stubGlobal(
     "IntersectionObserver",
     class {
-      observe() { }
-      unobserve() { }
-      disconnect() { }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
       takeRecords() {
         return [];
       }
@@ -839,7 +839,9 @@ describe("Hosted: reserved names", () => {
     renderPage(admin, { registry: "h-npm" });
     const plain = await screen.findByRole("dialog", { name: "Internal npm" });
     await waitFor(() =>
-      expect(plain).toHaveTextContent("https://kurra.example.com/npm/internal/"),
+      expect(plain).toHaveTextContent(
+        "https://kurra.example.com/npm/internal/",
+      ),
     );
     expect(within(plain).queryByText("Reserved names")).toBeNull();
     expect(within(plain).queryByText("Signing keys")).toBeNull();
@@ -854,14 +856,17 @@ describe("Hosted: reserved names", () => {
     stubRegistriesApi(world({ reservations: [], signingKeys: [] }));
     renderPage(admin, { edit: "h-npm" });
     expect(
-      await screen.findByText(/Save changes above doesn't apply to them/),
+      await screen.findByText(/They don't need Save changes/),
     ).toBeInTheDocument();
   });
 
   it("gives every section the same shape: a heading and the button that adds to it", async () => {
     stubRegistriesApi(world({ reservations: [], signingKeys: [] }));
     renderPage(
-      { ...admin, permissions: [...admin.permissions, "upstream_access:write"] },
+      {
+        ...admin,
+        permissions: [...admin.permissions, "upstream_access:write"],
+      },
       { edit: "h-npm" },
     );
     const add = {
@@ -1682,7 +1687,10 @@ describe("Hosted: signing keys", () => {
     );
     const { user } = renderPage(admin, { edit: "h-npm" });
     expect(
-      await screen.findByRole("heading", { level: 1, name: /^Edit Internal npm/ }),
+      await screen.findByRole("heading", {
+        level: 1,
+        name: /^Edit Internal npm/,
+      }),
     ).toBeInTheDocument();
     const section = await screen.findByRole("region", {
       name: "Signing keys",
@@ -1737,7 +1745,9 @@ describe("Hosted: signing keys", () => {
     renderPage(admin, { registry: "h-npm" });
     const drawer = await screen.findByRole("dialog", { name: "Internal npm" });
     await waitFor(() =>
-      expect(drawer).toHaveTextContent("https://kurra.example.com/npm/internal/"),
+      expect(drawer).toHaveTextContent(
+        "https://kurra.example.com/npm/internal/",
+      ),
     );
     expect(within(drawer).queryByText(/active key/)).toBeNull();
     expect(within(drawer).queryByText("release")).toBeNull();
@@ -1777,7 +1787,9 @@ describe("Hosted: client IP ranges", () => {
     });
     await within(section).findByRole("list", { name: "Client IP ranges" });
     // Adding is a dialog, opened from the button at the section's heading.
-    await user.click(within(section).getByRole("button", { name: "Add range" }));
+    await user.click(
+      within(section).getByRole("button", { name: "Add range" }),
+    );
     const dialog = await screen.findByRole("dialog", {
       name: "Add a client IP range",
     });
@@ -1787,7 +1799,9 @@ describe("Hosted: client IP ranges", () => {
     );
     await user.click(within(dialog).getByRole("button", { name: "Add range" }));
     await waitFor(() =>
-      expect(calls(fn, "POST", allowPath)).toEqual([{ cidr: "192.168.0.0/16" }]),
+      expect(calls(fn, "POST", allowPath)).toEqual([
+        { cidr: "192.168.0.0/16" },
+      ]),
     );
     await user.click(
       await within(section).findByRole("button", { name: "Remove 10.0.0.0/8" }),
@@ -1814,7 +1828,9 @@ describe("Hosted: client IP ranges", () => {
     first.unmount();
     renderPage(access, { edit: "h-npm" });
     await screen.findByRole("region", { name: "Signing keys" });
-    expect(screen.queryByRole("region", { name: "Client IP ranges" })).toBeNull();
+    expect(
+      screen.queryByRole("region", { name: "Client IP ranges" }),
+    ).toBeNull();
     expect(urls(fn).some((u) => u.includes("/access/allowlist"))).toBe(false);
   });
 });

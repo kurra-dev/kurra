@@ -547,7 +547,7 @@ describe("Members (server rules): change role and remove", () => {
     });
     expect(dialog).toHaveTextContent(/applies to their open sessions/);
     expect(dialog).toHaveTextContent(
-      /Tokens attributed to them in this tenant/,
+      /Their tokens in this tenant that need permissions/,
     );
     expect(dialog).not.toHaveTextContent(
       /Revoke their sessions to end them now/,

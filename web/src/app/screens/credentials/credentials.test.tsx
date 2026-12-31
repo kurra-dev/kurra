@@ -876,10 +876,10 @@ describe("Credentials: upstream rate limit", () => {
     const { user } = renderPage(admin, { edit: "cr2" });
     const dialog = await editCr2();
     expect(
-      within(dialog).getByText(/every mirror that uses it/),
+      within(dialog).getByText(/across all mirrors that use it/),
     ).toBeInTheDocument();
     expect(
-      within(dialog).getByText(/can only lower Kurra's rate/),
+      within(dialog).getByText(/server's own upstream limits still apply/),
     ).toBeInTheDocument();
     await user.type(
       within(dialog).getByLabelText(/^Upstream rate limit/),
@@ -1108,9 +1108,7 @@ describe("Credentials: delete", () => {
     const dialog = await screen.findByRole("dialog", {
       name: "Can't delete ghcr-token",
     });
-    expect(dialog).toHaveTextContent(
-      "1 mirror still uses this upstream credential",
-    );
+    expect(dialog).toHaveTextContent("1 mirror still uses this credential");
     expect(
       within(dialog).getByRole("link", { name: "Mirror old" }),
     ).toHaveAttribute(
@@ -1153,9 +1151,7 @@ describe("Credentials: delete", () => {
     const blocked = await screen.findByRole("dialog", {
       name: "Can't delete cargo-key",
     });
-    expect(blocked).toHaveTextContent(
-      "1 mirror still uses this upstream credential",
-    );
+    expect(blocked).toHaveTextContent("1 mirror still uses this credential");
     // This person cannot read the mirrors, so only the id the server named is shown.
     expect(blocked).toHaveTextContent("late");
   });

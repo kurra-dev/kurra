@@ -578,7 +578,7 @@ export function useAccountMessages() {
       sessionsEmptyDescription: t({
         id: "account.sessions-empty-description",
         message:
-          "Sessions are listed for browser sign-ins only. A token has no session.",
+          "Only browser sign-ins appear here. Tokens don't create sessions.",
         comment: "Body of the empty state of the sessions table.",
       }),
       sessionsUnavailableTitle: t({

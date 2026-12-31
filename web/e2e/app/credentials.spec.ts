@@ -477,9 +477,7 @@ test.describe("delete", () => {
       .getByRole("menuitem", { name: "Delete upstream credential" })
       .click();
     const dialog = page.getByRole("dialog", { name: "Can't delete hub-login" });
-    await expect(dialog).toContainText(
-      "3 mirrors still use this upstream credential",
-    );
+    await expect(dialog).toContainText("3 mirrors still use this credential");
     for (const [name, id] of [
       ["Docker Hub", "hub"],
       ["Corp npm", "corp"],
@@ -623,7 +621,7 @@ test.describe("usage, rotation and verify", () => {
       .click();
     await expect(
       page.getByRole("dialog", { name: "Can't delete hub-login" }),
-    ).toContainText("3 mirrors still use this upstream credential");
+    ).toContainText("3 mirrors still use this credential");
     expect(world.deletes).toEqual([]);
   });
 

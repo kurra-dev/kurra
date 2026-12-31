@@ -450,7 +450,7 @@ export function useCredentialsMessages() {
       lastUsedNote: t({
         id: "credentials.last-used-note",
         message:
-          "Recorded when Kurra applies the upstream credential to a real fetch from an upstream, at most once a minute. Verifying doesn't count.",
+          "The last time a mirror used it to fetch from its upstream, updated at most once a minute. Verifying doesn't count.",
         comment:
           "Explains how the last used time is recorded. Kurra is the product name.",
       }),
@@ -508,7 +508,7 @@ export function useCredentialsMessages() {
       verifyNoMirrorList: t({
         id: "credentials.verify-no-mirror-list",
         message:
-          "Finding a mirror to verify against needs the registries:read permission, and no active mirror is known to use this upstream credential.",
+          "No active mirror is known to use this credential. You need the registries:read permission to pick one to verify against.",
         comment:
           "Shown instead of a mirror choice when the person can't list mirrors. registries:read is a permission key and must not be translated.",
       }),
@@ -746,7 +746,7 @@ export function useCredentialsMessages() {
       allowedUpstreamsHelp: t({
         id: "credentials.allowed-upstreams-help",
         message:
-          "One URL per line. A mirror can use this credential only when its upstream URL is one of these or lies below one, and the secret is sent nowhere else.",
+          "One URL per line. The secret is only sent to these URLs and paths under them, so only mirrors with a matching upstream can use it.",
         comment:
           "Helper text under the allowed upstreams field. Upstream URL is the address of the registry a mirror caches.",
       }),
@@ -797,7 +797,7 @@ export function useCredentialsMessages() {
       rateLimitHelp: t({
         id: "credentials.rate-limit-help",
         message:
-          "The most requests a second Kurra sends with this credential, from every mirror that uses it, package files and metadata together. Leave it empty for no limit of its own. It can only lower Kurra's rate: the deployment's own upstream limits still apply.",
+          "The most requests per second sent with this credential, across all mirrors that use it. Leave it empty for no extra limit. The server's own upstream limits still apply.",
         comment:
           "Helper text of the upstream rate limit field. The deployment's limits are the ones the operator who runs Kurra sets for every tenant.",
       }),
@@ -965,22 +965,22 @@ export function useCredentialsMessages() {
       rotateDescription: (n: number) =>
         n === 0
           ? t({
-            id: "credentials.rotate-description-none",
-            message:
-              "No mirror uses this upstream credential yet. The old secret is discarded and can't be recovered.",
-            comment:
-              "Description in the rotate dialog when no mirror uses the upstream credential.",
-          })
+              id: "credentials.rotate-description-none",
+              message:
+                "No mirror uses this upstream credential yet. The old secret is discarded and can't be recovered.",
+              comment:
+                "Description in the rotate dialog when no mirror uses the upstream credential.",
+            })
           : t({
-            id: "credentials.rotate-description-used",
-            message: plural(n, {
-              one: "The new secret replaces the old one for # mirror, starting with its next fetch from its upstream. The old secret is discarded and can't be recovered.",
-              other:
-                "The new secret replaces the old one for # mirrors, starting with their next fetch from their upstreams. The old secret is discarded and can't be recovered.",
+              id: "credentials.rotate-description-used",
+              message: plural(n, {
+                one: "The new secret replaces the old one for # mirror, starting with its next fetch from its upstream. The old secret is discarded and can't be recovered.",
+                other:
+                  "The new secret replaces the old one for # mirrors, starting with their next fetch from their upstreams. The old secret is discarded and can't be recovered.",
+              }),
+              comment:
+                "Description in the rotate dialog. The number is how many mirrors use the upstream credential.",
             }),
-            comment:
-              "Description in the rotate dialog. The number is how many mirrors use the upstream credential.",
-          }),
       rotateSecretLabel: t({
         id: "credentials.rotate-secret-label",
         message: "New secret",
@@ -1075,9 +1075,9 @@ export function useCredentialsMessages() {
         t({
           id: "credentials.blocked-description",
           message: plural(n, {
-            one: "# mirror still uses this upstream credential. Open it, switch it to another upstream credential or to none, then delete this one.",
+            one: "# mirror still uses this credential. Switch that mirror to another credential or to none, then delete this one.",
             other:
-              "# mirrors still use this upstream credential. Open each, switch it to another upstream credential or to none, then delete this one.",
+              "# mirrors still use this credential. Switch each to another credential or to none, then delete this one.",
           }),
           comment:
             "Body of the dialog shown when mirrors still use the upstream credential. The number is how many mirrors.",

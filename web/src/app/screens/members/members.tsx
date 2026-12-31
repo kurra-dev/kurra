@@ -48,6 +48,7 @@ import { useTimeZonePreference } from "../../lib/use-time-zone";
 import type { FilterOption } from "../activity/filter-options";
 import { FilterMulti } from "../activity/filters";
 import { asList, useQueryText } from "../registry-common/use-query-text";
+import { useSignInProviders } from "../sign-in/providers";
 import { memberColumns } from "./columns";
 import { InvitesSection } from "./invites-section";
 import {
@@ -147,6 +148,12 @@ export function Members({ search, onSearchChange, rolesPath }: MembersProps) {
   const ledger = useMembersLedger(tenantId, canRead, query);
   const seat = seatState(entitlements.data ?? undefined);
   const invitesQuery = usePendingInvites(tenantId, canRead);
+  // Under single sign-on, members arrive by signing in: there is nothing to add by hand. Held back until the
+  // providers answer so the button never flashes on an SSO instance; a failed answer leaves it on.
+  const providers = useSignInProviders();
+  const sso = providers.data?.sso !== undefined;
+  const addOffered = !providers.isPending && !sso;
+  const canAdd = canWrite && addOffered;
   const rows = ledger.rows;
   // With a filter on, a server-filtered list is a subset: the "only admin" rules need the whole list.
   const complete = ledger.isSuccess && !ledger.hasMore && applied === 0;
@@ -363,8 +370,10 @@ export function Members({ search, onSearchChange, rolesPath }: MembersProps) {
       : {
           variant: "no-data" as const,
           title: t.emptyTitle,
-          description: t.emptyDescription,
-          ...(canWrite
+          description: sso
+            ? t.emptyDescriptionSso
+            : t.emptyDescription,
+          ...(canAdd
             ? { action: { label: t.addAction, onSelect: () => onAdd() } }
             : {}),
         };
@@ -564,7 +573,7 @@ export function Members({ search, onSearchChange, rolesPath }: MembersProps) {
             decides what they can do.
           </Trans>
         </PageHeaderDescription>
-        {!forbidden ? (
+        {!forbidden && addOffered ? (
           // The first-run empty state carries its own primary Add: the header's steps back to secondary (EMP-02).
           <PageHeaderActions
             {...(firstUse
@@ -575,7 +584,7 @@ export function Members({ search, onSearchChange, rolesPath }: MembersProps) {
       </PageHeader>
       {body}
 
-      {!forbidden && canWrite ? (
+      {!forbidden && canAdd ? (
         <AddMemberDialog
           open={creating}
           mode={search.new ?? "github"}

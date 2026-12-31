@@ -409,6 +409,13 @@ export function useTenantsMessages() {
           "A tenant is a workspace with its own registries, credentials, members and bucket. A new tenant starts empty, and you aren't a member of it until you give yourself access.",
         comment: "Description in the add dialog.",
       }),
+      addDescriptionSso: t({
+        id: "tenants.add-description-sso",
+        message:
+          "A tenant is a workspace with its own registries, credentials, members and bucket. A new tenant starts empty. Add a sign-in rule for it: the people it matches, you included, get access and see it in the tenant switcher the next time they sign in.",
+        comment:
+          "Description in the add dialog when single sign-on decides who gets into each tenant. A sign-in rule maps an identity provider group to a role in the tenant. The tenant switcher is the menu in the top bar.",
+      }),
       addSubmit: t({
         id: "tenants.add-submit",
         message: "Add tenant",
@@ -433,8 +440,7 @@ export function useTenantsMessages() {
       }),
       nameHelp: t({
         id: "tenants.name-help",
-        message:
-          "Shown in the tenant switcher. You can rename it later.",
+        message: "Shown in the tenant switcher. You can rename it later.",
         comment: "Helper text under the name field.",
       }),
       slugLabel: t({
@@ -647,8 +653,7 @@ export function useTenantsMessages() {
       }),
       deleteConsequenceSlug: t({
         id: "tenants.delete-consequence-slug",
-        message:
-          "It keeps its slug while it is deleted, however long that is, so no other tenant can use it. Only purging the deleted tenant frees the slug.",
+        message: "Its slug stays reserved until the tenant is purged.",
         comment:
           "Consequence listed in the delete confirmation. The slug is the tenant's short unique identifier.",
       }),
@@ -695,7 +700,7 @@ export function useTenantsMessages() {
       deleteConsequenceRestore: t({
         id: "tenants.delete-consequence-restore",
         message:
-          "An organization owner can restore it from the removed tenants. Nobody has access then until it is granted again, and its tokens stay revoked.",
+          "An organization owner can restore it later, but nobody has access until it's granted again, and its tokens stay revoked.",
         comment: "Consequence listed in the delete confirmation.",
       }),
 

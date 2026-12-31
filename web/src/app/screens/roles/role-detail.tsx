@@ -25,7 +25,13 @@ import {
 import { Timestamp } from "../../lib/timestamp";
 import type { PermissionInfo, RoleRecord } from "../../lib/types-roles";
 import { PermissionGroups } from "./permission-groups";
-import { filterGroups, groupGranted, isInUse, roleUsage } from "./roles-model";
+import {
+  filterGroups,
+  groupGranted,
+  isInUse,
+  isOrgScoped,
+  roleUsage,
+} from "./roles-model";
 import { useRolesMessages } from "./roles.messages";
 
 export interface RoleDetailProps {
@@ -59,6 +65,11 @@ export function RoleDetail({
   const matched = filterGroups(groups, query);
   const filtering = query.trim() !== "" && matched.length > 0;
   const shown = filtering ? matched : groups;
+  // Counted against what a tenant role can hold, as the create form shows it: org-scoped keys never are.
+  const assignable = new Set(
+    catalog.filter((p) => !isOrgScoped(p)).map((p) => p.key),
+  );
+  const granted = new Set(role.permissions).size;
   const usage = roleUsage(role);
   const { members, tokens } = usage;
   const inUse = isInUse(usage);
@@ -121,28 +132,16 @@ export function RoleDetail({
           {role.is_system ? (
             <InlineAlert tone="info">{t.systemNote}</InlineAlert>
           ) : null}
-          <DescriptionList>
-            {members === undefined ? null : (
-              <DescriptionListItem term={t.members}>
-                {t.memberCount(members)}
-              </DescriptionListItem>
-            )}
-            {tokens === undefined ? null : (
-              <DescriptionListItem term={t.tokens}>
-                {t.tokenCount(tokens)}
-              </DescriptionListItem>
-            )}
-            {role.is_system ? null : (
+          {role.is_system ? null : (
+            <DescriptionList>
               <DescriptionListItem term={t.updated}>
                 <Timestamp iso={role.updated_at} timeZone={zone} />
               </DescriptionListItem>
-            )}
-            {role.is_system ? null : (
               <DescriptionListItem term={t.created}>
                 <Timestamp iso={role.created_at} timeZone={zone} />
               </DescriptionListItem>
-            )}
-          </DescriptionList>
+            </DescriptionList>
+          )}
           <section
             aria-labelledby="role-permissions-heading"
             className="grid gap-3"
@@ -153,7 +152,7 @@ export function RoleDetail({
             >
               {t.permissionsHeading}{" "}
               <span className="text-small text-fg-muted tabular-nums">
-                {t.grantedCount(role.permissions.length, catalog.length)}
+                {t.grantedCount(granted, assignable.size)}
               </span>
             </h3>
             {role.permissions.length === 0 ? (

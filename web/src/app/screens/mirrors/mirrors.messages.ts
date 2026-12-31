@@ -74,9 +74,9 @@ export function useMirrorsMessages() {
         t({
           id: "mirrors.at-limit",
           message: plural(max, {
-            one: "This tenant can have # mirror, and that limit is reached. Remove one, or ask about your license: more need an enterprise license.",
+            one: "This tenant can have # mirror, and that limit is reached. Remove one, or upgrade to an Enterprise license for more.",
             other:
-              "This tenant can have # mirrors, and that limit is reached. Remove one, or ask about your license: more need an enterprise license.",
+              "This tenant can have # mirrors, and that limit is reached. Remove one, or upgrade to an Enterprise license for more.",
           }),
           comment:
             "Reason Add and Restore are not available because the tenant has as many mirrors as it may. The number is the limit. A tenant is a team or business unit.",
@@ -478,7 +478,7 @@ export function useMirrorsMessages() {
       credentialRecommendedDetail: t({
         id: "mirrors.credential-recommended-detail",
         message:
-          "A credential is recommended. Without one, pulls count against the anonymous limit that every anonymous caller from the same address shares. Edit the mirror to add one.",
+          "A credential is recommended. Without one, pulls share the upstream's anonymous rate limit with everyone on your network. Edit the mirror to add one.",
         comment:
           "Explains a Docker Hub mirror that has no upstream credential, which the server recommends adding. The limit is Docker Hub's cap on anonymous pulls.",
       }),
@@ -521,15 +521,15 @@ export function useMirrorsMessages() {
       defaultNote: t({
         id: "mirrors.default-note",
         message:
-          "Kurra created this default mirror for the tenant. You can edit or remove it like any other mirror, and Kurra doesn't create a removed default again.",
+          "Kurra created this default mirror for the tenant. You can edit or remove it like any other mirror. If you remove it, Kurra won't add it back.",
         comment: "Note shown in the details panel of a default mirror.",
       }),
       connectNote: t({
         id: "mirrors.connect-note",
         message:
-          "Replace each placeholder with your own value. Create a token under Access, then Tokens.",
+          "Replace each placeholder with your own value. Create a token under Account, then Personal tokens, or on a service principal.",
         comment:
-          "Note under the client snippets. Access and Tokens are the names of navigation items.",
+          "Note under the client snippets. Account and Personal tokens are the names of a navigation item and a section of the Account page.",
       }),
       warningsTitle: t({
         id: "mirrors.warnings-title",

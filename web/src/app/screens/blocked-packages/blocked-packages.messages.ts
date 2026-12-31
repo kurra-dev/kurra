@@ -101,14 +101,14 @@ const GATE_EXPLANATIONS: Labeled<BlockGate, Descriptor> = {
   signature: msg({
     id: "blocked-packages.gate-signature-explain",
     message:
-      "What this version's registry publishes for it, a signature or a checksum, is missing, does not match, or could not be checked.",
+      "The registry's signature or checksum for this version is missing, doesn't match, or couldn't be checked.",
     comment:
       "One-line explanation of the upstream verification check, in the drawer.",
   }),
   attestation: msg({
     id: "blocked-packages.gate-attestation-explain",
     message:
-      "The signed statement of who built this version is missing where one is required, does not verify, or names a publisher your policy does not allow.",
+      "This version's build attestation is missing, doesn't verify, or comes from a publisher your policy doesn't allow.",
     comment:
       "One-line explanation of the build attestation check, in the drawer.",
   }),
@@ -165,7 +165,7 @@ export function useBlockedMessages() {
       description: t({
         id: "blocked-packages.description",
         message:
-          "Package versions Kurra refuses to serve, including ones never downloaded because the first pull was stopped, and the exceptions and manual blocks that change that.",
+          "Package versions Kurra won't serve, plus the exceptions and manual blocks that change that.",
         comment:
           "Description under the heading of the blocked packages page. An exception lets a blocked package through; a manual block is one a person set.",
       }),
@@ -300,22 +300,22 @@ export function useBlockedMessages() {
       resultAnnouncement: (count: number, more: boolean) =>
         more
           ? t({
-            id: "blocked-packages.result-announcement-more",
-            message: plural(count, {
-              one: "# blocked package, more available",
-              other: "# blocked packages, more available",
-            }),
-            comment:
-              "Announced to screen readers after the list loads, when more can be loaded.",
-          })
+              id: "blocked-packages.result-announcement-more",
+              message: plural(count, {
+                one: "# blocked package, more available",
+                other: "# blocked packages, more available",
+              }),
+              comment:
+                "Announced to screen readers after the list loads, when more can be loaded.",
+            })
           : t({
-            id: "blocked-packages.result-announcement",
-            message: plural(count, {
-              one: "# blocked package",
-              other: "# blocked packages",
+              id: "blocked-packages.result-announcement",
+              message: plural(count, {
+                one: "# blocked package",
+                other: "# blocked packages",
+              }),
+              comment: "Announced to screen readers after the list loads.",
             }),
-            comment: "Announced to screen readers after the list loads.",
-          }),
       noPermissionTitle: t({
         id: "blocked-packages.no-permission-title",
         message: "You need access to view blocked packages",

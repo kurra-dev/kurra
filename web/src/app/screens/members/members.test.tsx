@@ -98,6 +98,8 @@ interface World {
   userPostError?: () => Response;
   rolePutError?: () => Response;
   sessionsStatus?: number;
+  /** The instance signs people in with single sign-on. */
+  sso?: boolean;
 }
 const world = (over: Partial<World> = {}): World => ({
   users: USERS(),
@@ -173,6 +175,8 @@ function listUsers(w: World, url: URL) {
   };
 }
 
+const SSO_ID = "6f1c2a9e-3b4d-4e5f-8a7b-9c0d1e2f3a4b";
+
 type Fetch = ReturnType<typeof stub>;
 function stub(w: World) {
   const fn = vi.fn(async (input: string, init?: RequestInit) => {
@@ -180,6 +184,18 @@ function stub(w: World) {
     const method = init?.method ?? "GET";
     const p = url.pathname;
     const body = () => JSON.parse(String(init?.body ?? "{}"));
+    if (p === "/oauth/providers")
+      return json({
+        data: w.sso
+          ? [{ id: "sso", name: "Acme", login_url: `/sso/${SSO_ID}/login` }]
+          : [
+              {
+                id: "github",
+                name: "GitHub",
+                login_url: "/oauth/github/login",
+              },
+            ],
+      });
     if (p === "/api/v1/organizations/o1/entitlements")
       return json({ custom_roles: w.customRoles, advanced_rbac: true });
     if (p === "/api/v1/tenants/t1/roles") return json({ data: w.roles });
@@ -399,7 +415,7 @@ describe("Members: list", () => {
     renderPage();
     expect(await screen.findByText("No members yet")).toBeInTheDocument();
     expect(
-      screen.getAllByRole("button", { name: "Add member" }).length,
+      (await screen.findAllByRole("button", { name: "Add member" })).length,
     ).toBeGreaterThan(0);
   });
 
@@ -604,12 +620,26 @@ describe("Members: paging", () => {
 });
 
 describe("Members: gates", () => {
+  it("offers no Add under single sign-on, even at ?new=", async () => {
+    stub(world({ users: [], invites: [], sso: true }));
+    renderPage(admin, { new: "email" });
+    expect(
+      await screen.findByText(/appear here once they do/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Add member" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("dialog", { name: "Add member" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("makes every write unavailable with the permission named for a read-only viewer", async () => {
     stub(world());
     const { user: u } = renderPage(viewer);
     await table();
     await screen.findByText("bob@acme.test");
-    const add = screen.getByRole("button", { name: "Add member" });
+    const add = await screen.findByRole("button", { name: "Add member" });
     expect(add).toHaveAttribute("aria-disabled", "true");
     const t = await table();
     await u.click(
@@ -669,7 +699,7 @@ describe("Members: gates", () => {
 describe("Members: add", () => {
   const openAdd = async (u: U) => {
     await screen.findByText("bob@acme.test");
-    await u.click(screen.getByRole("button", { name: "Add member" }));
+    await u.click(await screen.findByRole("button", { name: "Add member" }));
     return screen.findByRole("dialog", { name: "Add member" });
   };
   const submit = (u: U, dialog: HTMLElement, label: string) =>
@@ -1162,7 +1192,7 @@ describe("Members: single sign-on", () => {
     expect(
       tag.closest('[data-slot="member-sso-granted"]'),
     ).toHaveAccessibleDescription(
-      "Granted by the Okta sign-in rules. Changes there change this access.",
+      "Given by the Okta sign-in rules. Change the rules to change this access.",
     );
     expect(
       within(rowOf(t, "cy@acme.test")).queryByText("Single sign-on"),

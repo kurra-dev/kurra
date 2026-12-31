@@ -1991,7 +1991,7 @@ describe("Mirrors: edit", () => {
     const options = await screen.findAllByRole("option");
     expect(options.map((o) => o.textContent)).toEqual(["Cache first"]);
     expect(
-      within(dialog).getByText(/Direct mode is retired/),
+      within(dialog).getByText(/checked against policy before it is served/),
     ).toBeInTheDocument();
   });
 

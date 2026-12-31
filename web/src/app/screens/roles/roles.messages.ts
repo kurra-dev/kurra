@@ -103,7 +103,7 @@ export function useRolesMessages() {
       // Header actions.
       createRole: t({
         id: "roles.create-role",
-        message: "Create role",
+        message: "Create custom role",
         comment: "Button that opens the form to create a custom role.",
       }),
       createNoWrite: t({
@@ -371,22 +371,6 @@ export function useRolesMessages() {
         message: "Created",
         comment: "Label of the time a role was created.",
       }),
-      members: t({
-        id: "roles.members",
-        message: "Members",
-        comment: "Label of how many members have the role.",
-      }),
-      tokens: t({
-        id: "roles.tokens",
-        message: "Tokens",
-        comment: "Label of how many tokens have the role.",
-      }),
-      tokenCount: (n: number) =>
-        t({
-          id: "roles.token-count",
-          message: plural(n, { one: "# token", other: "# tokens" }),
-          comment: "Number of tokens that have a role.",
-        }),
       noPermissions: t({
         id: "roles.no-permissions",
         message: "This role grants no permissions.",

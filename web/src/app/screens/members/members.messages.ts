@@ -391,6 +391,13 @@ export function useMembersMessages() {
           "Invite a GitHub username so a person can sign in with a role, or add a member by email. Each member has exactly one role.",
         comment: "Body of the first-use state when the tenant has no members.",
       }),
+      emptyDescriptionSso: t({
+        id: "members.empty.description-sso",
+        message:
+          "People sign in with single sign-on and appear here once they do. Each member has exactly one role.",
+        comment:
+          "Body of the first-use state when the tenant has no members and the instance signs people in with single sign-on, so members cannot be added by hand.",
+      }),
       noMatchTitle: t({
         id: "members.no-match.title",
         message: "No members match",
@@ -567,8 +574,7 @@ export function useMembersMessages() {
       }),
       activeNote: t({
         id: "members.drawer.active-note",
-        message:
-          "The later of their latest session and latest token use in this tenant.",
+        message: "When they last signed in or used a token in this tenant.",
         comment:
           "Explains how Last active is worked out. Their refers to the member.",
       }),
@@ -935,7 +941,7 @@ export function useMembersMessages() {
       roleChangeEffect: t({
         id: "members.change-role.effect",
         message:
-          "The new role applies to their open sessions on their next request. Tokens attributed to them in this tenant that have permissions the new role lacks are revoked.",
+          "The new role applies to their open sessions right away. Their tokens in this tenant that need permissions the new role doesn't have are revoked.",
         comment:
           "Note in the Change role dialog saying what happens to sessions and tokens.",
       }),
@@ -1068,7 +1074,7 @@ export function useMembersMessages() {
       ssoGrantedNote: (connection: string) =>
         t({
           id: "members.sso.granted-note",
-          message: `Granted by the ${{ connection }} sign-in rules. Changes there change this access.`,
+          message: `Given by the ${{ connection }} sign-in rules. Change the rules to change this access.`,
           comment:
             "Tooltip of the Single sign-on tag. The placeholder is the single sign-on connection's name.",
         }),

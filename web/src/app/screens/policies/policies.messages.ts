@@ -153,13 +153,13 @@ export function usePoliciesMessages() {
       minAgeDaysHelp: t({
         id: "policies.min-age-days-help",
         message:
-          "Refuses to download versions published more recently than this. npm and PyPI listings mark them, so tools pick an older one; other listings still show them. Leave it empty for no minimum.",
+          "Versions newer than this can't be downloaded. npm and PyPI tools skip them and pick an older version. Other clients still see them, and downloading one fails. Leave it empty for no minimum.",
         comment: "Help text under the minimum age in days, at tenant level.",
       }),
       minAgeDaysOrgHelp: t({
         id: "policies.min-age-days-org-help",
         message:
-          "Refuses to download versions published more recently than this. npm and PyPI listings mark them, so tools pick an older one; other listings still show them. A tenant can wait longer but not less. Leave it empty for no minimum.",
+          "Versions newer than this can't be downloaded. npm and PyPI tools skip them and pick an older version. Other clients still see them, and downloading one fails. A tenant can wait longer but not less. Leave it empty for no minimum.",
         comment:
           "Help text under the minimum age in days, at organization level.",
       }),
@@ -198,7 +198,7 @@ export function usePoliciesMessages() {
       uncoveredOverridesNote: (ecosystems: readonly string[]) =>
         t({
           id: "policies.uncovered-overrides-note",
-          message: `Also stored for ${{ names: and.format(ecosystems.map(ecosystemName)) }}, which this policy does not cover, so it does nothing there. Saving a change to this list removes it.`,
+          message: `There's also a value here for ${{ names: and.format(ecosystems.map(ecosystemName)) }}, which this policy doesn't apply to. Saving a change to this list removes it.`,
           comment:
             "Added to the help text of a per-ecosystem list that holds an entry for an ecosystem the policy does not apply to. The placeholder is a list of ecosystem names; the names are product names and stay as written.",
         }),
@@ -441,7 +441,7 @@ export function usePoliciesMessages() {
       attestationModeHelp: t({
         id: "policies.attestation-mode-help",
         message:
-          "What Kurra does with a version whose build attestation isn't accepted. Off records the result and shows it. Warn lets the version through with a warning in the log. Require blocks it. Require only asks for an attestation from the packages listed below, but always refuses one that doesn't verify or comes from a publisher that isn't allowed.",
+          "What happens to a version whose build attestation isn't accepted. Off: the result is shown, nothing else. Warn: the version is allowed, with a warning in the log. Require: the version is blocked. Under Require, only the packages listed below must have an attestation, but an attestation that doesn't verify or comes from a publisher that isn't allowed is always blocked.",
         comment: "Help text under the build attestation policy.",
       }),
       attestationOverridesLabel: t({
@@ -646,7 +646,7 @@ export function usePoliciesMessages() {
       floorHelp: t({
         id: "policies.floor-help",
         message:
-          "A tenant threshold that applies to less severe advisories than this minimum isn't allowed. Kurra uses the minimum instead.",
+          "Tenants can't block at a lower severity than this. If one tries, this minimum applies.",
         comment: "Help text under an organization minimum.",
       }),
       firstPullLabel: t({
@@ -682,7 +682,7 @@ export function usePoliciesMessages() {
       imageModeHelp: t({
         id: "policies.image-mode-help",
         message:
-          "After an image is cached, Kurra checks the packages its SBOM lists against advisory data. Report shows what it finds on the image's page and in Security advisories. Block also refuses later pulls of an image with an advisory at or above the block severity that a newer package fixes. The first pull of an image is never refused.",
+          "After an image is cached, Kurra checks the packages in its SBOM against advisory data. Report: findings show on the image's page and in Security advisories. Block: also blocks later pulls when an advisory at or above the block severity has a fix. The first pull is never blocked.",
         comment:
           "Help text under the container images setting. SBOM is a software bill of materials. The block severity is the setting above it.",
       }),
@@ -720,7 +720,7 @@ export function usePoliciesMessages() {
       imageBlockUnknownHelp: t({
         id: "policies.image-block-unknown-help",
         message:
-          "Some advisory sources give no severity, so the block severity can't be compared. When on, such an advisory with a fix blocks a container image in Block mode. When off, it never does.",
+          "Some advisories have no severity. When on, Block mode also blocks an image for one of these if it has a fix. When off, they never block.",
         comment:
           "Help text under the switch for container image advisories with no severity.",
       }),
@@ -961,7 +961,7 @@ export function usePoliciesMessages() {
       orgEffectRules: t({
         id: "policies.org-effect-rules",
         message:
-          "A minimum replaces any tenant threshold that applies to less severe advisories, and an ecosystem list replaces each tenant's own list.",
+          "A tenant that blocks at a lower severity than a minimum gets the minimum instead, and an ecosystem list replaces each tenant's own list.",
         comment:
           "Second sentence of the organization confirmation. It explains how organization values affect tenant values.",
       }),

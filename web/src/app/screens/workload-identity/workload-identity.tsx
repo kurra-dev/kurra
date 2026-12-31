@@ -4,7 +4,6 @@ import { Button } from "@/components/button";
 import { resolveZone } from "@/components/datetime-picker";
 import { EmptyState } from "@/components/empty-state";
 import { InlineAlert } from "@/components/inline-alert";
-import { Link } from "@/components/link";
 import {
   PageHeader,
   PageHeaderActions,
@@ -23,7 +22,6 @@ import { useAnnounce } from "@/hooks";
 import { APIError } from "../../lib/api";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useTenantMe } from "../../lib/auth";
-import { APP_BASE } from "../../lib/paths";
 import { useOrgSettingsMap } from "../../lib/queries/org-settings";
 import { useRegistries } from "../../lib/queries/registries";
 import { usePermissionCatalog, useTenantRoles } from "../../lib/queries/roles";
@@ -61,7 +59,6 @@ import {
 export const WORKLOAD_IDENTITY_ROUTE_KEY = "access/workload-identity";
 
 const ORG_SETTINGS_READ = "org_settings:read";
-const LIMITS_HREF = `${APP_BASE}/organization/settings#limits`;
 
 type SearchChange = (
   patch: Partial<Record<keyof WorkloadIdentitySearch, string | undefined>>,
@@ -479,15 +476,6 @@ function Ledger({
     canManage && (search.wiNew !== undefined || editing) && providerList;
   return (
     <div data-slot="workload-identity-ledger" className="grid min-w-0 gap-4">
-      <div className="grid min-w-0 gap-2 text-small text-fg-muted">
-        <p className="m-0">{t.tenantNote(tenant.name)}</p>
-        {has(ORG_SETTINGS_READ) ? (
-          <p className="m-0">
-            {t.lifetimeNote(lifetimeWords(ttl, t))}{" "}
-            <Link href={LIMITS_HREF}>{t.lifetimeLink}</Link>
-          </p>
-        ) : null}
-      </div>
       {noProviders && !blocked ? (
         <InlineAlert tone="warning" title={t.noProvidersTitle}>
           {t.noProvidersDescription}

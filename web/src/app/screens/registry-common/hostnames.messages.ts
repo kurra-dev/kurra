@@ -229,7 +229,7 @@ export function useHostnamesMessages() {
       usageHelp: t({
         id: "registry-common.hostnames.usage-help",
         message:
-          "The primary and any replaced hostname that still serves count. The platform hostname doesn't.",
+          "Counts the primary hostname and any old ones still working, but not the platform hostname.",
         comment: "Explains what counts in the custom hostnames usage line.",
       }),
       limitReached: (limit: number) =>

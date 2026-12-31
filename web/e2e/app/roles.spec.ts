@@ -237,7 +237,7 @@ test.describe("counts and error mapping", () => {
     });
     await mockRoles(page, world);
     await page.goto(`${BASE}?role=c-bot`);
-    await expect(detail(page).getByText("3 tokens")).toBeVisible();
+    await expect(detail(page).getByText("oci_images:read")).toBeVisible();
     await page.getByRole("button", { name: "More actions" }).click();
     const item = page.getByRole("menuitem", { name: "Delete role" });
     await expect(item).toHaveAttribute("aria-disabled", "true");
@@ -423,7 +423,7 @@ test.describe("states", () => {
     await page.goto(`${BASE}?role=c-bot`);
     await expect(detail(page).getByText("oci_images:read")).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Create role" }),
+      page.getByRole("button", { name: "Create custom role" }),
     ).toHaveAttribute("aria-disabled", "true");
     await expect(page.getByRole("button", { name: "Edit" })).toHaveAttribute(
       "aria-disabled",
@@ -446,7 +446,7 @@ test.describe("states", () => {
         page.getByRole("listbox", { name: "System roles" }).getByRole("option"),
       ).not.toHaveCount(0);
       await expect(
-        page.getByRole("button", { name: "Create role" }),
+        page.getByRole("button", { name: "Create custom role" }),
       ).toHaveCount(0);
       await expectNoAxeViolations(page);
     });

@@ -25,44 +25,44 @@ interface Base {
 }
 export type SettingField =
   | (Base & {
-    type: "select";
-    options: readonly SettingOption[];
-    default: string;
-    /** The value that means "not set": choosing it removes the key, and the server then inherits. */
-    unset?: string;
-    /** The whole control isn't available: it is shown with its reason in `help` and sends nothing. */
-    disabled?: boolean;
-    /** More sentences under `help`, such as the server's warnings. */
-    notes?: readonly string[];
-    /** A link the help points at, drawn by the form (which knows the hrefs). */
-    link?: { to: "storage"; label: string };
-  })
+      type: "select";
+      options: readonly SettingOption[];
+      default: string;
+      /** The value that means "not set": choosing it removes the key, and the server then inherits. */
+      unset?: string;
+      /** The whole control isn't available: it is shown with its reason in `help` and sends nothing. */
+      disabled?: boolean;
+      /** More sentences under `help`, such as the server's warnings. */
+      notes?: readonly string[];
+      /** A link the help points at, drawn by the form (which knows the hrefs). */
+      link?: { to: "storage"; label: string };
+    })
   | (Base & { type: "switch"; default: boolean })
   | (Base & {
-    type: "int";
-    min: number;
-    max: number;
-    /** Shown inside the field after the number. */
-    unit: string;
-    /** Shown while the field is empty, for a setting whose empty value means something. */
-    placeholder?: string;
-    /** Unset (empty) is a valid value that means "off"/"default": the key is then removed. */
-    default: number | null;
-  })
+      type: "int";
+      min: number;
+      max: number;
+      /** Shown inside the field after the number. */
+      unit: string;
+      /** Shown while the field is empty, for a setting whose empty value means something. */
+      placeholder?: string;
+      /** Unset (empty) is a valid value that means "off"/"default": the key is then removed. */
+      default: number | null;
+    })
   | (Base & {
-    /** Free-form entries, for values that aren't a fixed set. */
-    type: "list";
-    /** What the server accepts for one entry, so a bad one is refused as it is typed. */
-    pattern: RegExp;
-    /** Said under the field when an entry doesn't match `pattern`. */
-    invalid: string;
-    placeholder: string;
-  })
+      /** Free-form entries, for values that aren't a fixed set. */
+      type: "list";
+      /** What the server accepts for one entry, so a bad one is refused as it is typed. */
+      pattern: RegExp;
+      /** Said under the field when an entry doesn't match `pattern`. */
+      invalid: string;
+      placeholder: string;
+    })
   | (Base & {
-    /** Several of a fixed set. Empty means the key is not set and the server applies its default. */
-    type: "choices";
-    options: readonly SettingOption[];
-  });
+      /** Several of a fixed set. Empty means the key is not set and the server applies its default. */
+      type: "choices";
+      options: readonly SettingOption[];
+    });
 
 const daysUnit = () =>
   t({
@@ -98,17 +98,17 @@ export interface DeliveryContext {
 const modeName = (mode: DeliveryMode) =>
   mode === "redirect"
     ? t({
-      id: "registry-common.settings.delivery-mode-redirect",
-      message: "Redirect to storage",
-      comment:
-        "Option of the delivery mode setting: clients download large files straight from the tenant's object storage.",
-    })
+        id: "registry-common.settings.delivery-mode-redirect",
+        message: "Redirect to storage",
+        comment:
+          "Option of the delivery mode setting: clients download large files straight from the tenant's object storage.",
+      })
     : t({
-      id: "registry-common.settings.delivery-mode-proxy",
-      message: "Proxy through Kurra",
-      comment:
-        "Option of the delivery mode setting: Kurra streams every download itself.",
-    });
+        id: "registry-common.settings.delivery-mode-proxy",
+        message: "Proxy through Kurra",
+        comment:
+          "Option of the delivery mode setting: Kurra streams every download itself.",
+      });
 
 /** A server sentence with its closing period, so it reads as a sentence next to ours. */
 const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
@@ -133,32 +133,32 @@ export function deliveryField(ctx: DeliveryContext): SettingField {
     const reason = ctx.capability?.proxy_only_reason;
     help = reason
       ? t({
-        id: "registry-common.settings.delivery-mode-proxy-only",
-        message: `This registry always streams through Kurra. ${{ reason: sentence(reason) }}`,
-        comment:
-          "Helper text of the delivery mode setting on a registry that can't redirect. The placeholder is the reason, a sentence from the server.",
-      })
+          id: "registry-common.settings.delivery-mode-proxy-only",
+          message: `This registry always streams through Kurra. ${{ reason: sentence(reason) }}`,
+          comment:
+            "Helper text of the delivery mode setting on a registry that can't redirect. The placeholder is the reason, a sentence from the server.",
+        })
       : t({
-        id: "registry-common.settings.delivery-mode-proxy-only-plain",
-        message: "This registry always streams through Kurra.",
-        comment:
-          "Helper text of the delivery mode setting on a registry that can't redirect, when the server gave no reason.",
-      });
+          id: "registry-common.settings.delivery-mode-proxy-only-plain",
+          message: "This registry always streams through Kurra.",
+          comment:
+            "Helper text of the delivery mode setting on a registry that can't redirect, when the server gave no reason.",
+        });
   } else if (noRedirect) {
     help =
       ctx.storage === "none"
         ? t({
-          id: "registry-common.settings.delivery-mode-no-storage",
-          message: `${{ base }} Redirect isn't available because this tenant has no object storage yet.`,
-          comment:
-            "Helper text of the delivery mode setting. The placeholder is the general help sentence. Object storage is the tenant's S3-compatible bucket.",
-        })
+            id: "registry-common.settings.delivery-mode-no-storage",
+            message: `${{ base }} Redirect isn't available because this tenant has no object storage yet.`,
+            comment:
+              "Helper text of the delivery mode setting. The placeholder is the general help sentence. Object storage is the tenant's S3-compatible bucket.",
+          })
         : t({
-          id: "registry-common.settings.delivery-mode-no-presign",
-          message: `${{ base }} Redirect isn't available because this tenant's bucket has no public endpoint.`,
-          comment:
-            "Helper text of the delivery mode setting. The placeholder is the general help sentence. The public endpoint is the address clients reach storage at.",
-        });
+            id: "registry-common.settings.delivery-mode-no-presign",
+            message: `${{ base }} Redirect isn't available because this tenant's bucket has no public endpoint.`,
+            comment:
+              "Helper text of the delivery mode setting. The placeholder is the general help sentence. The public endpoint is the address clients reach storage at.",
+          });
     link = {
       to: "storage",
       label: t({
@@ -185,17 +185,17 @@ export function deliveryField(ctx: DeliveryContext): SettingField {
         value: INHERIT,
         label: inherited
           ? t({
-            id: "registry-common.settings.delivery-mode-inherit-current",
-            message: `Inherit from tenant (currently: ${{ mode: modeName(inherited) }}) (default)`,
-            comment:
-              "Option of the delivery mode setting: use the tenant's delivery mode. The placeholder is the tenant's current mode, Proxy through Kurra or Redirect to storage.",
-          })
+              id: "registry-common.settings.delivery-mode-inherit-current",
+              message: `Inherit from tenant (currently: ${{ mode: modeName(inherited) }}) (default)`,
+              comment:
+                "Option of the delivery mode setting: use the tenant's delivery mode. The placeholder is the tenant's current mode, Proxy through Kurra or Redirect to storage.",
+            })
           : t({
-            id: "registry-common.settings.delivery-mode-inherit",
-            message: "Inherit from tenant (default)",
-            comment:
-              "Option of the delivery mode setting: use the tenant's delivery mode. Shown when the tenant's current mode isn't known.",
-          }),
+              id: "registry-common.settings.delivery-mode-inherit",
+              message: "Inherit from tenant (default)",
+              comment:
+                "Option of the delivery mode setting: use the tenant's delivery mode. Shown when the tenant's current mode isn't known.",
+            }),
       },
       { value: "proxy", label: modeName("proxy") },
       {
@@ -456,18 +456,18 @@ const apkRepositoriesField = (
   help:
     kind === "mirror"
       ? t({
-        id: "registry-common.settings.apk-repositories-help-mirror",
-        message:
-          "The repositories this mirror serves. With none selected, it serves any repository.",
-        comment: "Helper text of the repositories list of an apk mirror.",
-      })
+          id: "registry-common.settings.apk-repositories-help-mirror",
+          message:
+            "The repositories this mirror serves. With none selected, it serves any repository.",
+          comment: "Helper text of the repositories list of an apk mirror.",
+        })
       : t({
-        id: "registry-common.settings.apk-repositories-help-hosted",
-        message:
-          "The repositories this registry has. With none selected, it has main only.",
-        comment:
-          "Helper text of the repositories list of a hosted apk registry. main is a repository name and stays as written.",
-      }),
+          id: "registry-common.settings.apk-repositories-help-hosted",
+          message:
+            "The repositories this registry has. With none selected, it has main only.",
+          comment:
+            "Helper text of the repositories list of a hosted apk registry. main is a repository name and stays as written.",
+        }),
 });
 
 const apkArchitecturesField = (
@@ -486,18 +486,18 @@ const apkArchitecturesField = (
   help:
     kind === "mirror"
       ? t({
-        id: "registry-common.settings.apk-architectures-help-mirror",
-        message:
-          "The architectures this mirror serves. With none selected, it serves any architecture.",
-        comment: "Helper text of the architectures list of an apk mirror.",
-      })
+          id: "registry-common.settings.apk-architectures-help-mirror",
+          message:
+            "The architectures this mirror serves. With none selected, it serves any architecture.",
+          comment: "Helper text of the architectures list of an apk mirror.",
+        })
       : t({
-        id: "registry-common.settings.apk-architectures-help-hosted",
-        message:
-          "The architectures this registry accepts and indexes. With none selected, it uses x86_64 and aarch64.",
-        comment:
-          "Helper text of the architectures list of a hosted apk registry. x86_64 and aarch64 are architecture names and stay as written.",
-      }),
+          id: "registry-common.settings.apk-architectures-help-hosted",
+          message:
+            "The architectures this registry accepts and indexes. With none selected, it uses x86_64 and aarch64.",
+          comment:
+            "Helper text of the architectures list of a hosted apk registry. x86_64 and aarch64 are architecture names and stay as written.",
+        }),
 });
 
 export const ATTESTATION_PUBLISHERS_KEY = "attestation_publishers";
@@ -592,9 +592,9 @@ function ecosystemFields(
           help: t({
             id: "registry-common.settings.fetch-mode-help",
             message:
-              "Each layer is fetched once, stored and checked against policy before it is served. Direct mode is retired: a mirror that chose it is served the same way, and reports Cache first.",
+              "Each layer is fetched once, stored and checked against policy before it is served.",
             comment:
-              "Helper text of the fetch mode setting. A layer is one part of a Docker image. Cache first is the only option name; Direct is the name of a mode that no longer exists.",
+              "Helper text of the fetch mode setting. A layer is one part of a Docker image.",
           }),
           options: opts([
             "cache_first",
@@ -619,7 +619,7 @@ function ecosystemFields(
           help: t({
             id: "registry-common.settings.build-info-help",
             message:
-              "Reads the build provenance an image publishes (its Dockerfile, source and the images it was built from) for the package page. Automatic reads only what clients already pulled when the upstream is Docker Hub without a credential, so the shared anonymous pull limit is not touched, and fetches from the upstream otherwise.",
+              "Shows an image's build details (Dockerfile, source and base images) on its package page. Automatic fetches them from the upstream, except on Docker Hub without a credential, where it uses only what clients already pulled to stay under the anonymous pull limit.",
             comment:
               "Helper text of the build info setting. Docker Hub limits anonymous pulls per address, and fetching provenance counts as a pull.",
           }),
@@ -1001,7 +1001,7 @@ const gcFields = (): SettingField[] => [
     help: t({
       id: "registry-common.settings.untagged-retention-help",
       message:
-        "Removes manifests that no tag, index or subject keeps once they were first pushed this many days ago, from 1 to 3,650. Leave it empty to keep them.",
+        "Deletes untagged manifests this many days after they were pushed, unless something still refers to them. From 1 to 3,650. Leave it empty to keep them.",
       comment:
         "Helper text of the untagged manifest retention setting. A manifest describes one image or chart version.",
     }),
@@ -1133,9 +1133,9 @@ export function mergeSettings(
       const same =
         f.type === "choices"
           ? entries.length === held.length &&
-          entries.every((e) => held.includes(e))
+            entries.every((e) => held.includes(e))
           : entries.length === held.length &&
-          entries.every((e, i) => e === held[i]);
+            entries.every((e, i) => e === held[i]);
       if (same) continue;
       changed = true;
       if (entries.length > 0) next[f.key] = entries;

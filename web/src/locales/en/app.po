@@ -7505,6 +7505,12 @@ msgstr "View role details"
 msgid "members.empty.description"
 msgstr "Invite a GitHub username so a person can sign in with a role, or add a member by email. Each member has exactly one role."
 
+#. Body of the first-use state when the tenant has no members and the instance signs people in with single sign-on, so members cannot be added by hand.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.empty.description-sso"
+msgstr "People sign in with single sign-on and appear here once they do. Each member has exactly one role."
+
 #. Heading of the first-use state when the tenant has no members.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
@@ -8057,7 +8063,7 @@ msgstr "Status"
 msgid "mirrors.col-upstream"
 msgstr "Upstream"
 
-#. Note under the client snippets. Access and Tokens are the names of navigation items.
+#. Note under the client snippets. Account and Personal tokens are the names of a navigation item and a section of the Account page.
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.connect-note"
@@ -9713,7 +9719,7 @@ msgstr "You're invited"
 msgid "onboarding.inviter-fallback"
 msgstr "An administrator"
 
-#. Note under the create organization form. Access and Users are names of console sections.
+#. Note under the create organization form. Access and Members are names of console sections.
 #. js-lingui-explicit-id
 #: src/app/screens/onboarding/onboarding.messages.ts
 msgid "onboarding.join-note"
@@ -12593,7 +12599,7 @@ msgstr "The provenance carries no Dockerfile: the image was built with minimal p
 msgid "package-detail.build-info.none"
 msgstr "This image publishes no build provenance."
 
-#. Shown when the mirror is set to read provenance only from what clients pulled and none has yet. Containerd is the name of a component; don't translate it.
+#. Shown when the mirror is set to read provenance only from what clients pulled and none has yet.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.build-info.not-cached"
@@ -17261,7 +17267,7 @@ msgstr "Open object storage"
 msgid "registry-common.settings.fetch-mode-cache-first"
 msgstr "Cache first (default)"
 
-#. Helper text of the fetch mode setting. A layer is one part of a Docker image. Cache first is the only option name; Direct is the name of a mode that no longer exists.
+#. Helper text of the fetch mode setting. A layer is one part of a Docker image.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.fetch-mode-help"
@@ -18005,12 +18011,6 @@ msgstr "Custom roles aren't in your plan"
 msgid "roles.member-count"
 msgstr "{n, plural, one {# member} other {# members}}"
 
-#. Label of how many members have the role.
-#. js-lingui-explicit-id
-#: src/app/screens/roles/roles.messages.ts
-msgid "roles.members"
-msgstr "Members"
-
 #. Accessible name of the icon button that opens the menu with Delete role.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
@@ -18423,18 +18423,6 @@ msgstr "System"
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.tenant-scope"
 msgstr "Tenant {tenant}"
-
-#. Number of tokens that have a role.
-#. js-lingui-explicit-id
-#: src/app/screens/roles/roles.messages.ts
-msgid "roles.token-count"
-msgstr "{n, plural, one {# token} other {# tokens}}"
-
-#. Label of how many tokens have the role.
-#. js-lingui-explicit-id
-#: src/app/screens/roles/roles.messages.ts
-msgid "roles.tokens"
-msgstr "Tokens"
 
 #. Shown instead of a description for a permission this server doesn't list.
 #. js-lingui-explicit-id
@@ -21100,6 +21088,12 @@ msgstr "Add tenant"
 msgid "tenants.add-description"
 msgstr "A tenant is a workspace with its own registries, credentials, members and bucket. A new tenant starts empty, and you aren't a member of it until you give yourself access."
 
+#. Description in the add dialog when single sign-on decides who gets into each tenant. A sign-in rule maps an identity provider group to a role in the tenant. The tenant switcher is the menu in the top bar.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.add-description-sso"
+msgstr "A tenant is a workspace with its own registries, credentials, members and bucket. A new tenant starts empty. Add a sign-in rule for it: the people it matches, you included, get access and see it in the tenant switcher the next time they sign in."
+
 #. First sentence of the error in the add dialog. The reason follows it.
 #. js-lingui-explicit-id
 #: src/app/screens/tenants/tenants.messages.ts
@@ -22948,23 +22942,11 @@ msgstr "Empty them to unbind. Changing the repository drops the old ids; an exac
 msgid "workload-identity.intro"
 msgstr "A CI job proves who it is with the token its own platform issues, and Kurra trades it for a short-lived Kurra token. Nothing secret is stored in CI. A trust policy says which jobs are trusted and what the token they get may do."
 
-#. Link next to the sentence about the CI token lifetime. It goes to the Operational limits section of the Organization settings page.
-#. js-lingui-explicit-id
-#: src/app/screens/workload-identity/workload-identity.messages.ts
-msgid "workload-identity.lifetime-link"
-msgstr "Change it under Operational limits"
-
 #. A length of time in minutes. The number is how many.
 #. js-lingui-explicit-id
 #: src/app/screens/workload-identity/workload-identity.messages.ts
 msgid "workload-identity.lifetime-minutes"
 msgstr "{n, plural, one {# minute} other {# minutes}}"
-
-#. Sentence above the trust policy list about how long a token issued to a CI job lives. The placeholder is a length of time such as 15 minutes.
-#. js-lingui-explicit-id
-#: src/app/screens/workload-identity/workload-identity.messages.ts
-msgid "workload-identity.lifetime-note"
-msgstr "Tokens issued to CI jobs last {lifetime}."
 
 #. A length of time in seconds. The number is how many.
 #. js-lingui-explicit-id
@@ -23494,23 +23476,11 @@ msgstr "Save policy"
 msgid "workload-identity.table-label"
 msgstr "Trust policies"
 
-#. Help under the read only tenant field of the trust policy form. The placeholder is the tenant's name.
-#. js-lingui-explicit-id
-#: src/app/screens/workload-identity/workload-identity.messages.ts
-msgid "workload-identity.tenant-help"
-msgstr "A policy belongs to this tenant, {tenant}, and runs as one of its service principals."
-
 #. Label of the read only field that shows the tenant of the policy.
 #. js-lingui-explicit-id
 #: src/app/screens/workload-identity/workload-identity.messages.ts
 msgid "workload-identity.tenant-label"
 msgstr "Tenant"
-
-#. Note under the page heading. A tenant is a team or business unit inside the organization. The placeholder is the tenant's name.
-#. js-lingui-explicit-id
-#: src/app/screens/workload-identity/workload-identity.messages.ts
-msgid "workload-identity.tenant-note"
-msgstr "These are the policies of the {tenant} tenant. Each runs as one of its service principals."
 
 #. Error when the test of sample job details fails. The placeholder is the reason.
 #. js-lingui-explicit-id

@@ -35,29 +35,9 @@ export function useWorkloadIdentityMessages() {
       intro: t({
         id: "workload-identity.intro",
         message:
-          "A CI job proves who it is with the token its own platform issues, and Kurra trades it for a short-lived Kurra token. Nothing secret is stored in CI. A trust policy says which jobs are trusted and what the token they get may do.",
+          "Let CI jobs sign in to Kurra without stored secrets. A job presents the identity token its CI platform gives it, and Kurra swaps it for a short-lived Kurra token. Trust policies decide which jobs can do this and what their tokens can do.",
         comment:
           "Explains workload identity under the page heading. CI is continuous integration, the build system that runs jobs for a repository.",
-      }),
-      tenantNote: (tenant: string) =>
-        t({
-          id: "workload-identity.tenant-note",
-          message: `These are the policies of the ${{ tenant }} tenant. Each runs as one of its service principals.`,
-          comment:
-            "Note under the page heading. A tenant is a team or business unit inside the organization. The placeholder is the tenant's name.",
-        }),
-      lifetimeNote: (lifetime: string) =>
-        t({
-          id: "workload-identity.lifetime-note",
-          message: `Tokens issued to CI jobs last ${{ lifetime }}.`,
-          comment:
-            "Sentence above the trust policy list about how long a token issued to a CI job lives. The placeholder is a length of time such as 15 minutes.",
-        }),
-      lifetimeLink: t({
-        id: "workload-identity.lifetime-link",
-        message: "Change it under Operational limits",
-        comment:
-          "Link next to the sentence about the CI token lifetime. It goes to the Operational limits section of the Organization settings page.",
       }),
       lifetimeMinutes: (n: number) =>
         t({
@@ -436,7 +416,7 @@ export function useWorkloadIdentityMessages() {
       boundNote: t({
         id: "workload-identity.bound-note",
         message:
-          "The policy only accepts the repository with these ids, so a repository renamed or recreated under the same name does not inherit it.",
+          "Only the repository with these IDs matches, so a new repository with the same name doesn't.",
         comment:
           "Explains the numeric ids shown in the trust policy inspector.",
       }),
@@ -589,7 +569,7 @@ export function useWorkloadIdentityMessages() {
       verdictShadowed: t({
         id: "workload-identity.verdict-shadowed",
         message:
-          "This policy matches, but a more specific policy is used instead, so its service principal and permissions apply.",
+          "This policy matches, but a more specific one wins, and that one's service principal and permissions apply.",
         comment:
           "Result of the test: the sample job fits this policy, but another, more specific policy wins.",
       }),
@@ -856,14 +836,14 @@ export function useWorkloadIdentityMessages() {
       idsHelp: t({
         id: "workload-identity.ids-help",
         message:
-          "The platform's numbers for the repository and its owner. Empty: an exact repository records them on first use.",
+          "The platform's numbers for the repository and its owner. Leave empty and Kurra fills them in the first time the repository uses this policy.",
         comment:
           "Help under the optional numeric id fields of the trust policy form.",
       }),
       idsHelpEdit: t({
         id: "workload-identity.ids-help-edit",
         message:
-          "Empty them to unbind. Changing the repository drops the old ids; an exact repository records new ones on first use.",
+          "Clear them to stop tying the policy to this exact repository. If you change the repository, the old numbers are dropped and Kurra fills in new ones the first time it uses this policy.",
         comment:
           "Help under the numeric id fields when editing a trust policy.",
       }),
@@ -873,13 +853,6 @@ export function useWorkloadIdentityMessages() {
         comment:
           "Label of the read only field that shows the tenant of the policy.",
       }),
-      tenantHelp: (tenant: string) =>
-        t({
-          id: "workload-identity.tenant-help",
-          message: `A policy belongs to this tenant, ${{ tenant }}, and runs as one of its service principals.`,
-          comment:
-            "Help under the read only tenant field of the trust policy form. The placeholder is the tenant's name.",
-        }),
       principalLabel: t({
         id: "workload-identity.principal-label",
         message: "Service principal",

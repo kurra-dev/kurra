@@ -373,7 +373,7 @@ export function useCreateMessages() {
       strictHelp: t({
         id: "registry-common.create.strict-help",
         message:
-          "On, the registry accepts only packages whose names are reserved in it; reserve names after you create it. Off, it accepts any name except one that a mirror in this tenant already serves.",
+          "When on, the registry accepts only names reserved in it, which you add after you create it. When off, it accepts any name a mirror in this tenant doesn't already serve.",
         comment: "Helper text of the strict mode switch in the Create form.",
       }),
       hostnameNote: t({

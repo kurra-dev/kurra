@@ -238,14 +238,15 @@ beforeAll(() => {
 });
 
 describe("settings", () => {
-  it("offers Cache first as the only fetch mode and says Direct is retired", () => {
+  it("offers Cache first as the only fetch mode", () => {
     const [mode] = settingFields("docker", "mirror", {});
     if (mode?.type !== "select") throw new Error("expected a select");
     expect(mode.label).toBe("Fetch mode");
     expect(mode.options.map((o) => [o.value, o.label])).toEqual([
       ["cache_first", "Cache first"],
     ]);
-    expect(mode.help).toMatch(/Direct mode is retired/);
+    expect(mode.help).toMatch(/checked against policy before it is served/);
+    expect(mode.help).not.toMatch(/Direct/);
     expect(mode.help).not.toMatch(/end of the stream/);
   });
 

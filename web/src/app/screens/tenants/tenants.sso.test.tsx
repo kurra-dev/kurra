@@ -396,4 +396,16 @@ describe("Tenants: Give access with single sign-on", () => {
       ).toBeNull(),
     );
   });
+
+  it("says in Add tenant that a sign-in rule gives access at the next sign-in", async () => {
+    stub();
+    renderPage(owner, { new: "add" });
+    const dialog = await screen.findByRole("dialog", { name: "Add tenant" });
+    expect(
+      await within(dialog).findByText(/Add a sign-in rule for it/),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).queryByText(/until you give yourself access/),
+    ).toBeNull();
+  });
 });

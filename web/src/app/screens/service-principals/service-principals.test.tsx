@@ -570,11 +570,8 @@ describe("Service principals: create", () => {
       within(d).getByRole("button", { name: "Create service principal" }),
     );
     expect(
-      (
-        await within(d).findAllByText(
-          /This role can’t limit a service principal/,
-        )
-      ).length,
+      (await within(d).findAllByText(/Service principals can’t use this role/))
+        .length,
     ).toBeGreaterThan(0);
   });
 
