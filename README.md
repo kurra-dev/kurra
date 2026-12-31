@@ -13,6 +13,12 @@ stores it in your own S3-compatible bucket and serves every later request from
 there. It also shows you what is coming in: known vulnerabilities, actively
 exploited CVEs, lookalike package names and unverified signatures.
 
+![A cached log4j-core 2.14.1 in the Kurra console: blocked for advisories that include Log4Shell, with each check's result](docs/images/package-details.png)
+
+<sub>Log4Shell-era log4j-core, pulled through Kurra's Maven Central mirror. Its
+advisories and CISA known-exploited status show in every edition; blocking it,
+and the reputation and release-age checks, are Enterprise features.</sub>
+
 ## Why teams run it
 
 - **Builds stop breaking on upstream problems.** Docker Hub rate limits, a
@@ -31,6 +37,8 @@ exploited CVEs, lookalike package names and unverified signatures.
   devpi, Athens, apt-cacher and pull-through registry, or use Kurra as a
   lighter alternative to Artifactory, Nexus or Harbor.
 
+![Security advisories: every cached package version with an advisory, its highest severity, exploit likelihood and CISA known-exploited status](docs/images/security-advisories.png)
+
 ## Supported ecosystems
 
 Caching mirrors and hosted (private) registries for 15 ecosystems:
@@ -47,6 +55,8 @@ Caching mirrors and hosted (private) registries for 15 ecosystems:
 | [Composer](docs/composer/README.md) |                                                             |                                                           |
 
 [Which security checks run for each ecosystem](docs/gateway/controls.md#which-ecosystems-each-control-covers).
+
+![Mirrors: the default mirrors every tenant starts with, from crates.io and Docker Hub to PyPI and the Terraform Registry](docs/images/mirrors.png)
 
 ## Quickstart
 
@@ -150,6 +160,10 @@ The open-source edition is the whole gateway. Enterprise adds enforcement
 | SBOMs for cached images and charts                                                                 |                        |     ✓      |
 | SSO (SAML and OIDC), custom roles, workload identity                                               |                        |     ✓      |
 | Fetch coordination and tenant rate limits shared across replicas                                   |                        |     ✓      |
+
+| Blocked packages (Enterprise) | Roles |
+| --- | --- |
+| ![Blocked packages: log4j-core 2.14.1 refused by the vulnerability advisory gate, with when and how often it was blocked](docs/images/blocked-packages.png) | ![Roles: the system roles and their permissions; custom roles are Enterprise](docs/images/roles.png) |
 
 ## How it works
 
