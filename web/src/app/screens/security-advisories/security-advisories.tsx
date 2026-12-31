@@ -267,6 +267,9 @@ export function SecurityAdvisories({
                   className="text-small whitespace-nowrap text-fg-muted"
                 >
                   {t.matchingCount(meta.total)}
+                  {meta.known_advisories !== undefined
+                    ? ` ${t.knownAdvisoriesCount(meta.known_advisories)}`
+                    : null}
                 </span>
               ) : undefined
             }

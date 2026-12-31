@@ -11,7 +11,7 @@ What the old page did, and what it needs from the API:
 
 1. **List**: `GET /api/v1/tenants/{tenant}/security/advisories`, one row per cached (ecosystem, name, version) with 1+ advisory:
    `kind` (`package`), `ecosystem`, `name`, `version`, `worst_severity`, `advisory_count`, `checked_at`, optional `decision`,
-   and `advisories` (up to 10 `{id, title, url, severity}`, worst first). `meta` carries `total` (rows matching the filters).
+   and `advisories` (up to 10 `{id, title, url, severity}`, worst first). `meta` carries `total` (rows matching the filters) and `known_advisories` (live OSV records held, across every ecosystem).
    With an edition that evaluates container images, the image rows come first: `kind` `image`, `ecosystem` `docker`, the
    manifest digest as `version`, the image's vulnerabilities (one per CVE) as its advisories, `package_count`,
    `fixable_count`, and `stale` while a re-evaluation is queued. An image row shows its digest shortened, has no block
@@ -36,8 +36,8 @@ What the old page did, and what it needs from the API:
 
 ## Layout
 
-Page header (list variant) > toolbar (Ecosystem, Minimum severity, Decision when entitled, Refresh, and "N matching versions" at
-its end when the server returns `meta.total`; applied chips underneath) > optional info alert (decisions not shown) > ledger table
+Page header (list variant) > toolbar (Ecosystem, Minimum severity, Decision when entitled, Refresh, and "N matching versions across M known advisories" at
+its end when the server returns `meta.total`, the second half only with `meta.known_advisories`; applied chips underneath) > optional info alert (decisions not shown) > ledger table
 with a row detail and a pagination footer (range "x to y of N" with the total). No tabs and no summary tiles.
 
 | Element    | Component                                                                                                |

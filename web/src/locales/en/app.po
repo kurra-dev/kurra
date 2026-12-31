@@ -19288,6 +19288,12 @@ msgstr "Severity from"
 msgid "security-advisories.filters-label"
 msgstr "Advisory filters"
 
+#. Follows the matching-versions count, so the line reads 3 matching versions across 521,058 known advisories. The number is every advisory in the OSV database kurra has downloaded, not only ones that affect this tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.known-advisories-count"
+msgstr "{n, plural, one {across # known advisory} other {across # known advisories}}"
+
 #. Error shown in place of the table. A sentence on its own.
 #. js-lingui-explicit-id
 #: src/app/screens/security-advisories/advisories.messages.ts
