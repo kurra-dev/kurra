@@ -1,99 +1,175 @@
-# Kurra
+# Kurra Package Gateway
 
-> [!NOTE]
-> **Kurra is in an early phase of development.** It is functional and
-> used daily, but it is not yet stable. Breaking changes to the API, the
-> configuration, the database schema and the deployment packaging are
-> expected between releases, and no upgrade path is guaranteed yet. Run it,
-> try it, file issues, but do not depend on it for production traffic
-> without reading the release notes first.
+**One self-hosted cache for every package your engineers and CI pull, with
+security checks at the door.**
 
-**_Kurra_** is a self-hostable caching gateway for package registries with
-security and compliance built in. Point your package managers at Kurra
-instead of the public registries and it caches everything your teams pull,
-serves it fast and reliably from your own storage, and gives you one place
-to see, control and gate what enters your software supply chain. One
-deployment covers application dependencies, container images and
-infrastructure-as-code.
+[![Release](https://img.shields.io/github/v/release/kurra-dev/kurra?include_prereleases&sort=semver)](https://github.com/kurra-dev/kurra/releases)
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
+[![Website](https://img.shields.io/badge/web-kurra.dev-informational)](https://kurra.dev)
 
-## Features
+Point npm, pip, Maven, Go, Cargo, Docker, Helm, Terraform, apt and the rest
+at Kurra instead of the public registries. Kurra fetches each package once,
+stores it in your own S3-compatible bucket and serves every later request from
+there. It also shows you what is coming in: known vulnerabilities, actively
+exploited CVEs, lookalike package names and unverified signatures.
 
-- **One gateway for 14 ecosystems.** Pull-through caching for npm, PyPI,
-  Maven, NuGet, Go modules, Cargo, RubyGems, Composer, Docker/OCI images,
-  Helm charts, Terraform providers and modules, and apt, RPM and Alpine apk
-  packages, each behind the ecosystem's own native protocol so existing
-  clients work unchanged.
-- **Hosted registries.** Publish your own packages, images, charts and OS
-  packages to Kurra alongside the mirrors, with per-registry namespaces and
-  signing keys you hold.
-- **Your storage, your network.** Artifacts live in your own S3-compatible
-  bucket. Upstream credentials are stored encrypted and never reach a
-  client. Self-hosted or VPC deployment is a first-class target, not an
-  afterthought.
-- **Multi-tenant from the ground up.** Organisations and tenants, scoped API
-  tokens with expiry, role-based access control, usage metering and audit
-  logging, all tenant-isolated at the schema level.
-- **Security intelligence included.** Advisory data from
-  [OSV](https://osv.dev) and CISA's [Known Exploited Vulnerabilities](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) catalogue
-  is synced in every edition, so vulnerability status is visible next to
-  every cached package without a licence.
-- **Supply-chain gates.** Block vulnerable or known-exploited packages,
-  detect typosquats, enforce a minimum release age, generate SBOMs and apply
-  denylist or isolate policies per tenant. (Enforcement is an enterprise
-  capability layered on the open-source core.)
-- **Resilient delivery.** Resumable range downloads, optional redirect
-  straight to storage for large artifacts, graceful drains on rollout, and
-  rate limiting both toward your clients and toward upstream registries.
-- **Web console and API.** A browser console for the day-to-day
-  (registries, credentials, tokens, users, advisories, usage) on top of a
-  documented REST API.
-- **Ready to deploy.** A Helm chart for Kubernetes, with PostgreSQL and an
-  S3-compatible store as the only dependencies.
+## Why teams run it
 
-An unlicensed deployment runs with at most two tenants and three active
-hosted registries per tenant. The first tenant is created for you; creating
-the second takes an organization owner (with GitHub sign-in, the first person
-to sign in becomes one; see [`deploy/README.md`](deploy/README.md)). An enterprise licence raises both and adds
-SSO (SAML/OIDC), custom roles, policy enforcement and distributed
-rate-limiting across replicas.
+- **Builds stop breaking on upstream problems.** Docker Hub rate limits, a
+  registry outage or a deleted package no longer fail CI. What you have pulled
+  once keeps being served.
+- **Faster, cheaper pulls.** Cached artifacts come from your own storage, inside
+  your network, instead of over the internet on every build.
+- **One place to see your supply chain.** Every package that enters the company
+  passes one gateway, with its [OSV](https://osv.dev) advisories and CISA
+  [Known Exploited Vulnerabilities](https://www.cisa.gov/known-exploited-vulnerabilities-catalog)
+  status next to it.
+- **Blocks dependency confusion.** A name you publish internally is never
+  fetched from the public registry, even through a mirror.
+- **One service instead of five.** Kurra speaks each ecosystem's own protocol,
+  so existing clients work unchanged. You can retire a separate Verdaccio,
+  devpi, Athens, apt-cacher and pull-through registry, or use Kurra as a
+  lighter alternative to Artifactory, Nexus or Harbor.
+
+## Supported ecosystems
+
+Caching mirrors and hosted (private) registries for 15 ecosystems:
+
+| Languages                           | Containers and infrastructure                               | OS packages                                               |
+| ----------------------------------- | ----------------------------------------------------------- | --------------------------------------------------------- |
+| [npm](docs/npm/README.md)           | [Docker / OCI images](docs/docker/README.md)                | [apt](docs/apt/README.md)                                 |
+| [PyPI](docs/pypi/README.md)         | [Helm charts](docs/helm/README.md)                          | [RPM](docs/rpm/README.md)                                 |
+| [Maven](docs/maven/README.md)       | [Terraform providers and modules](docs/terraform/README.md) | [Alpine apk](docs/apk/README.md)                          |
+| [NuGet](docs/nuget/README.md)       |                                                             | [Homebrew bottles](docs/homebrew/README.md) (mirror only) |
+| [Go modules](docs/go/README.md)     |                                                             |                                                           |
+| [Cargo](docs/cargo/README.md)       |                                                             |                                                           |
+| [RubyGems](docs/rubygems/README.md) |                                                             |                                                           |
+| [Composer](docs/composer/README.md) |                                                             |                                                           |
+
+[Which security checks run for each ecosystem](docs/gateway/controls.md#which-ecosystems-each-control-covers).
 
 ## Quickstart
 
-This is the development loop, run from a clone. To run a release, see
-[Running kurra](#running-kurra) below.
+You need a Kubernetes cluster ([kind](https://kind.sigs.k8s.io) on a laptop is
+fine), `helm` and `jq`. The quickstart install brings its own PostgreSQL and S3-compatible
+storage:
 
 ```sh
-make dev-deps        # starts local PostgreSQL and rustfs
-make run             # starts the API server on :8080; prints a one-time
-                     # admin token on first run against an empty database
-curl localhost:8080/healthz
+helm install kurra oci://ghcr.io/kurra-dev/charts/kurra --version 0.0.2-prerelease \
+  -n kurra --create-namespace \
+  --set-string configFile.server.base_url=http://localhost:8080 \
+  --set configFile.security.allow_private_upstreams=true \
+  --set-string secrets.credentialEncryptionKey="$(openssl rand -hex 32)" \
+  --set-string secrets.urlSigningKey="$(openssl rand -hex 32)"
+
+kubectl -n kurra rollout status deploy/kurra
+kubectl -n kurra port-forward svc/kurra 8080:80 &
 ```
 
-Every other route needs that token. The admin API takes it as a bearer token.
-Each package route takes it the way its own client sends it: most accept a
-bearer token or the HTTP Basic password (any username), npm takes a bearer
-token only, Cargo the bare token as the `Authorization` header, and PyPI,
-apt, RPM and Alpine take the Basic password only:
+`allow_private_upstreams` lets Kurra use the bundled storage at its
+in-cluster address. Leave it off in production.
+
+On its first start Kurra creates a one-time admin token. Read it, then tell
+Kurra to use the bundled storage. Every tenant brings its own bucket, and
+until it has one, downloads fail with `424`:
 
 ```sh
-curl -H "Authorization: Bearer <token>" localhost:8080/npm/npmjs/left-pad
+TOKEN=$(kubectl -n kurra exec deploy/kurra -c kurra -- cat /var/lib/kurra/bootstrap-admin-token)
+TENANT=$(curl -s -H "Authorization: Bearer $TOKEN" localhost:8080/api/v1/me | jq -r .tenant.id)
+secret() { kubectl -n kurra get secret kurra-rustfs-credentials -o jsonpath="{.data.$1}" | base64 -d; }
+
+curl -s -X PUT "localhost:8080/api/v1/tenants/$TENANT/bucket" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"auth_mode": "static", "bucket": "kurra", "region": "us-east-1",
+       "endpoint": "http://kurra-rustfs-svc:9000", "force_path_style": true,
+       "access_key_id": "'"$(secret RUSTFS_ACCESS_KEY)"'",
+       "secret_access_key": "'"$(secret RUSTFS_SECRET_KEY)"'"}' \
+  -o /dev/null -w '%{http_code}\n'      # 200
+curl -s -X POST "localhost:8080/api/v1/tenants/$TENANT/bucket/test-connection" \
+  -H "Authorization: Bearer $TOKEN"     # {"ok":true,...}
 ```
 
-## Running kurra
+Now pull through the cache:
 
-- **Kubernetes:** the Helm chart, [`deploy/README.md`](deploy/README.md) and
-  [`deploy/helm/kurra/README.md`](deploy/helm/kurra/README.md).
-- **The release binary on a VM:** [`docs/aws-quickstart.md`](docs/aws-quickstart.md)
-  walks through EC2, RDS and S3 under systemd: config files, a service unit,
-  an external database and a bucket. [`docs/gcp-quickstart.md`](docs/gcp-quickstart.md)
-  does the same on Compute Engine, Cloud SQL and Cloud Storage. The same steps
-  apply on any Linux host with PostgreSQL 16+ and an S3-compatible store.
+```sh
+# npm (writes the registry to this project's .npmrc)
+npm config set --location=project registry http://localhost:8080/npm/npmjs/
+npm config set --location=project //localhost:8080/npm/npmjs/:_authToken "$TOKEN"
+npm install left-pad
 
-Per-ecosystem setup, including how to point each client at Kurra,
-lives under [`docs/`](docs): for example
-[`docs/npm/README.md`](docs/npm/README.md),
-[`docs/docker/README.md`](docs/docker/README.md) and
-[`docs/apt/README.md`](docs/apt/README.md).
+# pip
+pip install --index-url "http://kurra:$TOKEN@localhost:8080/pypi/pypi/simple/" requests
+```
+
+Run the same install again and it comes from your cache. The first time it
+starts, Kurra also downloads the OSV advisory data in the background. This
+takes a while.
+
+Docker and Helm registries each get a hostname of their own, so they need a
+wildcard DNS name; see [docs/docker](docs/docker/README.md). To sign in to the
+web console, set up GitHub sign-in: [docs/oidc/github](docs/oidc/github/README.md).
+
+### Going to production
+
+- **Kubernetes:** [`deploy/README.md`](deploy/README.md) covers TLS,
+  your own PostgreSQL and bucket, upgrades and metrics. The chart's own options
+  are in [`deploy/helm/kurra/README.md`](deploy/helm/kurra/README.md).
+- **A single VM:** the release binary under systemd, on
+  [AWS](docs/aws-quickstart.md) (EC2, RDS, S3) or
+  [Google Cloud](docs/gcp-quickstart.md) (Compute Engine, Cloud SQL, Cloud
+  Storage). The same steps work on any Linux host with PostgreSQL 16+ and an
+  S3-compatible store.
+
+> [!NOTE]
+> **Kurra is early.** It runs every day, but releases are still
+> pre-releases. The API, configuration, database schema and packaging may
+> change between them, with no upgrade path guaranteed yet. Read the release
+> notes before you upgrade.
+
+## Open source and Enterprise
+
+The open-source edition is the whole gateway. Enterprise adds enforcement
+(refusing packages automatically) and the controls larger organizations need.
+
+|                                                                                                    | Open source (AGPL-3.0) | Enterprise |
+| -------------------------------------------------------------------------------------------------- | :--------------------: | :--------: |
+| Caching mirrors for all 15 ecosystems                                                              |           ✓            |     ✓      |
+| Hosted registries, with signing keys you hold                                                      |    ✓ (3 per tenant)    |     ✓      |
+| Tenants                                                                                            |           2            |     ✓      |
+| Dependency-confusion protection                                                                    |           ✓            |     ✓      |
+| OSV advisories and CISA KEV status on every package                                                |           ✓            |     ✓      |
+| Signature, attestation and digest checks recorded                                                  |           ✓            |     ✓      |
+| Web console, REST API, [Terraform provider](https://github.com/kurra-dev/terraform-provider-kurra) |           ✓            |     ✓      |
+| Scoped API tokens, built-in roles, audit log                                                       |           ✓            |     ✓      |
+| GitHub sign-in                                                                                     |           ✓            |     ✓      |
+| Block vulnerable or known-exploited versions                                                       |                        |     ✓      |
+| Typosquat detection                                                                                |                        |     ✓      |
+| Minimum release age                                                                                |                        |     ✓      |
+| License policy                                                                                     |                        |     ✓      |
+| Enforce signatures and build attestations                                                          |                        |     ✓      |
+| SBOMs for cached images and charts                                                                 |                        |     ✓      |
+| SSO (SAML and OIDC), custom roles, workload identity                                               |                        |     ✓      |
+| Fetch coordination and tenant rate limits shared across replicas                                   |                        |     ✓      |
+
+## How it works
+
+```
+ developers, CI ──▶ Kurra ──▶ checks ──▶ cache hit? ──yes──▶ your bucket
+                                              │
+                                              no
+                                              ▼
+                                     public or private upstream
+                                     (fetched once, verified, stored)
+```
+
+Every request is authenticated and scoped to a tenant. Kurra checks the name
+and version against policy and then serves the stored copy. On a miss it
+fetches from the upstream once, however many clients ask at the same time,
+checks it against the digest the upstream published and stores it. Upstream credentials are stored
+encrypted and never reach a client. Large artifacts can be redirected straight
+to storage.
+[`docs/gateway`](docs/gateway/README.md) describes every control and the order
+it runs in.
 
 ## Telemetry
 
@@ -106,19 +182,25 @@ lists every field.
 
 ## Developing
 
-`make help` lists every target.
+```sh
+make dev-deps        # starts local PostgreSQL and rustfs
+make run             # API server on :8080; prints a one-time admin token
+                     # on first run against an empty database
+curl localhost:8080/healthz
+```
 
-Targets are grouped by domain under [`make/`](make) and variants are variables, not extra targets
-(`EDITION=enterprise`, `E=npm`, `DEVLOGIN=1`; see the top of [`Makefile`](Makefile)). 
-
-`make run` reads a gitignored `.env` if one exists; copy [`.env.example`](.env.example) to get started. 
-The REST API conventions are in [`contributing/api.md`](contributing/api.md), and
-[`tests/`](tests) has one folder per ecosystem exercising the cache with each ecosystem's real client.
+`make help` lists every target. They are grouped by domain under
+[`make/`](make), and a variant is a variable, not an extra target
+(`EDITION=enterprise`, `E=npm`, `DEVLOGIN=1`; see the top of
+[`Makefile`](Makefile)). `make run` reads a gitignored `.env` if one exists;
+copy [`.env.example`](.env.example) to start. The REST API conventions are in
+[`contributing/api.md`](contributing/api.md), and [`tests/`](tests) has one
+folder per ecosystem that tests the cache with that ecosystem's real client.
 
 ## Contributing
 
-Issues and pull requests are welcome. Pull requests need a signed Contributor
-License Agreement before they can be merged; see
+Issues and pull requests are welcome. A pull request needs a signed
+Contributor License Agreement before it can be merged; see
 [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems privately as
 described in [SECURITY.md](SECURITY.md).
 
@@ -136,4 +218,3 @@ catalogue, released under CC0 1.0
 Using it does not authorise the CISA logo or DHS seal, and it is not an
 endorsement by CISA or DHS; links inside the catalogue belong to their own
 sites.
-

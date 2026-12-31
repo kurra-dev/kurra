@@ -349,19 +349,13 @@ legitimate large removal.
 
 ## Image tags
 
-`ghcr.io/kurra-dev/kurra` **does not exist as a pullable image yet.**
-This repo's `.github/workflows/release.yml` is wired to push there on a
-release tag, but every run has been failing on an account-level GitHub Actions
-billing block (unrelated to code), so no image has ever actually landed
-in that registry. This chart is designed against it anyway
-(`image.repository: ghcr.io/kurra-dev/kurra`, `image.tag` defaulting to
-the chart's own `appVersion`) since it will exist once the billing issue
-is resolved. Until then, `helm lint`/`helm template` don't need a pullable
-image at all, and a real `helm install` needs either a locally-built
-image loaded into your cluster (`kind load docker-image`, or push to a
-registry your cluster can reach) with `image.pullPolicy: Never` — see
-"Verification" below for exactly how this chart's own smoke test did
-that — or your own mirror of a locally-built image.
+Each release tag `vX.Y.Z` publishes a public, multi-arch image as
+`ghcr.io/kurra-dev/kurra:vX.Y.Z` (`.github/workflows/release.yml`), and the
+chart's `image.repository` and `image.tag` default to it. To run an image you
+built yourself, load it into your cluster (`kind load docker-image`, or push it
+to a registry your cluster can reach) and set `image.repository`, `image.tag`
+and, for a loaded image, `image.pullPolicy: Never`; "Verification" below shows
+how this chart's own smoke test does that.
 
 A published chart's `appVersion` is the release it is tagged with, so its
 image defaults to that release's and upgrading the chart upgrades kurra.
