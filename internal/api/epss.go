@@ -266,6 +266,20 @@ func epssFreshness(ctx context.Context, deps Deps) (asOf *string, syncedAt *time
 	return asOf, syncedAt
 }
 
+// knownAdvisories counts the live OSV records, nil when the store cannot.
+func knownAdvisories(ctx context.Context, deps Deps) *int {
+	c, ok := deps.OSV.(osv.LiveCounter)
+	if !ok {
+		return nil
+	}
+	n, err := c.CountLive(ctx)
+	if err != nil {
+		slog.WarnContext(ctx, "osv: live advisory count failed", "err", err)
+		return nil
+	}
+	return &n
+}
+
 // enrichSecurityAdvisories adds EPSS readings and KEV entries to the final rows
 // of the list and the freshness fields to its meta. It is one pass over the
 // rows actually returned, never per scanned row: every advisory of every row

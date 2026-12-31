@@ -158,6 +158,9 @@ type securityAdvisoryMeta struct {
 	// OSVCheckedAt is the newest OSV sync activity among the ecosystems of the
 	// rows returned; omitted when none is known.
 	OSVCheckedAt *time.Time `json:"osv_checked_at,omitempty"`
+	// KnownAdvisories is how many live OSV advisories kurra holds across every
+	// ecosystem; omitted when it cannot be read.
+	KnownAdvisories *int `json:"known_advisories,omitempty"`
 	// KEVAsOf and KEVSyncedAt describe the CISA catalogue in use; both omitted
 	// when it is unavailable.
 	KEVAsOf     *string    `json:"kev_as_of,omitempty"`
@@ -311,6 +314,7 @@ func listSecurityAdvisoriesHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		meta.MultiFilter = true
+		meta.KnownAdvisories = knownAdvisories(ctx, deps)
 		enrichSecurityAdvisories(ctx, deps, rows, &meta)
 		c.JSON(http.StatusOK, gin.H{"data": rows, "meta": meta})
 	}

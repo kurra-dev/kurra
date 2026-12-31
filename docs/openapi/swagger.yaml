@@ -4570,6 +4570,11 @@ definitions:
         type: string
       kev_synced_at:
         type: string
+      known_advisories:
+        description: |-
+          KnownAdvisories is how many live OSV advisories kurra holds across every
+          ecosystem; omitted when it cannot be read.
+        type: integer
       multi_filter:
         description: |-
           MultiFilter is always true: this server honours repeated or

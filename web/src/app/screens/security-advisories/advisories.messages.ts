@@ -761,6 +761,16 @@ export function useAdvisoriesMessages() {
           }),
           comment: "How many cached package versions match the filters.",
         }),
+      knownAdvisoriesCount: (n: number) =>
+        t({
+          id: "security-advisories.known-advisories-count",
+          message: plural(n, {
+            one: "across # known advisory",
+            other: "across # known advisories",
+          }),
+          comment:
+            "Follows the matching-versions count, so the line reads 3 matching versions across 521,058 known advisories. The number is every advisory in the OSV database kurra has downloaded, not only ones that affect this tenant.",
+        }),
       resultAnnouncement: (count: number, more: boolean) =>
         more
           ? t({

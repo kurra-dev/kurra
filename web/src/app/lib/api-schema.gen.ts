@@ -2766,6 +2766,11 @@ export interface components {
             kev_as_of?: string;
             kev_synced_at?: string;
             /**
+             * @description KnownAdvisories is how many live OSV advisories kurra holds across every
+             *     ecosystem; omitted when it cannot be read.
+             */
+            known_advisories?: number;
+            /**
              * @description MultiFilter is always true: this server honours repeated or
              *     comma-separated ecosystem and decision params (IN semantics). A
              *     client that sends several but doesn't see it is talking to an

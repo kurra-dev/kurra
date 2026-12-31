@@ -166,3 +166,9 @@ type FamilyFinder interface {
 	// FindAffecting reads those.
 	FindAffectingInFamily(ctx context.Context, family, lookupName string) ([]AffectedRecord, error)
 }
+
+// LiveCounter reports how many non-withdrawn records the store holds. A Store
+// may implement it; callers check with a type assertion.
+type LiveCounter interface {
+	CountLive(ctx context.Context) (int, error)
+}
