@@ -214,6 +214,10 @@ type artifactDetail struct {
 	// ReleaseAge is how the minimum release age policy treats this version.
 	// Omitted entirely for a caller without governance:read, like Reputation.
 	ReleaseAge *releaseAgeStatus `json:"release_age,omitempty"`
+	// AdvisoryCheck is the tenant's advisory blocking policy. Omitted for a
+	// caller without governance:read, like Reputation, and when the settings
+	// cannot be read.
+	AdvisoryCheck *advisoryCheckStatus `json:"advisory_check,omitempty"`
 	// RegistrySignature is what verifying the upstream registry's signature
 	// found, for a mirror whose registry signs its metadata. For a file of a
 	// hosted Maven, rpm, apk or Terraform provider registry it is what the
@@ -723,6 +727,7 @@ func lookupArtifactHandler(deps Deps) gin.HandlerFunc {
 		withPolicy := HasPermission(principal, rbac.PermissionGovernanceRead)
 		if withPolicy {
 			detail.Reputation = reputationForDetail(ctx, deps, principal, pullEcosystem, name, version, path)
+			detail.AdvisoryCheck = advisoryCheckForDetail(ctx, deps, tenantID)
 		}
 
 		// The publish date is for everyone; the policy row follows the same

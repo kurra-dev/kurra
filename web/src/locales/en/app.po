@@ -14201,6 +14201,12 @@ msgstr "Compares npm's advisory data with this tenant's severity thresholds."
 msgid "package-detail.trust.aq-evaluated"
 msgstr "Last evaluated <0/>."
 
+#. Shown on the advisory check row when the check was skipped but the version has advisories, so a skipped check doesn't read as safe. A link to the Advisories panel follows.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.aq-known-advisories"
+msgstr "{count, plural, one {# known advisory affects this version.} other {# known advisories affect this version.}}"
+
 #. Description of the advisory check row when advisories matched, in place of the general description. The number is how many advisories matched. Tenant is a business unit within an organization.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
@@ -14225,17 +14231,35 @@ msgstr "Most severe"
 msgid "package-detail.trust.aq-name"
 msgstr "Advisory check"
 
-#. Shown when the advisory check has no result for this version.
+#. Shown when the advisory check has no result for this version and the page can't tell why.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.aq-not-evaluated"
 msgstr "Kurra hasn't evaluated this exact version yet."
+
+#. Shown on the advisory check row when the tenant's policy turns advisory blocking off. Tenant is a business unit within an organization.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.aq-off"
+msgstr "Advisory blocking is off for this tenant, so Kurra doesn't check versions against severity thresholds."
 
 #. Shown on the advisory check row when a person's decision takes priority.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.aq-overridden"
 msgstr "A manual decision applies, so this check doesn't change the outcome."
+
+#. Shown on the advisory check row when advisory blocking is on but this version has no result yet.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.aq-pending"
+msgstr "Not checked yet. Kurra checks cached versions on a regular pass, and this version was cached after the last one."
+
+#. Link after the known advisory count. It goes to the Advisories panel of the same page.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.aq-see-advisories"
+msgstr "See Advisories"
 
 #. Badge: the publisher attached no attestation to the file.
 #. js-lingui-explicit-id

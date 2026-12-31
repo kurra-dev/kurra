@@ -92,6 +92,22 @@ definitions:
     required:
     - cidr
     type: object
+  AdvisoryCheckStatus:
+    properties:
+      enabled:
+        description: |-
+          Enabled is whether advisory blocking is on for the tenant. While it is
+          off, a stored verdict is not a check against the tenant's thresholds.
+        type: boolean
+      first_pull:
+        description: |-
+          FirstPull is whether a version is also checked on its first pull,
+          before it is cached; otherwise it is checked on the next periodic pass.
+        type: boolean
+    required:
+    - enabled
+    - first_pull
+    type: object
   AdvisoryDetail:
     properties:
       component:
@@ -387,6 +403,13 @@ definitions:
     type: object
   ArtifactDetail:
     properties:
+      advisory_check:
+        allOf:
+        - $ref: '#/definitions/AdvisoryCheckStatus'
+        description: |-
+          AdvisoryCheck is the tenant's advisory blocking policy. Omitted for a
+          caller without governance:read, like Reputation, and when the settings
+          cannot be read.
       attestations:
         $ref: '#/definitions/AttestationStatus'
       cached_at:

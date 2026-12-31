@@ -132,6 +132,11 @@ The right-hand side of the Packages page once a package is selected. The seam wi
   still severity. The percent shown is clamped into the tier's own range (`web/src/lib/epss.ts`), so it cannot contradict the
   tier. The Advisory check row adds a hedged count ("N advisories with a high exploit-likelihood score") when matched
   advisories are in the top two tiers (50% and up); the score is per CVE, not per package version.
+- **Advisory check without a result** says why from `advisory_check` (the tenant's policy, sent only with
+  `governance:read`): blocking off for the tenant, in which case a stored verdict is ignored because it was never
+  checked against a threshold, or a version cached since the last periodic pass. Without `advisory_check` it falls back to
+  "Kurra hasn't evaluated this exact version yet." Its Skipped pill keeps the neutral colour and gains a warning glyph,
+  with "N known advisories affect this version" and a link to the panel, when the version has advisories.
 - **Source line** under the advisories table: "EPSS scores from FIRST.org, as of <date>" when `epss_as_of` is present
   (FIRST asks for attribution), "Advisory data as of <time>" from `osv_checked_at`, and "Data may be out of date." when
   either is more than three days old.

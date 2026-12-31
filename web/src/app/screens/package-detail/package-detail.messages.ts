@@ -2163,7 +2163,37 @@ export function usePackageDetailMessages() {
         id: "package-detail.trust.aq-not-evaluated",
         message: "Kurra hasn't evaluated this exact version yet.",
         comment:
-          "Shown when the advisory check has no result for this version.",
+          "Shown when the advisory check has no result for this version and the page can't tell why.",
+      }),
+      aqOff: t({
+        id: "package-detail.trust.aq-off",
+        message:
+          "Advisory blocking is off for this tenant, so Kurra doesn't check versions against severity thresholds.",
+        comment:
+          "Shown on the advisory check row when the tenant's policy turns advisory blocking off. Tenant is a business unit within an organization.",
+      }),
+      aqPending: t({
+        id: "package-detail.trust.aq-pending",
+        message:
+          "Not checked yet. Kurra checks cached versions on a regular pass, and this version was cached after the last one.",
+        comment:
+          "Shown on the advisory check row when advisory blocking is on but this version has no result yet.",
+      }),
+      aqKnownAdvisories: (count: number) =>
+        t({
+          id: "package-detail.trust.aq-known-advisories",
+          message: plural(count, {
+            one: "# known advisory affects this version.",
+            other: "# known advisories affect this version.",
+          }),
+          comment:
+            "Shown on the advisory check row when the check was skipped but the version has advisories, so a skipped check doesn't read as safe. A link to the Advisories panel follows.",
+        }),
+      aqSeeAdvisories: t({
+        id: "package-detail.trust.aq-see-advisories",
+        message: "See Advisories",
+        comment:
+          "Link after the known advisory count. It goes to the Advisories panel of the same page.",
       }),
       provName: t({
         id: "package-detail.trust.prov-name",
