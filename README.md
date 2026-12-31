@@ -16,8 +16,9 @@ exploited CVEs, lookalike package names and unverified signatures.
 ![A cached log4j-core 2.14.1 in the Kurra console: blocked for advisories that include Log4Shell, with each check's result](docs/images/package-details.png)
 
 <sub>Log4Shell-era log4j-core, pulled through Kurra's Maven Central mirror. Its
-advisories and CISA known-exploited status show in every edition; blocking it,
-and the reputation and release-age checks, are Enterprise features.</sub>
+advisories, CISA known-exploited status and the reputation and release-age
+checks show in every edition; blocking it automatically for its advisories is an
+Enterprise feature.</sub>
 
 ## Why teams run it
 
@@ -32,6 +33,11 @@ and the reputation and release-age checks, are Enterprise features.</sub>
   status next to it.
 - **Blocks dependency confusion.** A name you publish internally is never
   fetched from the public registry, even through a mirror.
+- **A buffer against poisoned releases.** A version is held back until it is 7
+  days old (you choose the number), giving a malicious or broken release time
+  to be found and pulled before your builds use it; npm and pip pick the newest
+  version old enough. Names that imitate popular packages (`reqests` for
+  `requests`) are flagged, or refused if you prefer.
 - **One service instead of five.** Kurra speaks each ecosystem's own protocol,
   so existing clients work unchanged. You can retire a separate Verdaccio,
   devpi, Athens, apt-cacher and pull-through registry, or use Kurra as a
@@ -115,6 +121,12 @@ Run the same install again and it comes from your cache. The first time it
 starts, Kurra also downloads the OSV advisory data in the background. This
 takes a while.
 
+Versions published in the last 7 days are held back, so npm and pip install the
+newest release older than that; a client that asks for a newer one by number
+gets a `451` that says when it will be available. Set `min_age_days` to change
+the wait, or to `0` to turn it off; see
+[minimum release age](docs/minimum-release-age/README.md).
+
 Docker and Helm registries each get a hostname of their own, so they need a
 wildcard DNS name; see [docs/docker](docs/docker/README.md). To sign in to the
 web console, set up GitHub sign-in: [docs/oidc/github](docs/oidc/github/README.md).
@@ -138,8 +150,10 @@ web console, set up GitHub sign-in: [docs/oidc/github](docs/oidc/github/README.m
 
 ## Open source and Enterprise
 
-The open-source edition is the whole gateway. Enterprise adds enforcement
-(refusing packages automatically) and the controls larger organizations need.
+The open-source edition is the whole gateway, including holding back brand-new
+releases, catching lookalike names and blocking packages by hand. Enterprise
+adds automatic refusal on advisories and licenses, and the controls larger
+organizations need.
 
 |                                                                                                    | Open source (AGPL-3.0) | Enterprise |
 | -------------------------------------------------------------------------------------------------- | :--------------------: | :--------: |
@@ -152,16 +166,17 @@ The open-source edition is the whole gateway. Enterprise adds enforcement
 | Web console, REST API, [Terraform provider](https://github.com/kurra-dev/terraform-provider-kurra) |           ✓            |     ✓      |
 | Scoped API tokens, built-in roles, audit log                                                       |           ✓            |     ✓      |
 | GitHub sign-in                                                                                     |           ✓            |     ✓      |
-| Block vulnerable or known-exploited versions                                                       |                        |     ✓      |
-| Typosquat detection                                                                                |                        |     ✓      |
-| Minimum release age                                                                                |                        |     ✓      |
+| Minimum release age (7 days by default)                                                            |           ✓            |     ✓      |
+| Typosquat detection (warns by default, or blocks)                                                  |           ✓            |     ✓      |
+| Manual blocks and exceptions                                                                       |           ✓            |     ✓      |
+| Block vulnerable or known-exploited versions automatically                                         |                        |     ✓      |
 | License policy                                                                                     |                        |     ✓      |
 | Enforce signatures and build attestations                                                          |                        |     ✓      |
 | SBOMs for cached images and charts                                                                 |                        |     ✓      |
 | SSO (SAML and OIDC), custom roles, workload identity                                               |                        |     ✓      |
 | Fetch coordination and tenant rate limits shared across replicas                                   |                        |     ✓      |
 
-| Blocked packages (Enterprise) | Roles |
+| Blocked packages | Roles |
 | --- | --- |
 | ![Blocked packages: log4j-core 2.14.1 refused by the vulnerability advisory gate, with when and how often it was blocked](docs/images/blocked-packages.png) | ![Roles: the system roles and their permissions; custom roles are Enterprise](docs/images/roles.png) |
 

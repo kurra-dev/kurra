@@ -440,11 +440,11 @@ it.
 
 ## Minimum release age
 
-An Enterprise organization or tenant can require that a version has been published for a number of days before kurra serves it.
+A version must have been published for a number of days before kurra serves it: 7 unless the organization or tenant sets another number, or 0 for none.
 For Composer, the publish time is the later of `time` and `published-time`. The `p2` documents list every version as the upstream
 does. The VCS time is the publisher's to choose, and a repository without `published-time` (Packagist provides it for recent
 versions) reports nothing else, so a version is also held for the minimum age after this registry first saw it (the organization
-setting `min_age_first_seen`, `enforce` by default; `off` only records the times). A version first requested here is refused until
+setting `min_age_first_seen` set to `enforce`; `off`, the default, only records the times). A version first requested here is refused until
 the age has passed since that first lookup, however old its time says it is, which for an old Packagist version means one wait.
 The lookup reads the package's whole `p2` document, so every version it lists is first seen at that moment. A version already
 cached when the policy was enabled counts from when it was cached, matched on its dist reference. A request for a too-new version is

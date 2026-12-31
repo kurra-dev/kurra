@@ -11,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/blockindex"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -23,7 +24,7 @@ import (
 // artifact asked about — these tests exist to prove checkReputationGate's
 // HTTP-level behavior (header vs. 403, and that a blocked request never
 // reaches the adapter), not to exercise any real detection heuristics
-// (those live in enterprise/typosquat, with their own network-free
+// (those live in internal/typosquat, with their own network-free
 // tests). None of this ever calls a real registry.
 type fakeReputationChecker struct {
 	verdict policy.Verdict
@@ -101,6 +102,43 @@ func TestCheckReputationGate_Block_Returns403AndNeverCallsAdapter(t *testing.T) 
 	}
 	if body := rec.Body.String(); body == "" {
 		t.Error("expected a non-empty security-violation message body")
+	}
+}
+
+type recordedRefusals struct{ events []blockindex.Event }
+
+func (r *recordedRefusals) Record(_ context.Context, e blockindex.Event) {
+	r.events = append(r.events, e)
+}
+
+// TestCheckReputationGate_RecordsTheRefusal checks that a refusal written by
+// the pre-check, for a Block verdict or an engine error, is indexed under the
+// reputation gate like one the gateway makes itself.
+func TestCheckReputationGate_RecordsTheRefusal(t *testing.T) {
+	for name, checker := range map[string]fakeReputationChecker{
+		"block": {verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{"synthetic test verdict"}}},
+		"error": {err: context.DeadlineExceeded},
+	} {
+		t.Run(name, func(t *testing.T) {
+			gw := cache.New(storagetest.Shared{Store: memstore.New()})
+			gw.Reputation = checker
+			refusals := &recordedRefusals{}
+			gw.Refusals = refusals
+			deps := Deps{Gateway: gw, Usage: &usagetest.Store{}}
+
+			c, rec := newReputationTestContext(t)
+			serveArtifact(c, deps, fakeArtifact(), poisonAdapter{t: t, name: "pypi"})
+
+			if rec.Code != http.StatusForbidden {
+				t.Fatalf("status = %d, want %d", rec.Code, http.StatusForbidden)
+			}
+			if len(refusals.events) != 1 {
+				t.Fatalf("recorded %d refusals, want 1: %+v", len(refusals.events), refusals.events)
+			}
+			if e := refusals.events[0]; e.Gate != policy.GateReputation || e.Name != fakeArtifact().Name {
+				t.Errorf("recorded %+v, want gate %q for %q", e, policy.GateReputation, fakeArtifact().Name)
+			}
+		})
 	}
 }
 

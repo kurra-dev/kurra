@@ -139,10 +139,10 @@ export function usePoliciesMessages() {
           "Heading of the group of switches that allow or turn off each ecosystem.",
       }),
       groupMinAge: t({
-        id: "policies.group-min-age",
-        message: "Minimum release age",
+        id: "policies.group-new-and-lookalike",
+        message: "New and lookalike packages",
         comment:
-          "Heading of the group of settings that hold back versions published too recently.",
+          "Heading of the group of settings for packages whose names imitate popular ones and for versions published too recently.",
       }),
       minAgeDaysLabel: t({
         id: "policies.min-age-days-label",
@@ -153,13 +153,13 @@ export function usePoliciesMessages() {
       minAgeDaysHelp: t({
         id: "policies.min-age-days-help",
         message:
-          "Versions newer than this can't be downloaded. npm and PyPI tools skip them and pick an older version. Other clients still see them, and downloading one fails. Leave it empty for no minimum.",
+          "Versions newer than this can't be downloaded. npm and PyPI tools skip them and pick an older version. Other clients still see them, and downloading one fails. Unless your organization sets one, the default is 7 days. Enter 0 for no minimum.",
         comment: "Help text under the minimum age in days, at tenant level.",
       }),
       minAgeDaysOrgHelp: t({
         id: "policies.min-age-days-org-help",
         message:
-          "Versions newer than this can't be downloaded. npm and PyPI tools skip them and pick an older version. Other clients still see them, and downloading one fails. A tenant can wait longer but not less. Leave it empty for no minimum.",
+          "Versions newer than this can't be downloaded. npm and PyPI tools skip them and pick an older version. Other clients still see them, and downloading one fails. A tenant can wait longer but not less. Left empty, each tenant gets the default of 7 days and can change it. Enter 0 for no minimum.",
         comment:
           "Help text under the minimum age in days, at organization level.",
       }),
@@ -176,8 +176,58 @@ export function usePoliciesMessages() {
               id: "policies.min-age-none",
               message: "No minimum",
               comment:
-                "Value of a minimum age that isn't set, so new versions are not held back.",
+                "Value of a minimum age of 0 days, so new versions are not held back.",
             }),
+      minAgeDaysNotSet: t({
+        id: "policies.min-age-days-not-set",
+        message: "Not set (7 days)",
+        comment:
+          "Value of an organization's minimum age that isn't set, so each tenant gets the default of 7 days.",
+      }),
+      reputationLabel: t({
+        id: "policies.reputation-label",
+        message: "Lookalike names",
+        comment:
+          "Label of the setting that decides what happens to a package whose name imitates a popular package's.",
+      }),
+      reputationHelp: t({
+        id: "policies.reputation-help",
+        message:
+          "A package whose name imitates a popular package's, such as reqests for requests. Warn serves it with a warning header; Block refuses it. The default is Warn.",
+        comment:
+          "Help text under the lookalike names setting, at tenant level. reqests and requests are package names and stay as written.",
+      }),
+      reputationOrgHelp: t({
+        id: "policies.reputation-org-help",
+        message:
+          "A package whose name imitates a popular package's, such as reqests for requests. Warn serves it with a warning header; Block refuses it, and no tenant can change that. Not set leaves each tenant on Warn, the default, to choose.",
+        comment:
+          "Help text under the lookalike names setting, at organization level. reqests and requests are package names and stay as written.",
+      }),
+      reputationValue: (value: string) => {
+        switch (value) {
+          case "warn":
+            return t({
+              id: "policies.reputation-warn",
+              message: "Warn",
+              comment:
+                "Option that serves a lookalike package with a warning header.",
+            });
+          case "block":
+            return t({
+              id: "policies.reputation-block",
+              message: "Block",
+              comment: "Option that refuses a lookalike package.",
+            });
+          default:
+            return t({
+              id: "policies.reputation-not-set",
+              message: "Not set",
+              comment:
+                "Option for an organization that sets no value, so each tenant chooses and the default, Warn, applies.",
+            });
+        }
+      },
       minAgeDaysUnit: t({
         id: "policies.min-age-days-unit",
         message: "days",
@@ -289,7 +339,7 @@ export function usePoliciesMessages() {
       minAgeBypassHelp: t({
         id: "policies.min-age-bypass-help",
         message:
-          "When automatic, a version that an advisory names as its fix skips the age check. This covers Cargo, Go, Maven, NuGet and PyPI, where Kurra holds advisory data from OSV, and nothing else.",
+          "When automatic, the default, a version that an advisory names as its fix skips the age check. This covers Cargo, Go, Maven, NuGet and PyPI, where Kurra holds advisory data from OSV, and nothing else.",
         comment:
           "Help text under the security fix bypass setting. OSV is a public vulnerability database; the ecosystem names are product names.",
       }),

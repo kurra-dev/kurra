@@ -438,7 +438,7 @@ the oversize push limit.
 
 ## Minimum release age
 
-An Enterprise organization or tenant can require that a version has been published for a number of days before kurra serves it.
+A version must have been published for a number of days before kurra serves it: 7 unless the organization or tenant sets another number, or 0 for none.
 For RubyGems, the publish time is the `created_at` of the compact-index line. The `info/<gem>` files list every version as the
 upstream does, so a request for a too-new gem is refused with `451` and a message that names the policy and the age it requires.
 `gem` and `bundle` print only the status, not the message. Gems already installed locally stay usable.

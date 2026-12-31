@@ -151,14 +151,16 @@ export const floorControl = (
     );
   };
 
-/** A number of days. At tenant level `min` is the organization's floor; empty means none (0). */
+/** A number of days, where 0 turns the check off. At tenant level `min` is the organization's floor; empty is `notSet`. */
 export const daysControl = (opts: {
   min: number;
   reason: string;
   unit: string;
+  notSet: string;
 }) =>
   function DaysControl(ctx: SettingControlContext) {
-    const n = typeof ctx.value === "number" && ctx.value > 0 ? ctx.value : null;
+    const n =
+      typeof ctx.value === "number" && ctx.value >= 0 ? ctx.value : null;
     return (
       <NumberInput
         id={ctx.id}
@@ -168,7 +170,7 @@ export const daysControl = (opts: {
         min={opts.min}
         unit={opts.unit}
         unavailable={ctx.readOnly ? { reason: opts.reason } : undefined}
-        onValueChange={(v) => ctx.onValueChange(v ?? 0)}
+        onValueChange={(v) => ctx.onValueChange(v ?? opts.notSet)}
       />
     );
   };

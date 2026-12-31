@@ -197,6 +197,9 @@ an internal one.
   path and the cold-fetch path, so a verdict that changed in between, or a caller that reaches the
   gateway directly, cannot slip a since-blocked name through.
 - **Verdicts.** `Block` refuses. `Warn` serves the request and adds an `X-Kurra-Security-Warning` header.
+- **Setting.** `reputation_action` decides what a likely lookalike gets: `warn` (the default) serves it with the header, `block`
+  refuses it. An organization's `block` is a floor: a tenant cannot set `warn` under it (422). A name the detector only finds
+  suspicious is served with the header either way.
 - **On error** refuses (fails secure), with the reason `reputation check failed`.
 - **No data.** A name is compared with a list of popular names for its ecosystem. For an ecosystem the checker has no list
   for, every name passes, which is not a judgement of the name. That is reported rather than shown as clean: the check's
@@ -215,7 +218,7 @@ an internal one.
   family that differ only in numbers (`polyfill-php72` and `polyfill-php73`), and names under five characters.
   `make popular-names MEASURE=1` reports how many of the packages ranked just below a list the check would flag.
 - **Client sees** `403` in plain text (not `451`: this is a name-abuse refusal, not a legal-style block).
-- **Evidence.** Indexed in `blocked_artifacts` under gate `reputation`.
+- **Evidence.** Indexed in `blocked_artifacts` under gate `reputation`, whichever of the two checks refused it.
 
 ## Blocklist (governance, advisory, license)
 
@@ -223,9 +226,10 @@ an internal one.
 
 - **Where.** [`Gateway.checkBlocklist`](../../internal/cache/namechecks.go) calls `Gateway.Blocklist`, which is a
   [`CachedBlocklistChecker`](../../internal/cache/cachedblocklist.go) wrapping the composite checker built in
-  `cmd/kurra`. The composite combines a **manual override** store with **automatic** checkers: the advisory checker
-  (`enterprise/advisoryblock`, driven by synced OSV and npm advisories) and the license checker
-  (`enterprise/licensecompliance`).
+  [`internal/governance`](../../internal/governance/blocklist.go). The composite combines a **manual override** store
+  ([`internal/artifactgovernance`](../../internal/artifactgovernance), every edition) with the **automatic** checkers an
+  edition adds: in Enterprise, the advisory checker (driven by synced OSV and npm advisories), the license checker and
+  the container image checker. Without them, manual blocks and exceptions are the whole blocklist.
 - **When.** On a hit, and before a cold fetch. A block applies to an artifact that was cached
   before it was blocked: the object stays in storage and the request is refused.
 - **Precedence.** A manual override wins in either direction. Among automatic checkers the most severe decision wins,
@@ -374,7 +378,7 @@ written only in the file ([license checking](#license-checking-in-detail)).
 
 **What it protects.** A brand-new release is often the malicious one. The policy refuses a version until it has aged.
 
-- **Where.** [`Gateway.checkAge`](../../internal/cache/agegate.go). An enterprise `AgeChecker` decides; the gateway
+- **Where.** [`Gateway.checkAge`](../../internal/cache/agegate.go). The [`minage`](../../internal/minage) checker decides; the gateway
   supplies the publish time through the adapter's `ReleaseTimeAdapter`, spending the same backoff, rate limit and
   credential as any upstream read. See [minimum release age](../minimum-release-age/README.md) for the policy itself.
 - **When.** Hit and cold fetch. Raising the threshold after caching therefore stops a cached file being
@@ -386,7 +390,7 @@ written only in the file ([license checking](#license-checking-in-detail)).
   checker also records when this registry first saw each version (`minage_release_times.first_seen_at`, written once with the
   database clock) and counts the age from the later of the two. The adapter says which kind it reports with
   `ReleaseTimeAuthority()`; one that says nothing is treated as publisher-stated. The organization setting
-  `min_age_first_seen` (`enforce` or `off`) switches the floor without stopping the recording, and a catalog lookup lets a
+  `min_age_first_seen` (`off`, the default, or `enforce`) switches the floor without stopping the recording, and a catalog lookup lets a
   version cached earlier keep that earlier time. Changing a mirror's upstream URL or credential forgets the registry's rows.
 - **On error, or with no known publish time while the policy blocks unknown,** refuses (fails secure). That includes a
   first-seen time that cannot be read for a publisher-stated ecosystem.

@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   MIN_AGE_ECOSYSTEMS,
   MIN_AGE_IDS,
+  NOT_SET,
   OWNED_KEYS,
+  REPUTATION_ID,
   applyOrgChanges,
   applyTenantChanges,
   decodeOverrides,
@@ -294,9 +296,9 @@ describe("minimum release age", () => {
     expect(ecoFloor(org, "pypi")).toBe(7);
   });
 
-  it("is inherited with no policy, blocking unknown ages, and no bypass when nothing is set", () => {
+  it("is inherited as 7 days, blocking unknown ages, with the bypass automatic when nothing is set", () => {
     const s = tenantStates({}, {});
-    expect(s[MIN_AGE_IDS.days]).toEqual({ kind: "inherited", inherited: 0 });
+    expect(s[MIN_AGE_IDS.days]).toEqual({ kind: "inherited", inherited: 7 });
     expect(s[MIN_AGE_IDS.overrides]).toEqual({
       kind: "inherited",
       inherited: "[]",
@@ -307,7 +309,27 @@ describe("minimum release age", () => {
     });
     expect(s[MIN_AGE_IDS.bypass]).toEqual({
       kind: "inherited",
-      inherited: "off",
+      inherited: "auto",
+    });
+  });
+
+  it("inherits the organization's days, 0 included, and lets a tenant turn the default off", () => {
+    expect(tenantStates({}, { min_age_days: 0 })[MIN_AGE_IDS.days]).toEqual({
+      kind: "inherited",
+      inherited: 0,
+    });
+    expect(tenantStates({ min_age_days: 0 }, {})[MIN_AGE_IDS.days]).toEqual({
+      kind: "overridden",
+      value: 0,
+      inherited: 7,
+    });
+    expect(apply({}, {}, [{ id: MIN_AGE_IDS.days, value: 0 }])).toEqual({
+      ok: true,
+      value: { min_age_days: 0 },
+    });
+    expect(apply({}, org, [{ id: MIN_AGE_IDS.days, value: 0 }])).toEqual({
+      ok: false,
+      message: "days < 7",
     });
   });
 
@@ -340,7 +362,7 @@ describe("minimum release age", () => {
     ).toMatchObject({ kind: "locked", value: "off" });
   });
 
-  it("locks the strict defaults of an organization that requires an age, and drops a stored looser value on save", () => {
+  it("locks unknown ages to block for an organization that requires an age, but not the bypass, which defaults to automatic", () => {
     const own = {
       min_age_unknown_action: "allow",
       min_age_security_fix_bypass: "auto",
@@ -355,10 +377,24 @@ describe("minimum release age", () => {
         value: "block",
       });
       expect(s[MIN_AGE_IDS.bypass]).toMatchObject({
-        kind: "locked",
-        value: "off",
+        kind: "overridden",
+        value: "auto",
       });
     }
+    expect(
+      apply(own, { min_age_days: 14 }, [{ id: MIN_AGE_IDS.days, value: 14 }]),
+    ).toEqual({
+      ok: true,
+      value: { min_age_days: 14, min_age_security_fix_bypass: "auto" },
+    });
+    expect(
+      apply(own, { min_age_security_fix_bypass: "off" }, [
+        { id: MIN_AGE_IDS.days, value: 3 },
+      ]),
+    ).toEqual({
+      ok: true,
+      value: { min_age_days: 3, min_age_unknown_action: "allow" },
+    });
     expect(
       tenantStates(own, { min_age_days: 14, min_age_unknown_action: "allow" })[
         MIN_AGE_IDS.unknown
@@ -386,7 +422,7 @@ describe("minimum release age", () => {
     });
   });
 
-  it("writes the tenant's own days and removes the key on none, keeping other keys", () => {
+  it("writes the tenant's own days and removes the key when cleared, keeping other keys", () => {
     expect(
       apply({ keep: 1 }, org, [{ id: MIN_AGE_IDS.days, value: 14 }]),
     ).toEqual({
@@ -395,7 +431,7 @@ describe("minimum release age", () => {
     });
     expect(
       apply({ min_age_days: 14, keep: 1 }, org, [
-        { id: MIN_AGE_IDS.days, value: 0 },
+        { id: MIN_AGE_IDS.days, value: NOT_SET },
       ]),
     ).toEqual({ ok: true, value: { keep: 1 } });
   });
@@ -501,6 +537,7 @@ describe("minimum release age", () => {
       weakens(states, [{ id, value }]);
     expect(w(MIN_AGE_IDS.days, 7)).toBe(true);
     expect(w(MIN_AGE_IDS.days, 0)).toBe(true);
+    expect(w(MIN_AGE_IDS.days, NOT_SET)).toBe(true);
     expect(w(MIN_AGE_IDS.days, 30)).toBe(false);
     expect(w(MIN_AGE_IDS.overrides, encodeOverrides({ npm: 10 }))).toBe(true);
     expect(w(MIN_AGE_IDS.overrides, encodeOverrides({}))).toBe(true);
@@ -508,7 +545,16 @@ describe("minimum release age", () => {
       false,
     );
     expect(w(MIN_AGE_IDS.unknown, "allow")).toBe(true);
-    expect(w(MIN_AGE_IDS.bypass, "auto")).toBe(true);
+    expect(
+      weakens(tenantStates({ min_age_security_fix_bypass: "off" }, {}), [
+        { id: MIN_AGE_IDS.bypass, value: "auto" },
+      ]),
+    ).toBe(true);
+    expect(
+      weakens(orgStates({ min_age_security_fix_bypass: "off" }, []), [
+        { id: MIN_AGE_IDS.bypass, value: NOT_SET },
+      ]),
+    ).toBe(true);
     expect(
       weakens(tenantStates({ min_age_unknown_action: "allow" }, {}), [
         { id: MIN_AGE_IDS.unknown, value: "block" },
@@ -541,7 +587,27 @@ describe("minimum release age", () => {
     expect(s[MIN_AGE_IDS.bypass]).toMatchObject({ value: "unset" });
   });
 
-  it("writes the organization's values, dropping empty ones and the unset enums", () => {
+  it("shows an organization's days as not set when it has none, and counts a tenant's 0 as its own", () => {
+    const s = orgStates({}, [
+      {
+        id: "a",
+        organization_id: "o",
+        name: "a",
+        slug: "a",
+        settings: { min_age_days: 0 },
+      },
+    ]);
+    expect(s[MIN_AGE_IDS.days]).toEqual({
+      kind: "source",
+      value: NOT_SET,
+      tenants: { total: 1, overriding: 1 },
+    });
+    expect(applyOrgChanges({}, [{ id: MIN_AGE_IDS.days, value: 0 }])).toEqual({
+      min_age_days: 0,
+    });
+  });
+
+  it("writes the organization's values, dropping cleared ones and the unset enums", () => {
     expect(
       applyOrgChanges(
         {
@@ -551,7 +617,7 @@ describe("minimum release age", () => {
           keep: 1,
         },
         [
-          { id: MIN_AGE_IDS.days, value: 0 },
+          { id: MIN_AGE_IDS.days, value: NOT_SET },
           { id: MIN_AGE_IDS.unknown, value: "unset" },
           { id: MIN_AGE_IDS.bypass, value: "off" },
           {
@@ -570,5 +636,72 @@ describe("minimum release age", () => {
         { id: MIN_AGE_IDS.overrides, value: encodeOverrides({}) },
       ]),
     ).toEqual({});
+  });
+});
+
+describe("name reputation", () => {
+  const apply = (
+    own: Record<string, unknown>,
+    org: Record<string, unknown>,
+    changes: { id: string; value: string | number }[],
+  ) => applyTenantChanges(own, org, tenantStates(own, org), changes, m);
+
+  it("defaults to warn, which a tenant can tighten to block", () => {
+    expect(OWNED_KEYS).toContain("reputation_action");
+    expect(tenantStates({}, {})[REPUTATION_ID]).toEqual({
+      kind: "inherited",
+      inherited: "warn",
+    });
+    expect(
+      tenantStates({ reputation_action: "block" }, {})[REPUTATION_ID],
+    ).toEqual({ kind: "overridden", value: "block", inherited: "warn" });
+    expect(apply({}, {}, [{ id: REPUTATION_ID, value: "block" }])).toEqual({
+      ok: true,
+      value: { reputation_action: "block" },
+    });
+    expect(
+      resetTenantSetting({ reputation_action: "block", x: 1 }, REPUTATION_ID),
+    ).toEqual({ x: 1 });
+  });
+
+  it("locks the organization's block, and drops a stored warn on save", () => {
+    const org = { reputation_action: "block" };
+    expect(
+      tenantStates({ reputation_action: "warn" }, org)[REPUTATION_ID],
+    ).toEqual({ kind: "locked", value: "block", lockedBy: "organization" });
+    expect(
+      apply({ reputation_action: "warn", x: 1 }, org, [
+        { id: MIN_AGE_IDS.days, value: 9 },
+      ]),
+    ).toEqual({ ok: true, value: { x: 1, min_age_days: 9 } });
+  });
+
+  it("writes and counts the organization's value, and asks before block is lifted", () => {
+    const tenants = [
+      {
+        id: "a",
+        organization_id: "o",
+        name: "a",
+        slug: "a",
+        settings: { reputation_action: "block" },
+      },
+      { id: "b", organization_id: "o", name: "b", slug: "b" },
+    ];
+    expect(orgStates({}, tenants)[REPUTATION_ID]).toEqual({
+      kind: "source",
+      value: NOT_SET,
+      tenants: { total: 2, overriding: 1 },
+    });
+    expect(
+      applyOrgChanges({ reputation_action: "block" }, [
+        { id: REPUTATION_ID, value: NOT_SET },
+      ]),
+    ).toEqual({});
+    const states = orgStates({ reputation_action: "block" }, []);
+    expect(weakens(states, [{ id: REPUTATION_ID, value: "warn" }])).toBe(true);
+    expect(weakens(states, [{ id: REPUTATION_ID, value: NOT_SET }])).toBe(true);
+    expect(
+      weakens(orgStates({}, []), [{ id: REPUTATION_ID, value: "block" }]),
+    ).toBe(false);
   });
 });

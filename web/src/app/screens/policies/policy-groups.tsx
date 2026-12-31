@@ -41,6 +41,8 @@ import {
   MIN_AGE_IDS,
   MIN_AGE_KEYS,
   NOT_SET,
+  REPUTATION_ACTIONS,
+  REPUTATION_ID,
   UNKNOWN_ACTIONS,
   daysOf,
   decodeOverrides,
@@ -368,6 +370,18 @@ export function tenantGroups(
     title: m.groupMinAge,
     settings: [
       defineSetting({
+        id: REPUTATION_ID,
+        label: m.reputationLabel,
+        help: m.reputationHelp,
+        state: states[REPUTATION_ID]!,
+        format: (v) => m.reputationValue(String(v)),
+        control: choiceControl(
+          REPUTATION_ACTIONS,
+          m.reputationValue,
+          reason(REPUTATION_ID),
+        ),
+      }),
+      defineSetting({
         id: MIN_AGE_IDS.days,
         label: m.minAgeDaysLabel,
         help: `${m.minAgeDaysHelp} ${m.minAgeCoverage}`,
@@ -377,6 +391,7 @@ export function tenantGroups(
           min: orgDays,
           reason: reason(MIN_AGE_IDS.days),
           unit: m.minAgeDaysUnit,
+          notSet: NOT_SET,
         }),
       }),
       defineSetting({
@@ -473,15 +488,30 @@ export function organizationGroups(
     title: m.groupMinAge,
     settings: [
       defineSetting({
+        id: REPUTATION_ID,
+        label: m.reputationLabel,
+        help: m.reputationOrgHelp,
+        state: states[REPUTATION_ID]!,
+        format: (v) => m.reputationValue(String(v)),
+        control: optionalChoiceControl(
+          NOT_SET,
+          REPUTATION_ACTIONS,
+          m.reputationValue,
+          readOnlyReason,
+        ),
+      }),
+      defineSetting({
         id: MIN_AGE_IDS.days,
         label: m.minAgeDaysLabel,
         help: `${m.minAgeDaysOrgHelp} ${m.minAgeCoverage}`,
         state: states[MIN_AGE_IDS.days]!,
-        format: (v) => m.minAgeDaysValue(Number(v)),
+        format: (v) =>
+          v === NOT_SET ? m.minAgeDaysNotSet : m.minAgeDaysValue(Number(v)),
         control: daysControl({
           min: 0,
           reason: readOnlyReason,
           unit: m.minAgeDaysUnit,
+          notSet: NOT_SET,
         }),
       }),
       defineSetting({

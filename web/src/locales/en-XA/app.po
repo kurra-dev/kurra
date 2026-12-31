@@ -15149,10 +15149,10 @@ msgstr ""
 msgid "policies.group-ecosystems"
 msgstr ""
 
-#. Heading of the group of settings that hold back versions published too recently.
+#. Heading of the group of settings for packages whose names imitate popular ones and for versions published too recently.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
-msgid "policies.group-min-age"
+msgid "policies.group-new-and-lookalike"
 msgstr ""
 
 #. Heading of the group of settings for what to do with a version whose signature or checksum from its upstream registry is missing, does not match, or could not be checked.
@@ -15311,6 +15311,12 @@ msgstr ""
 msgid "policies.min-age-days-label"
 msgstr ""
 
+#. Value of an organization's minimum age that isn't set, so each tenant gets the default of 7 days.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.min-age-days-not-set"
+msgstr ""
+
 #. Help text under the minimum age in days, at organization level.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
@@ -15335,7 +15341,7 @@ msgstr ""
 msgid "policies.min-age-eco-below-floor"
 msgstr ""
 
-#. Value of a minimum age that isn't set, so new versions are not held back.
+#. Value of a minimum age of 0 days, so new versions are not held back.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.min-age-none"
@@ -15621,6 +15627,42 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.read-only-org-no-write"
+msgstr ""
+
+#. Option that refuses a lookalike package.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.reputation-block"
+msgstr ""
+
+#. Help text under the lookalike names setting, at tenant level. reqests and requests are package names and stay as written.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.reputation-help"
+msgstr ""
+
+#. Label of the setting that decides what happens to a package whose name imitates a popular package's.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.reputation-label"
+msgstr ""
+
+#. Option for an organization that sets no value, so each tenant chooses and the default, Warn, applies.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.reputation-not-set"
+msgstr ""
+
+#. Help text under the lookalike names setting, at organization level. reqests and requests are package names and stay as written.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.reputation-org-help"
+msgstr ""
+
+#. Option that serves a lookalike package with a warning header.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.reputation-warn"
 msgstr ""
 
 #. Error when a setting can't be reset to its inherited value. The placeholder is a sentence that explains why and what to do.

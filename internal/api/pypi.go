@@ -480,9 +480,10 @@ func pypiReadingsRefused(ctx context.Context, deps Deps, p auth.Principal, reg r
 		verdict, err := deps.Gateway.CheckReputation(ctx, p, art)
 		if err != nil {
 			// Fail secure, as the gateway's own reputation check does.
-			return art, &cache.ErrReputationBlocked{Artifact: art, Verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{"reputation check failed"}}}
+			verdict = policy.Verdict{Decision: policy.Block, Reasons: []string{"reputation check failed"}}
 		}
 		if verdict.Decision == policy.Block {
+			deps.Gateway.RecordReputationRefusal(ctx, p, art, verdict)
 			return art, &cache.ErrReputationBlocked{Artifact: art, Verdict: verdict}
 		}
 		if err := deps.Gateway.CheckBlocklist(ctx, p, art); err != nil {
