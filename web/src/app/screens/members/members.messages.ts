@@ -391,6 +391,13 @@ export function useMembersMessages() {
           "Invite a GitHub username so a person can sign in with a role, or add a member by email. Each member has exactly one role.",
         comment: "Body of the first-use state when the tenant has no members.",
       }),
+      emptyDescriptionSso: t({
+        id: "members.empty.description-sso",
+        message:
+          "People sign in with single sign-on and appear here once they do. Each member has exactly one role.",
+        comment:
+          "Body of the first-use state when the tenant has no members and the instance signs people in with single sign-on, so members cannot be added by hand.",
+      }),
       noMatchTitle: t({
         id: "members.no-match.title",
         message: "No members match",

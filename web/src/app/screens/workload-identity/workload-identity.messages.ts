@@ -35,29 +35,9 @@ export function useWorkloadIdentityMessages() {
       intro: t({
         id: "workload-identity.intro",
         message:
-          "A CI job proves who it is with the token its own platform issues, and Kurra trades it for a short-lived Kurra token. Nothing secret is stored in CI. A trust policy says which jobs are trusted and what the token they get may do.",
+          "Let CI jobs sign in to Kurra without stored secrets. A job presents the identity token its CI platform gives it, and Kurra swaps it for a short-lived Kurra token. Trust policies decide which jobs can do this and what their tokens can do.",
         comment:
           "Explains workload identity under the page heading. CI is continuous integration, the build system that runs jobs for a repository.",
-      }),
-      tenantNote: (tenant: string) =>
-        t({
-          id: "workload-identity.tenant-note",
-          message: `These are the policies of the ${{ tenant }} tenant. Each runs as one of its service principals.`,
-          comment:
-            "Note under the page heading. A tenant is a team or business unit inside the organization. The placeholder is the tenant's name.",
-        }),
-      lifetimeNote: (lifetime: string) =>
-        t({
-          id: "workload-identity.lifetime-note",
-          message: `Tokens issued to CI jobs last ${{ lifetime }}.`,
-          comment:
-            "Sentence above the trust policy list about how long a token issued to a CI job lives. The placeholder is a length of time such as 15 minutes.",
-        }),
-      lifetimeLink: t({
-        id: "workload-identity.lifetime-link",
-        message: "Change it under Operational limits",
-        comment:
-          "Link next to the sentence about the CI token lifetime. It goes to the Operational limits section of the Organization settings page.",
       }),
       lifetimeMinutes: (n: number) =>
         t({

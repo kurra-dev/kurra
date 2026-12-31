@@ -421,7 +421,9 @@ describe("Roles: states", () => {
     expect(calls(fn, "GET", "/api/v1/tenants/t1/roles")).toHaveLength(1);
     expect(screen.getAllByLabelText("System roles").length).toBeGreaterThan(0);
     expect(screen.queryByText("No custom roles yet")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Create role" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Create custom role" }),
+    ).toBeNull();
   });
 
   it("with no custom roles: an empty Custom roles group under the system roles, whose button opens the create form", async () => {
@@ -473,7 +475,7 @@ describe("Roles: states", () => {
     stubApi();
     const { user } = renderRoles(viewer, { role: "r-bot" });
     await screen.findByText("artifacts:read");
-    const create = screen.getByRole("button", { name: "Create role" });
+    const create = screen.getByRole("button", { name: "Create custom role" });
     expect(create).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByRole("button", { name: "Edit role" })).toHaveAttribute(
       "aria-disabled",
@@ -483,8 +485,6 @@ describe("Roles: states", () => {
     expect(
       screen.queryByRole("heading", { name: /Create custom role/ }),
     ).toBeNull();
-    // The counts come with the roles, so reading them needs nothing beyond roles:read.
-    expect(screen.getByText("0 members")).toBeInTheDocument();
   });
 });
 
@@ -493,7 +493,9 @@ describe("Roles: create, duplicate, edit", () => {
     const fn = stubApi();
     const { user } = renderRoles();
     await option(/Admin/);
-    await user.click(screen.getByRole("button", { name: "Create role" }));
+    await user.click(
+      screen.getByRole("button", { name: "Create custom role" }),
+    );
     const dialog = await formPage(/Create custom role/);
 
     await user.click(
@@ -542,7 +544,9 @@ describe("Roles: create, duplicate, edit", () => {
     stubApi();
     const { user } = renderRoles();
     await option(/Admin/);
-    await user.click(screen.getByRole("button", { name: "Create role" }));
+    await user.click(
+      screen.getByRole("button", { name: "Create custom role" }),
+    );
     const dialog = await formPage(/Create custom role/);
     expect(within(dialog).queryByText("org_settings:write")).toBeNull();
     await user.click(
@@ -561,7 +565,9 @@ describe("Roles: create, duplicate, edit", () => {
     stubApi();
     const { user } = renderRoles();
     await option(/Admin/);
-    await user.click(screen.getByRole("button", { name: "Create role" }));
+    await user.click(
+      screen.getByRole("button", { name: "Create custom role" }),
+    );
     const dialog = await formPage(/Create custom role/);
     await user.click(
       within(dialog).getByRole("checkbox", { name: /users:write/ }),
@@ -577,7 +583,9 @@ describe("Roles: create, duplicate, edit", () => {
     const fn = stubApi();
     const { user } = renderRoles();
     await option(/Admin/);
-    await user.click(screen.getByRole("button", { name: "Create role" }));
+    await user.click(
+      screen.getByRole("button", { name: "Create custom role" }),
+    );
     const dialog = await formPage(/Create custom role/);
     await user.click(
       within(dialog).getByRole("checkbox", { name: /artifacts:read/ }),
@@ -663,12 +671,16 @@ describe("Roles: create, duplicate, edit", () => {
     stubApi();
     const { user } = renderRoles();
     await option(/Admin/);
-    await user.click(screen.getByRole("button", { name: "Create role" }));
+    await user.click(
+      screen.getByRole("button", { name: "Create custom role" }),
+    );
     const form = await formPage(/Create custom role/);
     await user.click(within(form).getByRole("button", { name: "Cancel" }));
     await screen.findByRole("heading", { level: 1, name: "Roles" });
 
-    await user.click(screen.getByRole("button", { name: "Create role" }));
+    await user.click(
+      screen.getByRole("button", { name: "Create custom role" }),
+    );
     const again = await formPage(/Create custom role/);
     await user.type(within(again).getByLabelText(/^Name/), "Half done");
     expect(within(again).getByText("Unsaved changes")).toBeInTheDocument();
@@ -693,7 +705,9 @@ describe("Roles: create, duplicate, edit", () => {
     stubApi({ postStatus: 409 });
     const { user } = renderRoles();
     await option(/Admin/);
-    await user.click(screen.getByRole("button", { name: "Create role" }));
+    await user.click(
+      screen.getByRole("button", { name: "Create custom role" }),
+    );
     const dialog = await formPage(/Create custom role/);
     await user.type(within(dialog).getByLabelText(/^Name/), "Taken elsewhere");
     await user.click(
@@ -745,11 +759,7 @@ describe("Roles: delete", () => {
   it("is unavailable while members hold the role", async () => {
     stubApi({ counts: { "Deploy bot": { members: 3, tokens: 0 } } });
     const { user } = renderRoles(admin, { role: "r-bot" });
-    await waitFor(() =>
-      expect(
-        screen.getByText("3 members", { selector: "dd, dd *" }),
-      ).toBeInTheDocument(),
-    );
+    await screen.findByText("artifacts:read");
     await user.click(screen.getByRole("button", { name: "More actions" }));
     expect(
       await screen.findByRole("menuitem", { name: "Delete role" }),
@@ -775,7 +785,13 @@ describe("Roles: delete", () => {
 });
 
 describe("Roles: server counts", () => {
-  it("shows member and token counts from the roles response and reads no user list", async () => {
+  it("counts granted permissions against what a tenant role can hold, leaving org-scoped keys out", async () => {
+    stubApi();
+    renderRoles(admin, { role: "r-bot" });
+    expect(await screen.findByText("Granted: 1 of 5")).toBeInTheDocument();
+  });
+
+  it("lists member counts from the roles response, reads no user list, and shows no counts in the detail", async () => {
     const fn = stubApi({
       counts: {
         "Deploy bot": { members: 2, tokens: 5 },
@@ -783,17 +799,19 @@ describe("Roles: server counts", () => {
       },
     });
     renderRoles(admin, { role: "r-bot" });
-    expect(await screen.findByText("5 tokens")).toBeInTheDocument();
-    expect(
-      screen.getByText("2 members", { selector: "dd, dd *" }),
-    ).toBeInTheDocument();
+    await screen.findByText("artifacts:read");
+    expect(screen.getAllByText(/· 2 members$/).length).toBeGreaterThan(0);
+    const panel = document.querySelector<HTMLElement>(
+      '[data-slot="role-detail"]',
+    )!;
+    expect(within(panel).queryByText(/members|tokens/)).toBeNull();
     expect(calls(fn, "GET", "/api/v1/tenants/t1/users")).toHaveLength(0);
   });
 
   it("makes Delete unavailable with the reason when only tokens hold the role", async () => {
     stubApi({ counts: { "Deploy bot": { members: 0, tokens: 2 } } });
     const { user } = renderRoles(admin, { role: "r-bot" });
-    await screen.findByText("2 tokens");
+    await screen.findByText("artifacts:read");
     await user.click(screen.getByRole("button", { name: "More actions" }));
     const item = await screen.findByRole("menuitem", { name: "Delete role" });
     expect(item).toHaveAttribute("aria-disabled", "true");
@@ -810,7 +828,9 @@ describe("Roles: server errors on save", () => {
     name: string,
   ) {
     await option(/Admin/);
-    await user.click(screen.getByRole("button", { name: "Create role" }));
+    await user.click(
+      screen.getByRole("button", { name: "Create custom role" }),
+    );
     const form = await formPage(/Create custom role/);
     await user.type(within(form).getByLabelText(/^Name/), name);
     await user.click(
@@ -895,7 +915,9 @@ describe("Roles: permission picker layout", () => {
     stubApi();
     const { user } = renderRoles();
     await option(/Admin/);
-    await user.click(screen.getByRole("button", { name: "Create role" }));
+    await user.click(
+      screen.getByRole("button", { name: "Create custom role" }),
+    );
     const form = await formPage(/Create custom role/);
     const group = within(form).getByRole("group", {
       name: /^Registries and upstream credentials/,
@@ -922,7 +944,9 @@ describe("Roles: permission picker layout", () => {
     stubApi();
     const { user } = renderRoles();
     await option(/Admin/);
-    await user.click(screen.getByRole("button", { name: "Create role" }));
+    await user.click(
+      screen.getByRole("button", { name: "Create custom role" }),
+    );
     const form = await formPage(/Create custom role/);
     const group = within(form).getByRole("group", {
       name: /^Registries and upstream credentials/,
@@ -939,7 +963,9 @@ describe("Roles: permission picker layout", () => {
     stubApi();
     const { user, container } = renderRoles();
     await option(/Admin/);
-    await user.click(screen.getByRole("button", { name: "Create role" }));
+    await user.click(
+      screen.getByRole("button", { name: "Create custom role" }),
+    );
     await formPage(/Create custom role/);
     expect(await axe(container)).toHaveNoViolations();
   });

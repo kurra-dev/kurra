@@ -7505,6 +7505,12 @@ msgstr ""
 msgid "members.empty.description"
 msgstr ""
 
+#. Body of the first-use state when the tenant has no members and the instance signs people in with single sign-on, so members cannot be added by hand.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.empty.description-sso"
+msgstr ""
+
 #. Heading of the first-use state when the tenant has no members.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
@@ -18005,12 +18011,6 @@ msgstr ""
 msgid "roles.member-count"
 msgstr ""
 
-#. Label of how many members have the role.
-#. js-lingui-explicit-id
-#: src/app/screens/roles/roles.messages.ts
-msgid "roles.members"
-msgstr ""
-
 #. Accessible name of the icon button that opens the menu with Delete role.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
@@ -18422,18 +18422,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.tenant-scope"
-msgstr ""
-
-#. Number of tokens that have a role.
-#. js-lingui-explicit-id
-#: src/app/screens/roles/roles.messages.ts
-msgid "roles.token-count"
-msgstr ""
-
-#. Label of how many tokens have the role.
-#. js-lingui-explicit-id
-#: src/app/screens/roles/roles.messages.ts
-msgid "roles.tokens"
 msgstr ""
 
 #. Shown instead of a description for a permission this server doesn't list.
@@ -22948,22 +22936,10 @@ msgstr ""
 msgid "workload-identity.intro"
 msgstr ""
 
-#. Link next to the sentence about the CI token lifetime. It goes to the Operational limits section of the Organization settings page.
-#. js-lingui-explicit-id
-#: src/app/screens/workload-identity/workload-identity.messages.ts
-msgid "workload-identity.lifetime-link"
-msgstr ""
-
 #. A length of time in minutes. The number is how many.
 #. js-lingui-explicit-id
 #: src/app/screens/workload-identity/workload-identity.messages.ts
 msgid "workload-identity.lifetime-minutes"
-msgstr ""
-
-#. Sentence above the trust policy list about how long a token issued to a CI job lives. The placeholder is a length of time such as 15 minutes.
-#. js-lingui-explicit-id
-#: src/app/screens/workload-identity/workload-identity.messages.ts
-msgid "workload-identity.lifetime-note"
 msgstr ""
 
 #. A length of time in seconds. The number is how many.
@@ -23504,12 +23480,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/workload-identity/workload-identity.messages.ts
 msgid "workload-identity.tenant-label"
-msgstr ""
-
-#. Note under the page heading. A tenant is a team or business unit inside the organization. The placeholder is the tenant's name.
-#. js-lingui-explicit-id
-#: src/app/screens/workload-identity/workload-identity.messages.ts
-msgid "workload-identity.tenant-note"
 msgstr ""
 
 #. Error when the test of sample job details fails. The placeholder is the reason.

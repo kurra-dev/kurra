@@ -12,7 +12,6 @@ import { Button } from "@/components/button";
 import type { NavigationBlocker } from "@/components/create-edit-form";
 import { resolveZone } from "@/components/datetime-picker";
 import { EmptyState } from "@/components/empty-state";
-import { Icon } from "@/components/icon";
 import { InlineAlert } from "@/components/inline-alert";
 import { Spinner } from "@/components/loading-indicator";
 import {
@@ -128,9 +127,9 @@ export function ServicePrincipals({
       id="service-principals.description"
       comment="Page description. The placeholder is the tenant name, shown emphasized."
     >
-      Machine identities of the <TenantName>{tenant}</TenantName> tenant for CI
-      jobs and other automation. Their tokens belong to the service principal,
-      not to a person, so they keep working when people leave.
+      Service principals are accounts for CI jobs and other automation in the{" "}
+      <TenantName>{tenant}</TenantName> tenant. Each has its own role and
+      tokens, separate from any person&apos;s account.
     </Trans>
   );
   const tenantId = me.tenant.id;
@@ -247,7 +246,6 @@ export function ServicePrincipals({
   const createAction = {
     id: "create-service-principal",
     label: t.createAction,
-    leading: <Icon name="plus" size={16} />,
     onSelect: () => onSearchChange({ create: true, edit: undefined }),
     ...(canWrite ? {} : { unavailable: { reason: t.needsWrite } }),
   };

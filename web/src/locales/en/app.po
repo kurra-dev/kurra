@@ -7505,6 +7505,12 @@ msgstr "View role details"
 msgid "members.empty.description"
 msgstr "Invite a GitHub username so a person can sign in with a role, or add a member by email. Each member has exactly one role."
 
+#. Body of the first-use state when the tenant has no members and the instance signs people in with single sign-on, so members cannot be added by hand.
+#. js-lingui-explicit-id
+#: src/app/screens/members/members.messages.ts
+msgid "members.empty.description-sso"
+msgstr "People sign in with single sign-on and appear here once they do. Each member has exactly one role."
+
 #. Heading of the first-use state when the tenant has no members.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
@@ -18005,12 +18011,6 @@ msgstr "Custom roles aren't in your plan"
 msgid "roles.member-count"
 msgstr "{n, plural, one {# member} other {# members}}"
 
-#. Label of how many members have the role.
-#. js-lingui-explicit-id
-#: src/app/screens/roles/roles.messages.ts
-msgid "roles.members"
-msgstr "Members"
-
 #. Accessible name of the icon button that opens the menu with Delete role.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
@@ -18423,18 +18423,6 @@ msgstr "System"
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.tenant-scope"
 msgstr "Tenant {tenant}"
-
-#. Number of tokens that have a role.
-#. js-lingui-explicit-id
-#: src/app/screens/roles/roles.messages.ts
-msgid "roles.token-count"
-msgstr "{n, plural, one {# token} other {# tokens}}"
-
-#. Label of how many tokens have the role.
-#. js-lingui-explicit-id
-#: src/app/screens/roles/roles.messages.ts
-msgid "roles.tokens"
-msgstr "Tokens"
 
 #. Shown instead of a description for a permission this server doesn't list.
 #. js-lingui-explicit-id
@@ -22948,23 +22936,11 @@ msgstr "Empty them to unbind. Changing the repository drops the old ids; an exac
 msgid "workload-identity.intro"
 msgstr "A CI job proves who it is with the token its own platform issues, and Kurra trades it for a short-lived Kurra token. Nothing secret is stored in CI. A trust policy says which jobs are trusted and what the token they get may do."
 
-#. Link next to the sentence about the CI token lifetime. It goes to the Operational limits section of the Organization settings page.
-#. js-lingui-explicit-id
-#: src/app/screens/workload-identity/workload-identity.messages.ts
-msgid "workload-identity.lifetime-link"
-msgstr "Change it under Operational limits"
-
 #. A length of time in minutes. The number is how many.
 #. js-lingui-explicit-id
 #: src/app/screens/workload-identity/workload-identity.messages.ts
 msgid "workload-identity.lifetime-minutes"
 msgstr "{n, plural, one {# minute} other {# minutes}}"
-
-#. Sentence above the trust policy list about how long a token issued to a CI job lives. The placeholder is a length of time such as 15 minutes.
-#. js-lingui-explicit-id
-#: src/app/screens/workload-identity/workload-identity.messages.ts
-msgid "workload-identity.lifetime-note"
-msgstr "Tokens issued to CI jobs last {lifetime}."
 
 #. A length of time in seconds. The number is how many.
 #. js-lingui-explicit-id
@@ -23505,12 +23481,6 @@ msgstr "A policy belongs to this tenant, {tenant}, and runs as one of its servic
 #: src/app/screens/workload-identity/workload-identity.messages.ts
 msgid "workload-identity.tenant-label"
 msgstr "Tenant"
-
-#. Note under the page heading. A tenant is a team or business unit inside the organization. The placeholder is the tenant's name.
-#. js-lingui-explicit-id
-#: src/app/screens/workload-identity/workload-identity.messages.ts
-msgid "workload-identity.tenant-note"
-msgstr "These are the policies of the {tenant} tenant. Each runs as one of its service principals."
 
 #. Error when the test of sample job details fails. The placeholder is the reason.
 #. js-lingui-explicit-id

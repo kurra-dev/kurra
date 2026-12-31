@@ -153,7 +153,7 @@ export function useServicePrincipalsMessages() {
       emptyDescription: t({
         id: "service-principals.empty-description",
         message:
-          "A service principal gives a CI job or other automation its own tokens, which keep working when the person who set it up leaves.",
+          "Create a service principal to give a CI job or other automation its own account, with a role and tokens of its own.",
         comment: "Body of the first-use empty state.",
       }),
       emptyNoWrite: t({
