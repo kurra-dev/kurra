@@ -481,7 +481,6 @@ function PolicyFormBody({
           value={tenant.name}
           aria-label={t.tenantLabel}
         />
-        <FieldDescription>{t.tenantHelp(tenant.name)}</FieldDescription>
       </CreateEditField>
 
       <CreateEditField name="principal" required>

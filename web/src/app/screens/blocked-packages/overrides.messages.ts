@@ -402,8 +402,8 @@ export function useOverrideMessages() {
         t({
           id: "blocked-packages.bulk-skipped",
           message: plural(skipped, {
-            one: "# skipped because no person is recorded as setting it",
-            other: "# skipped because no person is recorded as setting them",
+            one: "# skipped because it wasn't blocked by a person",
+            other: "# skipped because they weren't blocked by a person",
           }),
           comment:
             "Part of the notification after a bulk Clear that left some rows alone. Follows a sentence such as Cleared 2 blocks.",

@@ -222,23 +222,23 @@ export function Hosted({
     })),
     ...(nonDefaultStates
       ? states.map((v) => ({
-        id: `state:${v}`,
-        label: t.chip(t.filterState, t.stateOptions[v]),
-        onRemove: () =>
-          change({ state: joinList(states.filter((x) => x !== v)) }),
-      }))
+          id: `state:${v}`,
+          label: t.chip(t.filterState, t.stateOptions[v]),
+          onRemove: () =>
+            change({ state: joinList(states.filter((x) => x !== v)) }),
+        }))
       : []),
     ...(search.q?.trim()
       ? [
-        {
-          id: "q",
-          label: t.searchChip(search.q.trim()),
-          onRemove: () => {
-            setText("");
-            change({ q: undefined });
+          {
+            id: "q",
+            label: t.searchChip(search.q.trim()),
+            onRemove: () => {
+              setText("");
+              change({ q: undefined });
+            },
           },
-        },
-      ]
+        ]
       : []),
   ];
 
@@ -358,19 +358,19 @@ export function Hosted({
   const empty =
     applied > 0
       ? {
-        variant: "no-match" as const,
-        title: t.noMatchTitle,
-        activeFilterCount: applied,
-        onClearFilters: clearAll,
-      }
+          variant: "no-match" as const,
+          title: t.noMatchTitle,
+          activeFilterCount: applied,
+          onClearFilters: clearAll,
+        }
       : {
-        variant: "no-data" as const,
-        title: t.emptyTitle,
-        description: t.emptyDescription,
-        ...(canCreate
-          ? { action: { label: t.addAction, onSelect: onAdd } }
-          : {}),
-      };
+          variant: "no-data" as const,
+          title: t.emptyTitle,
+          description: t.emptyDescription,
+          ...(canCreate
+            ? { action: { label: t.addAction, onSelect: onAdd } }
+            : {}),
+        };
 
   const registriesList: ReactNode = (
     <div className="flex min-w-0 flex-col gap-4">
@@ -476,12 +476,12 @@ export function Hosted({
         }
         {...(status === "error"
           ? {
-            status: "error" as const,
-            error: {
-              message: t.loadError(apiError(data.failed[0]?.error).reason),
-              onRetry: data.refetch,
-            },
-          }
+              status: "error" as const,
+              error: {
+                message: t.loadError(apiError(data.failed[0]?.error).reason),
+                onRetry: data.refetch,
+              },
+            }
           : { status })}
         refreshing={data.isFetching && !data.isPending}
         scroll="self"
@@ -606,9 +606,9 @@ export function Hosted({
             id="hosted.description"
             comment="Page description. The placeholder is a tenant name, shown emphasized. A tenant is a team or business unit with its own registries."
           >
-            Hosted registries are registries Kurra owns. Teams in the{" "}
-            <TenantName>{tenant}</TenantName> tenant publish packages to them,
-            and Kurra stores and serves the packages.
+            Registries for your own packages. Teams in the{" "}
+            <TenantName>{tenant}</TenantName> tenant publish to them, and Kurra
+            stores and serves them.
           </Trans>
         </PageHeaderDescription>
         {!forbidden ? (

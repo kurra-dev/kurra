@@ -100,6 +100,8 @@ export interface AddTenantDialogProps {
   orgName: string;
   /** The roles the person may add themselves with; empty hides the field (roles not readable). */
   grantable: readonly string[];
+  /** Single sign-on's rules decide tenant access, so nobody can be given access by hand. */
+  ssoDecides?: boolean;
   /** The new tenant, after the dialog has closed. */
   onCreated: (created: Tenant) => void;
 }
@@ -114,6 +116,7 @@ export function AddTenantDialog({
   orgId,
   orgName,
   grantable,
+  ssoDecides = false,
   onCreated,
 }: AddTenantDialogProps) {
   const t = useTenantsMessages();
@@ -197,7 +200,7 @@ export function AddTenantDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={t.addTitle}
-      description={t.addDescription}
+      description={ssoDecides ? t.addDescriptionSso : t.addDescription}
       scope={<Chip>{t.scope(orgName)}</Chip>}
       fieldCount={withRole ? 3 : 2}
       submitLabel={t.addSubmit}

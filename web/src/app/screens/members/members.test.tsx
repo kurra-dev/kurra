@@ -188,7 +188,13 @@ function stub(w: World) {
       return json({
         data: w.sso
           ? [{ id: "sso", name: "Acme", login_url: `/sso/${SSO_ID}/login` }]
-          : [{ id: "github", name: "GitHub", login_url: "/oauth/github/login" }],
+          : [
+              {
+                id: "github",
+                name: "GitHub",
+                login_url: "/oauth/github/login",
+              },
+            ],
       });
     if (p === "/api/v1/organizations/o1/entitlements")
       return json({ custom_roles: w.customRoles, advanced_rbac: true });
@@ -1186,7 +1192,7 @@ describe("Members: single sign-on", () => {
     expect(
       tag.closest('[data-slot="member-sso-granted"]'),
     ).toHaveAccessibleDescription(
-      "Granted by the Okta sign-in rules. Changes there change this access.",
+      "Given by the Okta sign-in rules. Change the rules to change this access.",
     );
     expect(
       within(rowOf(t, "cy@acme.test")).queryByText("Single sign-on"),

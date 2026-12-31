@@ -277,9 +277,7 @@ describe("Network allowlist: list", () => {
       await screen.findByText("No private addresses are allowed"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(
-        /lets every tenant of the organization reach everything inside it/,
-      ),
+      screen.getByText(/every tenant can reach what you list/),
     ).toBeInTheDocument();
   });
 

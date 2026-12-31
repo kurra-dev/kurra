@@ -575,8 +575,9 @@ describe("Tenants: counts, creator grant and removed tenants", () => {
     const { user } = renderPage();
     await pickItem(user, "data-eng", "Delete tenant");
     const dialog = await screen.findByRole("alertdialog");
-    expect(dialog).toHaveTextContent("It keeps its slug while it is deleted");
-    expect(dialog).toHaveTextContent("Only purging the deleted tenant frees");
+    expect(dialog).toHaveTextContent(
+      "Its slug stays reserved until the tenant is purged",
+    );
     expect(dialog).toHaveTextContent("stops counting toward");
     expect(dialog).not.toHaveTextContent("slug are freed");
   });

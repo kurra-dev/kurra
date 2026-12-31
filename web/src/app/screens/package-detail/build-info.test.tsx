@@ -100,8 +100,8 @@ describe("BuildInfoSection", () => {
       .getByRole("heading", { name: "Dockerfile" })
       .closest("section") as HTMLElement;
     expect(
-      within(part).getByText(/The file the image was built from/),
-    ).toHaveTextContent(/Layers shows what ended up in the image/);
+      within(part).getByText(/The Dockerfile as the build recorded it/),
+    ).toHaveTextContent(/Layers shows only what ended up in the image/);
     // The path is both a fact and the code block's label.
     expect(screen.getAllByText("mainline/debian/Dockerfile")).toHaveLength(2);
     expect(
@@ -184,7 +184,7 @@ describe("BuildInfoSection", () => {
     };
     renderWithProviders(<BuildInfoSection m={model([notCached])} />);
     expect(
-      screen.getByText(/only when a client's pull brings it through/),
+      screen.getByText(/only when a client's pull brings it in/),
     ).toBeInTheDocument();
     expect(
       screen.getByText(

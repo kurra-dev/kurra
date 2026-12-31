@@ -20,7 +20,7 @@ export function useSsoLinksMessages() {
       help: t({
         id: "org-settings.sso.links.help",
         message:
-          "Someone who already has an account here signs in through this connection only once you link it: an email that matches is not enough. A link works once and expires after 7 days.",
+          "An existing account can't use this connection until you link it. A matching email isn't enough. A link works once and expires after 7 days.",
         comment:
           "Explains why account links exist. Shown under the Account links heading.",
       }),

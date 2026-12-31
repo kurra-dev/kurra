@@ -368,7 +368,7 @@ describe("reputation check row", () => {
     trust(rep("allow"));
     expect(
       await screen.findByText(
-        "This package doesn't show strong signs of a typosquatting attempt.",
+        "The name doesn't look like an imitation of a popular package.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/closely resemble/)).toBeNull();

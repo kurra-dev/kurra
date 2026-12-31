@@ -149,9 +149,9 @@ export function useHostedMessages() {
         t({
           id: "hosted.at-limit",
           message: plural(max, {
-            one: "This tenant can have # hosted registry, and that limit is reached. Remove one, or ask about your license: more need an enterprise license.",
+            one: "This tenant can have # hosted registry, and that limit is reached. Remove one, or upgrade to an Enterprise license for more.",
             other:
-              "This tenant can have # hosted registries, and that limit is reached. Remove one, or ask about your license: more need an enterprise license.",
+              "This tenant can have # hosted registries, and that limit is reached. Remove one, or upgrade to an Enterprise license for more.",
           }),
           comment:
             "Reason Create and Restore are not available because the tenant has as many hosted registries as it may. The number is the limit. A tenant is a team or business unit.",
@@ -313,37 +313,37 @@ export function useHostedMessages() {
       resultAnnouncement: (n: number) =>
         n === 0
           ? t({
-            id: "hosted.result-announcement-none",
-            message: "No hosted registries match",
-            comment:
-              "Announced to screen readers after filtering finds nothing.",
-          })
+              id: "hosted.result-announcement-none",
+              message: "No hosted registries match",
+              comment:
+                "Announced to screen readers after filtering finds nothing.",
+            })
           : t({
-            id: "hosted.result-announcement",
-            message: plural(n, {
-              one: "# hosted registry shown",
-              other: "# hosted registries shown",
+              id: "hosted.result-announcement",
+              message: plural(n, {
+                one: "# hosted registry shown",
+                other: "# hosted registries shown",
+              }),
+              comment:
+                "Announced to screen readers after the list changes. The number is how many rows are shown.",
             }),
-            comment:
-              "Announced to screen readers after the list changes. The number is how many rows are shown.",
-          }),
       nameResultAnnouncement: (n: number) =>
         n === 0
           ? t({
-            id: "hosted.name-result-announcement-none",
-            message: "No names match",
-            comment:
-              "Announced to screen readers after filtering finds no previously published names.",
-          })
+              id: "hosted.name-result-announcement-none",
+              message: "No names match",
+              comment:
+                "Announced to screen readers after filtering finds no previously published names.",
+            })
           : t({
-            id: "hosted.name-result-announcement",
-            message: plural(n, {
-              one: "# name shown",
-              other: "# names shown",
+              id: "hosted.name-result-announcement",
+              message: plural(n, {
+                one: "# name shown",
+                other: "# names shown",
+              }),
+              comment:
+                "Announced to screen readers after the list of previously published names changes.",
             }),
-            comment:
-              "Announced to screen readers after the list of previously published names changes.",
-          }),
 
       // Empty and error states.
       emptyTitle: t({
@@ -703,7 +703,8 @@ export function useHostedMessages() {
       reserveDialogTitle: t({
         id: "hosted.reserve-dialog-title",
         message: "Reserve a name",
-        comment: "Heading of the dialog that reserves a package name or prefix.",
+        comment:
+          "Heading of the dialog that reserves a package name or prefix.",
       }),
       reserveDialogDescription: t({
         id: "hosted.reserve-dialog-description",
@@ -808,7 +809,7 @@ export function useHostedMessages() {
       namesDescription: t({
         id: "hosted.names-description",
         message:
-          "Names that were ever published to a hosted registry in this tenant. Mirrors refuse them even after the content is gone, so a public package can't replace your own package with the same name (dependency confusion). Release a name to let mirrors serve it again.",
+          "Names ever published to a hosted registry in this tenant. Mirrors won't serve public packages with these names, even after your content is gone, so nobody can swap in a lookalike. Release a name to allow it again.",
         comment:
           "A mirror is a registry that caches packages from an upstream. Dependency confusion is an attack where a public package with the same name replaces a private one.",
       }),

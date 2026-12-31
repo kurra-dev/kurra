@@ -554,9 +554,7 @@ describe("Credentials: delete", () => {
     const blocked = await screen.findByRole("dialog", {
       name: "Can't delete hub-login",
     });
-    expect(blocked).toHaveTextContent(
-      "2 mirrors still use this upstream credential",
-    );
+    expect(blocked).toHaveTextContent("2 mirrors still use this credential");
     expect(
       calls(fn, "DELETE", "/api/v1/tenants/t1/upstream-credentials/cr1"),
     ).toEqual([]);

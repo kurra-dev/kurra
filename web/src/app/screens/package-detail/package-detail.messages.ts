@@ -1038,7 +1038,7 @@ export function usePackageDetailMessages() {
       buildInfoDockerfileHelp: t({
         id: "package-detail.build-info.dockerfile-help",
         message:
-          "The file the image was built from, as its provenance recorded it: every build stage, with comments and arguments as written. Layers shows what ended up in the image instead: the final stage's steps, after the base image's own, so the two can look different.",
+          "The Dockerfile as the build recorded it, every stage included. Layers shows only what ended up in the image, so the two can differ.",
         comment:
           "One line under the Dockerfile heading, explaining why it differs from the Layers panel. Layers is the name of another panel on the page; keep it the same as that panel's heading.",
       }),
@@ -1089,14 +1089,14 @@ export function usePackageDetailMessages() {
       buildInfoNotCached: t({
         id: "package-detail.build-info.not-cached",
         message:
-          "Not read yet. This mirror reads build provenance only when a client's pull brings it through (Docker with the containerd image store does), so it costs the upstream nothing.",
+          "Not read yet. This mirror reads build provenance only when a client's pull brings it in, so it adds no upstream requests.",
         comment:
-          "Shown when the mirror is set to read provenance only from what clients pulled and none has yet. Containerd is the name of a component; don't translate it.",
+          "Shown when the mirror is set to read provenance only from what clients pulled and none has yet.",
       }),
       buildInfoUnlinked: t({
         id: "package-detail.build-info.unlinked",
         message:
-          "This image's index was recorded before Kurra kept build provenance, so it is not read.",
+          "This image was cached before Kurra started keeping build provenance.",
         comment: "Shown for an image recorded by an older version of Kurra.",
       }),
       buildInfoOff: t({
@@ -2018,7 +2018,7 @@ export function usePackageDetailMessages() {
       repClear: t({
         id: "package-detail.trust.rep-clear",
         message:
-          "This package doesn't show strong signs of a typosquatting attempt.",
+          "The name doesn't look like an imitation of a popular package.",
         comment:
           "Result of the reputation check when its name heuristics found no strong sign that the package imitates a popular one. Typosquatting is publishing a package under a name that is a small typo of a well-known one.",
       }),

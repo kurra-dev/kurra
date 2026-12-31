@@ -237,9 +237,9 @@ export function useOnboardingMessages() {
       joinNote: t({
         id: "onboarding.join-note",
         message:
-          "Joining an existing organization instead? Ask an administrator there to invite your GitHub account under Access, Users. The next time you sign in, you'll land in their console.",
+          "Joining an existing organization instead? Ask an administrator there to invite your GitHub account under Access, Members. The next time you sign in, you'll land in their console.",
         comment:
-          "Note under the create organization form. Access and Users are names of console sections.",
+          "Note under the create organization form. Access and Members are names of console sections.",
       }),
     }),
     [t],

@@ -8063,7 +8063,7 @@ msgstr ""
 msgid "mirrors.col-upstream"
 msgstr ""
 
-#. Note under the client snippets. Access and Tokens are the names of navigation items.
+#. Note under the client snippets. Account and Personal tokens are the names of a navigation item and a section of the Account page.
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.connect-note"
@@ -9719,7 +9719,7 @@ msgstr ""
 msgid "onboarding.inviter-fallback"
 msgstr ""
 
-#. Note under the create organization form. Access and Users are names of console sections.
+#. Note under the create organization form. Access and Members are names of console sections.
 #. js-lingui-explicit-id
 #: src/app/screens/onboarding/onboarding.messages.ts
 msgid "onboarding.join-note"
@@ -12599,7 +12599,7 @@ msgstr ""
 msgid "package-detail.build-info.none"
 msgstr ""
 
-#. Shown when the mirror is set to read provenance only from what clients pulled and none has yet. Containerd is the name of a component; don't translate it.
+#. Shown when the mirror is set to read provenance only from what clients pulled and none has yet.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.build-info.not-cached"
@@ -17267,7 +17267,7 @@ msgstr ""
 msgid "registry-common.settings.fetch-mode-cache-first"
 msgstr ""
 
-#. Helper text of the fetch mode setting. A layer is one part of a Docker image. Cache first is the only option name; Direct is the name of a mode that no longer exists.
+#. Helper text of the fetch mode setting. A layer is one part of a Docker image.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.fetch-mode-help"
@@ -21088,6 +21088,12 @@ msgstr ""
 msgid "tenants.add-description"
 msgstr ""
 
+#. Description in the add dialog when single sign-on decides who gets into each tenant. A sign-in rule maps an identity provider group to a role in the tenant. The tenant switcher is the menu in the top bar.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.add-description-sso"
+msgstr ""
+
 #. First sentence of the error in the add dialog. The reason follows it.
 #. js-lingui-explicit-id
 #: src/app/screens/tenants/tenants.messages.ts
@@ -23468,12 +23474,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/workload-identity/workload-identity.messages.ts
 msgid "workload-identity.table-label"
-msgstr ""
-
-#. Help under the read only tenant field of the trust policy form. The placeholder is the tenant's name.
-#. js-lingui-explicit-id
-#: src/app/screens/workload-identity/workload-identity.messages.ts
-msgid "workload-identity.tenant-help"
 msgstr ""
 
 #. Label of the read only field that shows the tenant of the policy.

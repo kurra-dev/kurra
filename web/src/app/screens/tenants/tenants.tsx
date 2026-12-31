@@ -580,6 +580,7 @@ export function Tenants({
           orgId={orgId}
           orgName={orgName}
           grantable={grantable}
+          ssoDecides={ssoDecides}
           onCreated={(created) => {
             justCreated.current = true;
             onSearchChange({ tenant: created.id, new: undefined });

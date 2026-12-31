@@ -581,7 +581,7 @@ describe("Policies (container images)", () => {
     expect(mode.getAttribute("data-setting-kind")).toBe("inherited");
     expect(within(mode).getByText("Report")).toBeTruthy();
     expect(
-      within(mode).getByText(/first pull of an image is never refused/),
+      within(mode).getByText(/The first pull is never blocked/),
     ).toBeTruthy();
 
     await user.click(within(mode).getByRole("radio", { name: "Block" }));
@@ -652,9 +652,7 @@ describe("Policies (minimum release age)", () => {
     ]) {
       expect(uncovered).not.toContain(name);
     }
-    expect(
-      within(days).getByText(/npm and PyPI listings mark them/),
-    ).toBeTruthy();
+    expect(within(days).getByText(/npm and PyPI tools skip them/)).toBeTruthy();
     expect(
       row("Longer wait per ecosystem").querySelector(
         '[data-slot="settings-inheritance-org-value"]',
@@ -1245,10 +1243,10 @@ describe("Policies (control coverage)", () => {
       name: "Which ecosystems each control covers",
     });
     expect(row("Longer wait per ecosystem").textContent).toMatch(
-      /Also stored for Docker, which this policy does not cover, so it does nothing there\./,
+      /There's also a value here for Docker, which this policy doesn't apply to\./,
     );
     expect(row("Stricter for an ecosystem").textContent).toMatch(
-      /Also stored for PyPI, which this policy does not cover/,
+      /There's also a value here for PyPI, which this policy doesn't apply to/,
     );
   });
 

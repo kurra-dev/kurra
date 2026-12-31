@@ -119,7 +119,7 @@ export function useAllowlistMessages() {
       emptyDescription: t({
         id: "org-settings.allowlist.empty-description",
         message:
-          "Kurra refuses to fetch from private, loopback and link-local addresses, so a mirror can't be pointed at a machine inside your network. Add the range or hostname of an internal registry here to allow it. Allow only what you need: a broad range lets every tenant of the organization reach everything inside it, which is the risk this protection exists to prevent.",
+          "Kurra won't fetch from private or local addresses, so mirrors can't reach machines inside your network. To use an internal registry, add its range or hostname here. Allow as little as you can: every tenant can reach what you list.",
         comment:
           "Explains what the network allowlist is for and warns about broad ranges, when it has no entries. A tenant is a team or business unit inside the organization.",
       }),

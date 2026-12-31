@@ -519,9 +519,7 @@ describe("Workload identity: the ledger", () => {
       screen.getByText(/no CI job can get a Kurra token this way/i),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(
-        /Let CI jobs sign in to Kurra without stored secrets/i,
-      ),
+      screen.getByText(/Let CI jobs sign in to Kurra without stored secrets/i),
     ).toBeInTheDocument();
     // The empty state's Add is the primary; the header's steps back to secondary.
     await waitFor(() =>
@@ -801,7 +799,7 @@ describe("Workload identity: the inspector", () => {
     const drawer = await screen.findByRole("dialog");
     await u.click(within(drawer).getByRole("button", { name: "Test" }));
     expect(
-      await within(drawer).findByText(/more specific policy is used instead/),
+      await within(drawer).findByText(/a more specific one wins/),
     ).toBeInTheDocument();
   });
 });
@@ -833,9 +831,6 @@ describe("Workload identity: add", () => {
     const tenant = within(form).getByRole("textbox", { name: "Tenant" });
     expect(tenant).toHaveValue("platform-team");
     expect(tenant).toHaveAttribute("readonly");
-    expect(
-      within(form).getByText(/A policy belongs to this tenant, platform-team/),
-    ).toBeInTheDocument();
     expect(current.wiNew).toBe("add");
   });
 

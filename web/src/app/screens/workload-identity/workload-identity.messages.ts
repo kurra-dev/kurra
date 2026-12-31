@@ -416,7 +416,7 @@ export function useWorkloadIdentityMessages() {
       boundNote: t({
         id: "workload-identity.bound-note",
         message:
-          "The policy only accepts the repository with these ids, so a repository renamed or recreated under the same name does not inherit it.",
+          "Only the repository with these IDs matches, so a new repository with the same name doesn't.",
         comment:
           "Explains the numeric ids shown in the trust policy inspector.",
       }),
@@ -569,7 +569,7 @@ export function useWorkloadIdentityMessages() {
       verdictShadowed: t({
         id: "workload-identity.verdict-shadowed",
         message:
-          "This policy matches, but a more specific policy is used instead, so its service principal and permissions apply.",
+          "This policy matches, but a more specific one wins, and that one's service principal and permissions apply.",
         comment:
           "Result of the test: the sample job fits this policy, but another, more specific policy wins.",
       }),
@@ -836,14 +836,14 @@ export function useWorkloadIdentityMessages() {
       idsHelp: t({
         id: "workload-identity.ids-help",
         message:
-          "The platform's numbers for the repository and its owner. Empty: an exact repository records them on first use.",
+          "The platform's numbers for the repository and its owner. Leave empty and Kurra fills them in the first time the repository uses this policy.",
         comment:
           "Help under the optional numeric id fields of the trust policy form.",
       }),
       idsHelpEdit: t({
         id: "workload-identity.ids-help-edit",
         message:
-          "Empty them to unbind. Changing the repository drops the old ids; an exact repository records new ones on first use.",
+          "Clear them to stop tying the policy to this exact repository. If you change the repository, the old numbers are dropped and Kurra fills in new ones the first time it uses this policy.",
         comment:
           "Help under the numeric id fields when editing a trust policy.",
       }),
@@ -853,13 +853,6 @@ export function useWorkloadIdentityMessages() {
         comment:
           "Label of the read only field that shows the tenant of the policy.",
       }),
-      tenantHelp: (tenant: string) =>
-        t({
-          id: "workload-identity.tenant-help",
-          message: `A policy belongs to this tenant, ${{ tenant }}, and runs as one of its service principals.`,
-          comment:
-            "Help under the read only tenant field of the trust policy form. The placeholder is the tenant's name.",
-        }),
       principalLabel: t({
         id: "workload-identity.principal-label",
         message: "Service principal",
