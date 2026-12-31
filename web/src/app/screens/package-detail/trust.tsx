@@ -736,6 +736,8 @@ function RegistrySignatureRow({
             ? t.atPolicyOff
             : t.rsPolicyOff
           : undefined;
+  // A verified check is one sentence; the policy explains only a check that did not pass or that blocks.
+  const showPolicy = rs.state !== "verified" || rs.blocked;
   // Only a caller who can read the plan sees it lock; the policy itself needs governance:read.
   const locked =
     !hosted && !m.entitlements.isLoading && !m.entitled("registry_signatures");
@@ -749,7 +751,7 @@ function RegistrySignatureRow({
       id={id}
       name={words.name}
       description={
-        policyLine ? (
+        policyLine && showPolicy ? (
           <>
             {description} {policyLine}
           </>
@@ -762,8 +764,9 @@ function RegistrySignatureRow({
       {reasonLine ? (
         <p className="m-0 text-small text-fg-muted">{reasonLine}</p>
       ) : null}
-      {rs.state === "verified" && rs.key_id && words.key ? (
-        hosted && registryId && m.canAdminRegistries ? (
+      {/* A mirror's signing key means nothing to a reader; a hosted registry's is one of the tenant's own. */}
+      {hosted && rs.state === "verified" && rs.key_id && words.key ? (
+        registryId && m.canAdminRegistries ? (
           <VerifyingKey
             m={m}
             rs={rs}

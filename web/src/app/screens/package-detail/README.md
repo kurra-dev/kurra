@@ -63,7 +63,7 @@ The right-hand side of the Packages page once a package is selected. The seam wi
   written without reference to any ecosystem: the server includes the field for a mirror whose upstream publishes
   something a file can be checked against, so a registry that gains it gets the row with no change here. The field's
   `scheme` says what was compared and so how the row reads: `signature` (a signature over the registry's metadata, npm)
-  is "Registry signature" with a signing key; `checksum_database` (the file's hash against a signed public log, Go) is
+  is "Registry signature"; `checksum_database` (the file's hash against a signed public log, Go) is
   "Checksum database", a hash mismatch badge rather than "Invalid", and never "Unsigned" (a version the log does not list
   is "Unverified"). It takes the place of the muted
   "no signature" line. The state (verified, unsigned, invalid, unverifiable, not applicable, not recorded) is shown to
@@ -71,6 +71,9 @@ The right-hand side of the Packages page once a package is selected. The seam wi
   row says what was found and adds a lock footnote instead of hiding. `policy`, `blocked` and `pending` need
   `governance:read`. The page reads only what was kept when the file was cached, so it works with the upstream down.
   A refused version also appears on Blocked packages under the Upstream verification gate.
+- **A verified row is one sentence**: no signing key and no policy sentence. The policy shows only on a row that did not
+  verify or that blocks, where it explains the outcome. A hosted registry's file is the exception for the key: it was
+  signed with one of the tenant's own keys, so the row names it (and links it for a registry admin).
 - **Build attestation** (`scheme: attestation`) is a Trust row in plain words: it says the file is attested and, like
   the checksum database, has no box naming the publisher. Who built it, and how, is the Provenance panel. For an
   ecosystem whose attestation is its only check (PyPI, RubyGems, OCI) the attestation is `registry_signature`; npm has
