@@ -592,7 +592,7 @@ describe("build provenance row", () => {
 });
 
 describe("registry signature row", () => {
-  it("verified: says so, names the key and when it was checked", async () => {
+  it("verified: says so and names the key, with no last-checked time", async () => {
     trustWithPlan(
       detail({
         registry_signature: {
@@ -612,7 +612,7 @@ describe("registry signature row", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Allowed")).toBeInTheDocument();
     expect(screen.getByText("SHA256:DhQ8wR5")).toBeInTheDocument();
-    expect(screen.getByText(/Last checked/)).toBeInTheDocument();
+    expect(screen.queryByText(/Last checked/)).toBeNull();
   });
 
   it("hosted file: worded as checked at publish, with the key, and no plan lock", async () => {

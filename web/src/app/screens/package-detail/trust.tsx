@@ -778,16 +778,6 @@ function RegistrySignatureRow({
           </DescriptionList>
         )
       ) : null}
-      {rs.verified_at ? (
-        <p className="m-0 text-small text-fg-muted">
-          <Trans
-            id="package-detail.trust.rs-verified-at"
-            comment="Says when a version was last checked against what its upstream publishes. The placeholder is a relative time, for example 5 minutes ago."
-          >
-            Last checked <Time iso={rs.verified_at} />.
-          </Trans>
-        </p>
-      ) : null}
       {rs.policy_reason && (rs.blocked || rs.policy === "warn") ? (
         <p className="m-0 text-small text-fg-muted">{rs.policy_reason}</p>
       ) : null}

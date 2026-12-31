@@ -14819,12 +14819,6 @@ msgstr ""
 msgid "package-detail.trust.rs-verified"
 msgstr ""
 
-#. Says when a version was last checked against what its upstream publishes. The placeholder is a relative time, for example 5 minutes ago.
-#. js-lingui-explicit-id
-#: src/app/screens/package-detail/trust.tsx
-msgid "package-detail.trust.rs-verified-at"
-msgstr ""
-
 #. Pill on a Trust check that did not run or had nothing to decide, for example no policy is set. Not a pass or a fail.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
