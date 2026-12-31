@@ -78,10 +78,8 @@ type blocklistEcosystemEntry struct {
 // verdict immediately, rather than waiting out CachedBlocklistChecker's
 // TTL — CachedBlocklistChecker.Invalidate satisfies this structurally.
 // Defined here rather than alongside the actual admin write path
-// (enterprise/artifactgovernance) because enterprise/ is a private git
-// submodule, absent entirely on a plain OSS clone — the open-source core
-// must be able to reference this type without importing anything
-// enterprise-only.
+// (internal/artifactgovernance), which imports this package — the gateway
+// must be able to reference this type without importing it.
 type BlocklistInvalidator interface {
 	Invalidate(tenantID, ecosystem, name string)
 }
@@ -340,7 +338,7 @@ func (c *CachedBlocklistChecker) sweepIfDue(now time.Time) {
 
 // Invalidate drops every cached verdict for tenantID+ecosystem+name,
 // regardless of which version/path it was cached under. Called from
-// enterprise/artifactgovernance's admin routes (via its CacheInvalidator
+// internal/artifactgovernance's admin routes (via its CacheInvalidator
 // interface, which this method satisfies structurally) right after a manual
 // SetOverride/ClearOverride commits, so a manual block/unblock takes effect on
 // the very next fetch instead of waiting out blocklistCacheTTL. A version-less
