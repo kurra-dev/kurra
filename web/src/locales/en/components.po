@@ -1447,6 +1447,12 @@ msgstr "Patch first"
 msgid "epss.priority.severe-unlikely"
 msgstr "Severe but unlikely; schedule it"
 
+#. Last sentence of an exploit-likelihood tooltip: who published the score and for which day. EPSS and FIRST.org are names; don't translate them. The placeholder is a date.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.reading-source"
+msgstr "EPSS score from FIRST.org, {date}."
+
 #. Name of the second exploit-likelihood tier: an estimated chance of exploitation between 50% and 89% in the next 30 days. About likelihood only, not severity.
 #. js-lingui-explicit-id
 #: src/lib/epss.messages.ts
@@ -1518,12 +1524,6 @@ msgstr "Moderate likelihood (1-9%)."
 #: src/lib/epss.messages.ts
 msgid "epss.tier.moderate.range"
 msgstr "1-9%"
-
-#. Tooltip of an exploit-likelihood pill. The first placeholder is the tier name with its range, such as High, 50-89%; the second says what the tier means.
-#. js-lingui-explicit-id
-#: src/lib/epss.messages.ts
-msgid "epss.tier.tooltip"
-msgstr "{tier}. {meaning}"
 
 #. Name of the highest exploit-likelihood tier: a 90% or higher estimated chance of exploitation in the next 30 days. About likelihood only, not severity.
 #. js-lingui-explicit-id
