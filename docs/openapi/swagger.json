@@ -24962,6 +24962,23 @@
                 }
             }
         },
+        "AdvisoryCheckStatus": {
+            "type": "object",
+            "required": [
+                "enabled",
+                "first_pull"
+            ],
+            "properties": {
+                "enabled": {
+                    "description": "Enabled is whether advisory blocking is on for the tenant. While it is\noff, a stored verdict is not a check against the tenant's thresholds.",
+                    "type": "boolean"
+                },
+                "first_pull": {
+                    "description": "FirstPull is whether a version is also checked on its first pull,\nbefore it is cached; otherwise it is checked on the next periodic pass.",
+                    "type": "boolean"
+                }
+            }
+        },
         "AdvisoryDetail": {
             "type": "object",
             "required": [
@@ -25344,6 +25361,14 @@
                 "vulnerabilities"
             ],
             "properties": {
+                "advisory_check": {
+                    "description": "AdvisoryCheck is the tenant's advisory blocking policy. Omitted for a\ncaller without governance:read, like Reputation, and when the settings\ncannot be read.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/AdvisoryCheckStatus"
+                        }
+                    ]
+                },
                 "attestations": {
                     "$ref": "#/definitions/AttestationStatus"
                 },

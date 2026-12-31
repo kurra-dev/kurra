@@ -27,9 +27,6 @@ export type PackageBrowserMessages = {
   separator: string;
   backToResults: string;
   detailLabel: string;
-  accessedJustNow: string;
-  accessedAgo: (relative: string) => string;
-  accessedExact: (dateTime: string) => string;
 };
 
 export function usePackageBrowserMessages(): PackageBrowserMessages {
@@ -175,26 +172,6 @@ export function usePackageBrowserMessages(): PackageBrowserMessages {
         comment:
           "Accessible name of the region that shows the selected package.",
       }),
-      accessedJustNow: t({
-        id: "package-browser.accessed-just-now",
-        message: "Last accessed just now",
-        comment:
-          "In a result row: the package was last requested less than a minute ago.",
-      }),
-      accessedAgo: (relative) =>
-        t({
-          id: "package-browser.accessed-ago",
-          message: `Last accessed ${{ relative }}`,
-          comment:
-            "In a result row. The placeholder is a relative time such as 5 minutes ago.",
-        }),
-      accessedExact: (dateTime) =>
-        t({
-          id: "package-browser.accessed-exact",
-          message: `${{ dateTime }} UTC`,
-          comment:
-            "Tooltip on a relative time: the exact moment, written in UTC. The placeholder is a date and time.",
-        }),
     }),
     [t],
   );

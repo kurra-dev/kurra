@@ -54,10 +54,17 @@ export function DecisionPill({
   return <VerdictPill variant={variant} verdict="blocked" />;
 }
 
-/** A check that did not run or had nothing to decide. Neutral, not a verdict. */
-function SkippedPill() {
+/**
+ * A check that did not run or had nothing to decide. Neutral, not a verdict; `warn` adds a warning glyph when the row
+ * says what the skipped check would have looked at (known advisories), without changing the colour.
+ */
+function SkippedPill({ warn = false }: { warn?: boolean }) {
   const t = usePackageDetailMessages();
-  return <Badge>{t.skipped}</Badge>;
+  return (
+    <Badge leading={warn ? <Icon name="warning" size={12} /> : undefined}>
+      {t.skipped}
+    </Badge>
+  );
 }
 
 /** One signal of the trust ledger. Locked rows say which plan feature is missing, never hide it. */
@@ -318,7 +325,12 @@ function AdvisoryRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
   const t = usePackageDetailMessages();
   const epss = useEpssMessages();
   const kev = useKevMessages();
-  const matched = m.advisoryVerdict?.matched_advisory_ids ?? [];
+  // With blocking off a stored verdict was not checked against any threshold.
+  const off = a.advisory_check?.enabled === false;
+  const verdict = off ? undefined : m.advisoryVerdict;
+  const skipped = !verdict;
+  const known = a.vulnerabilities.advisories?.length ?? 0;
+  const matched = verdict?.matched_advisory_ids ?? [];
   const summary = summariseMatched(matched, a.vulnerabilities.advisories ?? []);
   const shownIds = summary.ids.slice(0, MATCHED_ADVISORIES_SHOWN);
   const hidden = summary.total - shownIds.length;
@@ -328,22 +340,45 @@ function AdvisoryRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
       name={t.aqName}
       kind={t.kindAutomatic}
       description={
-        m.advisoryVerdict?.decision === "allow"
-          ? t.aqClear
-          : summary.total > 0
-            ? t.aqMatchedDescription(summary.total)
-            : t.aqDescription
+        off
+          ? t.aqOff
+          : skipped && a.advisory_check
+            ? t.aqPending
+            : verdict?.decision === "allow"
+              ? t.aqClear
+              : summary.total > 0
+                ? t.aqMatchedDescription(summary.total)
+                : t.aqDescription
       }
       verdict={
-        m.advisoryVerdict ? (
-          <DecisionPill decision={m.advisoryVerdict.decision} />
+        verdict ? (
+          <DecisionPill decision={verdict.decision} />
         ) : (
-          <SkippedPill />
+          <SkippedPill warn={known > 0} />
         )
       }
       locked={m.entitled("advisory_block") ? undefined : t.lockedAdvisory}
       loading={m.entitlements.isLoading}
     >
+      {skipped && known > 0 ? (
+        <p
+          data-slot="advisory-known"
+          className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-fg-muted"
+        >
+          <span>{t.aqKnownAdvisories(known)}</span>
+          <Link
+            href="#advisories-panel"
+            onClick={(e) => {
+              e.preventDefault();
+              document
+                .getElementById("advisories-panel")
+                ?.scrollIntoView({ block: "start" });
+            }}
+          >
+            {t.aqSeeAdvisories}
+          </Link>
+        </p>
+      ) : null}
       {a.governance.source === "manual" ? (
         <p className="m-0 text-small text-fg-muted">{t.aqOverridden}</p>
       ) : null}
@@ -390,18 +425,18 @@ function AdvisoryRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
           ) : null}
         </p>
       ) : null}
-      <p className="m-0 text-small text-fg-muted">
-        {m.advisoryVerdict ? (
+      {verdict ? (
+        <p className="m-0 text-small text-fg-muted">
           <Trans
             id="package-detail.trust.aq-evaluated"
             comment="Says when the advisory check last ran for this version. The placeholder is a relative time, for example 5 minutes ago."
           >
-            Last evaluated <Time iso={m.advisoryVerdict.evaluated_at} />.
+            Last evaluated <Time iso={verdict.evaluated_at} />.
           </Trans>
-        ) : (
-          t.aqNotEvaluated
-        )}
-      </p>
+        </p>
+      ) : a.advisory_check ? null : (
+        <p className="m-0 text-small text-fg-muted">{t.aqNotEvaluated}</p>
+      )}
     </LedgerRow>
   );
 }
@@ -701,6 +736,8 @@ function RegistrySignatureRow({
             ? t.atPolicyOff
             : t.rsPolicyOff
           : undefined;
+  // A verified check is one sentence; the policy explains only a check that did not pass or that blocks.
+  const showPolicy = rs.state !== "verified" || rs.blocked;
   // Only a caller who can read the plan sees it lock; the policy itself needs governance:read.
   const locked =
     !hosted && !m.entitlements.isLoading && !m.entitled("registry_signatures");
@@ -714,7 +751,7 @@ function RegistrySignatureRow({
       id={id}
       name={words.name}
       description={
-        policyLine ? (
+        policyLine && showPolicy ? (
           <>
             {description} {policyLine}
           </>
@@ -727,8 +764,9 @@ function RegistrySignatureRow({
       {reasonLine ? (
         <p className="m-0 text-small text-fg-muted">{reasonLine}</p>
       ) : null}
-      {rs.state === "verified" && rs.key_id && words.key ? (
-        hosted && registryId && m.canAdminRegistries ? (
+      {/* A mirror's signing key means nothing to a reader; a hosted registry's is one of the tenant's own. */}
+      {hosted && rs.state === "verified" && rs.key_id && words.key ? (
+        registryId && m.canAdminRegistries ? (
           <VerifyingKey
             m={m}
             rs={rs}
@@ -742,16 +780,6 @@ function RegistrySignatureRow({
             </DescriptionListItem>
           </DescriptionList>
         )
-      ) : null}
-      {rs.verified_at ? (
-        <p className="m-0 text-small text-fg-muted">
-          <Trans
-            id="package-detail.trust.rs-verified-at"
-            comment="Says when a version was last checked against what its upstream publishes. The placeholder is a relative time, for example 5 minutes ago."
-          >
-            Last checked <Time iso={rs.verified_at} />.
-          </Trans>
-        </p>
       ) : null}
       {rs.policy_reason && (rs.blocked || rs.policy === "warn") ? (
         <p className="m-0 text-small text-fg-muted">{rs.policy_reason}</p>

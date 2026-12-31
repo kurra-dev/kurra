@@ -286,3 +286,92 @@ describe("Trust with a few matching advisories", () => {
     expect(within(row).queryByRole("link")).toBeNull();
   });
 });
+
+describe("a skipped advisory check", () => {
+  function renderSkipped(opts: {
+    list: AdvisoryDetail[];
+    check?: ArtifactDetail["advisory_check"];
+    verdict?: boolean;
+  }) {
+    const a: ArtifactDetail = {
+      ...artifact(opts.list, []),
+      governance: { decision: "allow" },
+      advisory_check: opts.check,
+    };
+    const m = {
+      ecosystem: "npm",
+      isNpm: true,
+      hasPublishedProvenance: false,
+      advisoryVerdict: opts.verdict
+        ? {
+            decision: "allow",
+            ecosystem: "npm",
+            name: "lodash",
+            version: "4.17.21",
+            evaluated_at: NOW,
+            matched_advisory_ids: [],
+            reasons: [],
+          }
+        : undefined,
+      entitled: () => true,
+      entitlements: { isLoading: false, data: { advisory_block: true } },
+    } as unknown as PackageDetailModel;
+    return renderWithProviders(<TrustSection m={m} artifact={a} />);
+  }
+  const warning = (row: HTMLElement) =>
+    within(row).getByText("Skipped").parentElement!.querySelector("svg");
+
+  it("says blocking is off and ignores the verdict stored while it was", async () => {
+    renderSkipped({
+      list: advisories(6),
+      check: { enabled: false, first_pull: false },
+      verdict: true,
+    });
+    const row = await waitForRow("advisory-panel");
+    expect(
+      within(row).getByText(
+        "Advisory blocking is off for this tenant, so Kurra doesn't check versions against severity thresholds.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(row).queryByText(/No advisory for this version/)).toBeNull();
+    expect(within(row).queryByText(/Last evaluated/)).toBeNull();
+    expect(
+      within(row).getByText("6 known advisories affect this version."),
+    ).toBeInTheDocument();
+    expect(
+      within(row).getByRole("link", { name: "See Advisories" }),
+    ).toHaveAttribute("href", "#advisories-panel");
+    expect(warning(row)).not.toBeNull();
+  });
+
+  it("says a version cached since the last pass has not been checked yet", async () => {
+    renderSkipped({
+      list: advisories(1),
+      check: { enabled: true, first_pull: false },
+    });
+    const row = await waitForRow("advisory-panel");
+    expect(
+      within(row).getByText(/^Not checked yet\. Kurra checks cached versions/),
+    ).toBeInTheDocument();
+    expect(
+      within(row).getByText("1 known advisory affects this version."),
+    ).toBeInTheDocument();
+    expect(within(row).queryByText(/hasn't evaluated/)).toBeNull();
+  });
+
+  it("falls back to the general sentence when the server doesn't say why", async () => {
+    renderSkipped({ list: advisories(2) });
+    const row = await waitForRow("advisory-panel");
+    expect(
+      within(row).getByText("Kurra hasn't evaluated this exact version yet."),
+    ).toBeInTheDocument();
+    expect(warning(row)).not.toBeNull();
+  });
+
+  it("has no warning when no advisory is known", async () => {
+    renderSkipped({ list: [], check: { enabled: false, first_pull: false } });
+    const row = await waitForRow("advisory-panel");
+    expect(warning(row)).toBeNull();
+    expect(within(row).queryByText(/known advisor/)).toBeNull();
+  });
+});

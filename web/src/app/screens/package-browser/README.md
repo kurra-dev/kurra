@@ -102,7 +102,7 @@ page `h1` (the page has a visually hidden "Search" one); start at `h2`.
 ## Backend needed for rows that show risk
 
 `GET /tenants/{id}/artifacts` returns one `PackageSummary` per (ecosystem, name): `ecosystem`, `name`,
-`version_count`, `last_accessed_at`, `download_count` (the summed cache-hit count, so not a client pull count, and
+`version_count`, `last_accessed_at` (left unused: rows show the version count only), `download_count` (the summed cache-hit count, so not a client pull count, and
 left unused). It has no decision, no vulnerability or advisory count and no upstream/source registry, and the only
 places those exist are per-artifact (`ArtifactDetail`: `vulnerabilities`, `governance`). Showing them on rows would
 need N requests, which we do not do. Needed on `PackageSummary` (internal/api/artifacts.go, from the catalog

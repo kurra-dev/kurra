@@ -52,6 +52,18 @@ describe("AdvisoriesTable column widths", () => {
     expect(tracks).not.toContain("1fr");
     expect(tracks.match(/fr\b/g)).toHaveLength(1);
   });
+
+  it("orders the columns ID, Severity, Advisory, Exploit signals", () => {
+    renderWithProviders(<AdvisoriesTable advisories={list} />);
+    expect(
+      screen.getAllByRole("columnheader").map((h) => h.textContent?.trim()),
+    ).toEqual([
+      expect.stringMatching(/^ID/),
+      expect.stringMatching(/^Severity/),
+      expect.stringMatching(/^Advisory/),
+      expect.stringMatching(/^Exploit signals/),
+    ]);
+  });
 });
 
 describe("AdvisoriesTable exploit likelihood", () => {

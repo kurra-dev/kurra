@@ -33,30 +33,8 @@ const titles = () =>
   screen.getAllByText(/^Advisory \d+$/).map((el) => el.textContent);
 
 describe("VulnerabilitiesSection sources", () => {
-  const recent = new Date().toISOString();
-
-  it("credits FIRST and dates the advisory data under the table", async () => {
-    renderWithProviders(
-      <VulnerabilitiesSection
-        vulnerabilities={{
-          ...status(2),
-          epss_as_of: recent.slice(0, 10),
-          epss_synced_at: recent,
-          osv_checked_at: recent,
-        }}
-      />,
-    );
-    const footer = (await screen.findByText(/EPSS scores from/)).closest(
-      "[data-slot=epss-footer]",
-    )!;
-    expect(
-      within(footer as HTMLElement).getByRole("link", { name: /FIRST\.org/ }),
-    ).toHaveAttribute("href", "https://www.first.org/epss");
-    expect(footer).toHaveTextContent("Advisory data as of");
-    expect(footer).not.toHaveTextContent("Data may be out of date.");
-  });
-
-  it("warns when the scores or the advisory data are older than three days", async () => {
+  it("shows no source or freshness line, even with every date", async () => {
+    const recent = new Date().toISOString();
     renderWithProviders(
       <VulnerabilitiesSection
         vulnerabilities={{
@@ -64,18 +42,18 @@ describe("VulnerabilitiesSection sources", () => {
           epss_as_of: recent.slice(0, 10),
           epss_synced_at: recent,
           osv_checked_at: "2020-01-01T00:00:00Z",
+          kev_as_of: recent.slice(0, 10),
+          kev_synced_at: recent,
         }}
       />,
     );
-    expect(
-      await screen.findByText("Data may be out of date."),
-    ).toBeInTheDocument();
-  });
-
-  it("shows no source line without any date", async () => {
-    renderWithProviders(<VulnerabilitiesSection vulnerabilities={status(2)} />);
     await screen.findByText("Advisory 1");
     expect(document.querySelector("[data-slot=epss-footer]")).toBeNull();
+    expect(
+      screen.queryByText(
+        /EPSS scores from|Advisory data as of|KEV catalog from|out of date/,
+      ),
+    ).toBeNull();
   });
 });
 
@@ -187,7 +165,6 @@ describe("VulnerabilitiesSection paging", () => {
 });
 
 describe("VulnerabilitiesSection known exploited", () => {
-  const recent = new Date().toISOString();
   const kevEntry = (cve: string) => ({
     cve,
     vulnerability_name: "JQuery Cross-Site Scripting (XSS) Vulnerability",
@@ -226,27 +203,6 @@ describe("VulnerabilitiesSection known exploited", () => {
     await screen.findByText("Advisory 1");
     expect(document.querySelector("[data-slot=kev-entries]")).toBeNull();
   });
-
-  it("credits CISA in the source line when the catalogue date is known", async () => {
-    renderWithProviders(
-      <VulnerabilitiesSection
-        vulnerabilities={{
-          ...withKev(),
-          kev_as_of: recent.slice(0, 10),
-          kev_synced_at: recent,
-        }}
-      />,
-    );
-    const footer = (await screen.findByText(/KEV catalog from/)).closest(
-      "[data-slot=epss-footer]",
-    )!;
-    expect(
-      within(footer as HTMLElement).getByRole("link", { name: /^CISA/ }),
-    ).toHaveAttribute(
-      "href",
-      "https://www.cisa.gov/known-exploited-vulnerabilities-catalog",
-    );
-  });
 });
 
 describe("VulnerabilitiesSection severity breakdown", () => {
@@ -258,6 +214,16 @@ describe("VulnerabilitiesSection severity breakdown", () => {
     });
     return v; // 3 critical (1, 5, 9), 6 high, 3 low
   }
+
+  it("puts the severity control in the panel heading, with no last-checked time", async () => {
+    renderWithProviders(<VulnerabilitiesSection vulnerabilities={mixed()} />);
+    await screen.findByText("Advisory 1");
+    const control = screen.getByRole("radiogroup", {
+      name: "Show advisories by severity",
+    });
+    expect(control.closest("[data-slot=panel-header]")).not.toBeNull();
+    expect(screen.queryByText(/Last checked/)).toBeNull();
+  });
 
   it("counts each severity in the heading, most severe first, and filters the table by one", async () => {
     const { user } = renderWithProviders(

@@ -60,6 +60,18 @@ export interface components {
         AddUpstreamAllowlistEntryRequest: {
             cidr: string;
         };
+        AdvisoryCheckStatus: {
+            /**
+             * @description Enabled is whether advisory blocking is on for the tenant. While it is
+             *     off, a stored verdict is not a check against the tenant's thresholds.
+             */
+            enabled: boolean;
+            /**
+             * @description FirstPull is whether a version is also checked on its first pull,
+             *     before it is cached; otherwise it is checked on the next periodic pass.
+             */
+            first_pull: boolean;
+        };
         AdvisoryDetail: {
             /**
              * @description Component is the component the package bundles that the advisory is
@@ -225,6 +237,12 @@ export interface components {
             warnings?: string[];
         };
         ArtifactDetail: {
+            /**
+             * @description AdvisoryCheck is the tenant's advisory blocking policy. Omitted for a
+             *     caller without governance:read, like Reputation, and when the settings
+             *     cannot be read.
+             */
+            advisory_check?: components["schemas"]["AdvisoryCheckStatus"];
             attestations: components["schemas"]["AttestationStatus"];
             cached_at: string;
             checksums: components["schemas"]["Checksums"];

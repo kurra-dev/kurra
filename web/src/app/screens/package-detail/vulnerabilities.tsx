@@ -25,7 +25,6 @@ import type {
   SigningKey,
   VulnerabilityStatus,
 } from "../../lib/types-package-detail";
-import { EpssFooter } from "../../lib/epss-footer";
 import { AdvisoriesTable } from "./advisories-table";
 import { LAYER_EVENT, type LayerFilter } from "./advisory-reveal";
 import {
@@ -155,45 +154,37 @@ function AdvisoriesPanel({
       id="advisories-panel"
       flush
       actions={
-        <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-small text-fg-muted">
-          {fixable ? (
-            <span data-slot="advisories-fixable">
-              {t.advisoriesFixable(fixable.fixable, fixable.packages)}
-            </span>
-          ) : null}
-          <span>
-            <Trans
-              id="package-detail.advisories.last-checked"
-              comment="Says when advisories were last checked for this version. The placeholder is a relative time, for example 5 minutes ago."
-            >
-              Last checked <Time iso={v.checked_at} />.
-            </Trans>
+        fixable || levels.length > 1 ? (
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-small text-fg-muted">
+            {fixable ? (
+              <span data-slot="advisories-fixable">
+                {t.advisoriesFixable(fixable.fixable, fixable.packages)}
+              </span>
+            ) : null}
+            {levels.length > 1 ? (
+              <SegmentedControl
+                aria-label={t.advisoriesBySeverity}
+                options={options}
+                value={level ?? "all"}
+                onValueChange={(next) =>
+                  setLevel(next === "all" ? undefined : (next as SeverityLevel))
+                }
+              />
+            ) : null}
           </span>
-        </span>
+        ) : undefined
       }
     >
       {v.image?.state === "stale" ? <ImageStaleNote /> : null}
-      {levels.length > 1 || layer ? (
+      {layer ? (
         <div className="flex flex-wrap items-center gap-2 border-b border-border-default px-4 py-2">
-          {levels.length > 1 ? (
-            <SegmentedControl
-              aria-label={t.advisoriesBySeverity}
-              options={options}
-              value={level ?? "all"}
-              onValueChange={(next) =>
-                setLevel(next === "all" ? undefined : (next as SeverityLevel))
-              }
+          <TagList aria-label={t.advisoriesFilters}>
+            <Tag
+              variant="filter"
+              label={t.advisoriesLayerFilter(layer.step)}
+              onRemove={() => setLayer(undefined)}
             />
-          ) : null}
-          {layer ? (
-            <TagList aria-label={t.advisoriesFilters}>
-              <Tag
-                variant="filter"
-                label={t.advisoriesLayerFilter(layer.step)}
-                onRemove={() => setLayer(undefined)}
-              />
-            </TagList>
-          ) : null}
+          </TagList>
         </div>
       ) : null}
       <AdvisoriesTable
@@ -205,14 +196,6 @@ function AdvisoriesPanel({
       />
       {v.image ? <ImageNotChecked image={v.image} /> : null}
       <KevEntries advisories={advisories} />
-      <EpssFooter
-        epssAsOf={v.epss_as_of}
-        epssSyncedAt={v.epss_synced_at}
-        osvCheckedAt={v.osv_checked_at}
-        kevAsOf={v.kev_as_of}
-        kevSyncedAt={v.kev_synced_at}
-        className="border-t border-border-default px-4 py-2"
-      />
     </Section>
   );
 }

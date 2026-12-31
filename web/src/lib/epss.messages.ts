@@ -197,15 +197,6 @@ export function useEpssMessages() {
       });
     };
 
-    /** The tooltip text: name and range, then what the tier means. */
-    const tierTooltip = (tier: EpssTier): string =>
-      t({
-        id: "epss.tier.tooltip",
-        message: `${{ tier: tierWithRange(tier) }}. ${{ meaning: tierCopy(tier).meaning }}`,
-        comment:
-          "Tooltip of an exploit-likelihood pill. The first placeholder is the tier name with its range, such as High, 50-89%; the second says what the tier means.",
-      });
-
     const narrative = (e: EpssReading): string => {
       const chance = t({
         id: "epss.narrative.chance",
@@ -237,6 +228,21 @@ export function useEpssMessages() {
                   "Second sentence of an exploit-likelihood reading. The placeholder is the share of tracked vulnerabilities with a lower or equal score, for example 98%.",
               });
       return `${chance} ${rank}`;
+    };
+
+    /** The pill's tooltip: this CVE's own reading, then whose score it is and for which day. */
+    const readingTooltip = (e: EpssReading): string => {
+      const day = format.dateTime(new Date(`${e.score_date}T00:00:00Z`), {
+        dateStyle: "medium",
+        timeZone: "UTC",
+      });
+      const source = t({
+        id: "epss.reading-source",
+        message: `EPSS score from FIRST.org, ${{ date: day }}.`,
+        comment:
+          "Last sentence of an exploit-likelihood tooltip: who published the score and for which day. EPSS and FIRST.org are names; don't translate them. The placeholder is a date.",
+      });
+      return `${narrative(e)} ${source}`;
     };
 
     const priority = (key: PatchPriority): string => {
@@ -276,7 +282,7 @@ export function useEpssMessages() {
       percent,
       tierCopy,
       tierWithRange,
-      tierTooltip,
+      readingTooltip,
       narrative,
       priority,
       columnHeader: t({

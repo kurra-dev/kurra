@@ -8,7 +8,6 @@ import { rowId } from "./browser-state";
 import { ecosystemLabel } from "./ecosystem-map";
 import { EcosystemGlyphTile } from "./ecosystems";
 import { usePackageBrowserMessages } from "./package-browser.messages";
-import { RelativeTime } from "./relative-time";
 
 export interface ResultsListProps {
   results: readonly PackageSummary[];
@@ -111,8 +110,7 @@ export function ResultsList({
                   {t.hostedRow} {t.separator}{" "}
                 </>
               ) : null}
-              {t.versionCount(p.version_count)} {t.separator}{" "}
-              <RelativeTime iso={p.last_accessed_at} />
+              {t.versionCount(p.version_count)}
             </>
           }
           onSelect={() => onSelect(p)}

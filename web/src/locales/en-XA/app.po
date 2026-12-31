@@ -12173,24 +12173,6 @@ msgstr ""
 msgid "org-settings.unsaved-changes"
 msgstr ""
 
-#. In a result row. The placeholder is a relative time such as 5 minutes ago.
-#. js-lingui-explicit-id
-#: src/app/screens/package-browser/package-browser.messages.ts
-msgid "package-browser.accessed-ago"
-msgstr ""
-
-#. Tooltip on a relative time: the exact moment, written in UTC. The placeholder is a date and time.
-#. js-lingui-explicit-id
-#: src/app/screens/package-browser/package-browser.messages.ts
-msgid "package-browser.accessed-exact"
-msgstr ""
-
-#. In a result row: the package was last requested less than a minute ago.
-#. js-lingui-explicit-id
-#: src/app/screens/package-browser/package-browser.messages.ts
-msgid "package-browser.accessed-just-now"
-msgstr ""
-
 #. Shown after the last page of results has loaded.
 #. js-lingui-explicit-id
 #: src/app/screens/package-browser/package-browser.messages.ts
@@ -12399,12 +12381,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.advisories.image-package-fixed"
-msgstr ""
-
-#. Says when advisories were last checked for this version. The placeholder is a relative time, for example 5 minutes ago.
-#. js-lingui-explicit-id
-#: src/app/screens/package-detail/vulnerabilities.tsx
-msgid "package-detail.advisories.last-checked"
 msgstr ""
 
 #. Removable filter in a container image's advisories panel: only the advisories that affect a package in the layer one step of the Layers table made are shown. The number is the step's position.
@@ -14201,6 +14177,12 @@ msgstr ""
 msgid "package-detail.trust.aq-evaluated"
 msgstr ""
 
+#. Shown on the advisory check row when the check was skipped but the version has advisories, so a skipped check doesn't read as safe. A link to the Advisories panel follows.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.aq-known-advisories"
+msgstr ""
+
 #. Description of the advisory check row when advisories matched, in place of the general description. The number is how many advisories matched. Tenant is a business unit within an organization.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
@@ -14225,16 +14207,34 @@ msgstr ""
 msgid "package-detail.trust.aq-name"
 msgstr ""
 
-#. Shown when the advisory check has no result for this version.
+#. Shown when the advisory check has no result for this version and the page can't tell why.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.aq-not-evaluated"
+msgstr ""
+
+#. Shown on the advisory check row when the tenant's policy turns advisory blocking off. Tenant is a business unit within an organization.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.aq-off"
 msgstr ""
 
 #. Shown on the advisory check row when a person's decision takes priority.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.aq-overridden"
+msgstr ""
+
+#. Shown on the advisory check row when advisory blocking is on but this version has no result yet.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.aq-pending"
+msgstr ""
+
+#. Link after the known advisory count. It goes to the Advisories panel of the same page.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.aq-see-advisories"
 msgstr ""
 
 #. Badge: the publisher attached no attestation to the file.
@@ -14817,12 +14817,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.rs-verified"
-msgstr ""
-
-#. Says when a version was last checked against what its upstream publishes. The placeholder is a relative time, for example 5 minutes ago.
-#. js-lingui-explicit-id
-#: src/app/screens/package-detail/trust.tsx
-msgid "package-detail.trust.rs-verified-at"
 msgstr ""
 
 #. Pill on a Trust check that did not run or had nothing to decide, for example no policy is set. Not a pass or a fail.

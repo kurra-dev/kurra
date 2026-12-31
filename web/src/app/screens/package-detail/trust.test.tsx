@@ -592,7 +592,7 @@ describe("build provenance row", () => {
 });
 
 describe("registry signature row", () => {
-  it("verified: says so, names the key and when it was checked", async () => {
+  it("verified: one sentence, with no signing key or last-checked time", async () => {
     trustWithPlan(
       detail({
         registry_signature: {
@@ -611,8 +611,9 @@ describe("registry signature row", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.getByText("Allowed")).toBeInTheDocument();
-    expect(screen.getByText("SHA256:DhQ8wR5")).toBeInTheDocument();
-    expect(screen.getByText(/Last checked/)).toBeInTheDocument();
+    expect(screen.queryByText("SHA256:DhQ8wR5")).toBeNull();
+    expect(screen.queryByText("Signing key")).toBeNull();
+    expect(screen.queryByText(/Last checked/)).toBeNull();
   });
 
   it("hosted file: worded as checked at publish, with the key, and no plan lock", async () => {
@@ -863,6 +864,23 @@ describe("registry signature row", () => {
     it("the policy continues the same sentence instead of standing on its own line", async () => {
       trustWithPlan(
         goDetail({
+          state: "invalid",
+          policy: "off",
+          blocked: false,
+        }),
+        true,
+      );
+      expect(
+        await screen.findByText(
+          "Doesn't match the public checksum database. Upstream verification is checked but not required by your organization or tenant policy.",
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/^Policy:/)).toBeNull();
+    });
+
+    it("a verified version is one sentence, without the policy", async () => {
+      trustWithPlan(
+        goDetail({
           state: "verified",
           key_id: "sum.golang.org",
           policy: "off",
@@ -871,11 +889,9 @@ describe("registry signature row", () => {
         true,
       );
       expect(
-        await screen.findByText(
-          "Matches the public checksum database. Upstream verification is checked but not required by your organization or tenant policy.",
-        ),
+        await screen.findByText("Matches the public checksum database."),
       ).toBeInTheDocument();
-      expect(screen.queryByText(/^Policy:/)).toBeNull();
+      expect(screen.queryByText(/checked but not required/)).toBeNull();
     });
 
     it("a hash that differs is a mismatch with a plain warning, not a missing signature", async () => {
@@ -973,16 +989,13 @@ describe("registry signature row", () => {
         detail({
           ecosystem: "npm",
           registry_signature: {
-            state: "verified",
-            key_id: "SHA256:npm",
+            state: "invalid",
             policy: "require",
             blocked: false,
           },
           upstream_attestation: {
             scheme: "attestation",
-            state: "verified",
-            key_id:
-              "https://github.com/sigstore/sigstore-js/.github/workflows/release.yml@refs/heads/main",
+            state: "unsigned",
             policy: "warn",
             blocked: false,
           },
