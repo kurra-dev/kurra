@@ -292,6 +292,18 @@ func TestNPMDetail_ResolvesGHSAThroughTheOSVStore(t *testing.T) {
 		}
 	})
 
+	t.Run("a sync turned off after its import still resolves", func(t *testing.T) {
+		off := syncedState()
+		off.Enabled = false
+		osvStore := &countingOSV{fakeOSVStore: &fakeOSVStore{
+			syncStates: map[string]osv.SyncState{"npm": off}, aliases: aliases,
+		}}
+		got := vulnerabilitiesForDetail(ctx, Deps{Advisory: resolver, OSV: osvStore, EPSS: newFakeEPSS(scores)}, "npm", "left-pad", "1.0.0", "")
+		if e := got.Advisories[0].EPSS; e == nil || e.CVE != "CVE-2026-1111" {
+			t.Errorf("epss = %+v, want the score of the imported alias", e)
+		}
+	})
+
 	t.Run("a CVE found locally skips the alias lookup", func(t *testing.T) {
 		withCVE := advisory.NewResolver(&getStore{entry: advisory.Entry{
 			Advisories: json.RawMessage(`[{"id":9,"title":"x","url":"https://github.com/advisories/GHSA-aaaa-bbbb-cccc","severity":"high","aliases":["CVE-2026-1111"]}]`),

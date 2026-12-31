@@ -32,13 +32,10 @@ configFile:
     # sign-in, which a headless cluster does not have.
     allow_private_upstreams: true
   # The first OSV sync is about 1.3 GB; the stack should come up in minutes.
+  # The EPSS and KEV feeds are a few MB and stay on.
   advisories:
     osv:
       sync_enabled: false
-    epss:
-      enabled: false
-    kev:
-      enabled: false
 resources:
   requests:
     cpu: 100m

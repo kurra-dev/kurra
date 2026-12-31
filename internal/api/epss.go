@@ -53,8 +53,9 @@ type cveSubject struct {
 
 // osvSyncInfo is what one request learns about an OSV ecosystem's sync.
 type osvSyncInfo struct {
-	// Complete is true once a full import has finished on an enabled ecosystem.
-	Complete bool
+	// Imported is true once a full import has finished. Turning the sync off
+	// keeps the records, so a disabled ecosystem stays imported.
+	Imported bool
 	// CheckedAt is the newest of the last check, delta and full sync.
 	CheckedAt time.Time
 }
@@ -69,7 +70,7 @@ func newOSVSyncs(deps Deps) *osvSyncs {
 	return &osvSyncs{store: deps.OSV, byEco: map[string]osvSyncInfo{}}
 }
 
-// family reads one OSV ecosystem's state. A failed read counts as incomplete.
+// family reads one OSV ecosystem's state. A failed read counts as not imported.
 func (s *osvSyncs) family(ctx context.Context, osvEcosystem string) osvSyncInfo {
 	if info, ok := s.byEco[osvEcosystem]; ok {
 		return info
@@ -80,7 +81,7 @@ func (s *osvSyncs) family(ctx context.Context, osvEcosystem string) osvSyncInfo 
 	case err != nil:
 		slog.WarnContext(ctx, "osv sync state lookup failed", "ecosystem", osvEcosystem, "err", err)
 	case found:
-		info.Complete = state.Enabled && !state.LastFullSyncAt.IsZero()
+		info.Imported = !state.LastFullSyncAt.IsZero()
 		for _, t := range []time.Time{state.LastCheckedAt, state.LastDeltaSyncAt, state.LastFullSyncAt} {
 			if t.After(info.CheckedAt) {
 				info.CheckedAt = t
@@ -101,14 +102,14 @@ func osvFamilies(ecosystem, release string) []string {
 	return osv.OSVFamilies(ecosystem)
 }
 
-// complete reports whether any of the ecosystem's OSV families has finished its
+// imported reports whether any of the ecosystem's OSV families has finished its
 // first full import.
-func (s *osvSyncs) complete(ctx context.Context, ecosystem, release string) bool {
+func (s *osvSyncs) imported(ctx context.Context, ecosystem, release string) bool {
 	if s.store == nil {
 		return false
 	}
 	for _, f := range osvFamilies(ecosystem, release) {
-		if s.family(ctx, f).Complete {
+		if s.family(ctx, f).Imported {
 			return true
 		}
 	}
@@ -142,16 +143,16 @@ type osvScope struct{ ecosystem, release string }
 // however many subjects there are.
 //
 // A CVE found among a subject's own ids is used as is. Only a subject with no
-// CVE at all is resolved through the OSV store (GHSA to CVE), and only when its
-// ecosystem's OSV sync has completed, so an empty store never reads as
-// "no CVE".
+// CVE at all is resolved through the OSV store (GHSA to CVE), and only once its
+// ecosystem's first OSV import has finished, whether or not the sync is still
+// on, so an empty store never reads as "no CVE".
 func resolveCVEs(ctx context.Context, deps Deps, syncs *osvSyncs, subjects []cveSubject) [][]string {
 	cves := make([][]string, len(subjects))
 	var unresolved []string
 	needAlias := make([]bool, len(subjects))
 	for i, s := range subjects {
 		cves[i] = cveid.IDs("", s.IDs)
-		if len(cves[i]) == 0 && deps.OSV != nil && syncs.complete(ctx, s.Ecosystem, "") {
+		if len(cves[i]) == 0 && deps.OSV != nil && syncs.imported(ctx, s.Ecosystem, "") {
 			needAlias[i] = true
 			unresolved = append(unresolved, s.IDs...)
 		}
