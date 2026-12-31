@@ -584,7 +584,7 @@ available here.
 
 ## Minimum release age
 
-An Enterprise organization or tenant can require that a version has been published for a number of days before kurra serves it.
+A version must have been published for a number of days before kurra serves it: 7 unless the organization or tenant sets another number, or 0 for none.
 For PyPI, kurra judges each file of the project index, in both its JSON and HTML forms, by its own `upload-time` (PEP 700). A
 file that is too new stays listed, marked yanked with a message that names the policy and the age it requires. `pip` and `uv`
 skip a yanked file for a range, so they resolve to the newest version whose files are old enough, and print the reason when an

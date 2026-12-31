@@ -1,12 +1,11 @@
 # Minimum release age
 
-An organization or tenant can require that a package version has been published for a number of days before kurra will serve it. A
+kurra serves a package version only once it has been published for a number of days, 7 unless an organization or tenant sets another number. A
 version that is too new stays in what package managers list, and a request for it is refused until it clears, with a message that
 names the policy and the age it requires. This blunts the window in which a freshly published malicious or broken release can reach
 a build.
 
-It is an **Enterprise** feature (the `minimum_age` entitlement). In a build or organization without it the settings below have no
-effect.
+It is on in every edition: with nothing set, a version must be **7 days** old. Set `min_age_days` to `0` to turn it off.
 
 ## Settings
 
@@ -14,21 +13,24 @@ Set under **Compliance → Policies** (organization level and tenant level), or 
 
 | Key                           | Value                                      | Meaning                                                                                              |
 | ----------------------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| `min_age_days`                | number of days, `0` or absent for none     | A version must have been published at least this long.                                               |
+| `min_age_days`                | number of days; `7` when absent, `0` for none | A version must have been published at least this long.                                            |
 | `min_age_overrides`           | `{ "<ecosystem>": days }`                  | A longer minimum for one ecosystem. The effective value is the larger of this and `min_age_days`.    |
 | `min_age_unknown_action`      | `block` (default) or `allow`               | What to do with a version whose publish time the upstream does not state.                            |
-| `min_age_security_fix_bypass` | `off` (default) or `auto`                  | With `auto`, a version that an advisory names as its fix skips the age check. See below.             |
-| `min_age_first_seen`          | `enforce` (default) or `off`               | Organization only. Whether a version whose publish time the publisher states is also held for the age after this registry first saw it. See [Publish times a publisher states](#publish-times-a-publisher-states). |
+| `min_age_security_fix_bypass` | `auto` (default) or `off`                  | With `auto`, a version that an advisory names as its fix skips the age check. See below.             |
+| `min_age_first_seen`          | `off` (default) or `enforce`               | Organization only. Whether a version whose publish time the publisher states is also held for the age after this registry first saw it. See [Publish times a publisher states](#publish-times-a-publisher-states). |
 
 ### How organization and tenant settings combine
 
 The organization sets a **floor**; a tenant may match it or be stricter, never looser.
 
-- Days: the larger of the organization's and the tenant's value wins. An ecosystem override only ever tightens the base.
+- Days: the larger of the organization's and the tenant's value wins. An ecosystem override only ever tightens the base. The
+  7-day default is not a floor: a tenant can lower it or set `0`, unless the organization sets a number itself. An organization
+  that sets `0` turns the default off for tenants that set nothing.
 - Unknown age: `block` on either side wins.
 - Security-fix bypass: `off` on either side wins.
-- An organization that requires an age, for every ecosystem or for one, and leaves either of those two unset holds its tenants to
-  the default (`block`, `off`). To let tenants choose, the organization sets `allow` or `auto` itself.
+- An organization that requires an age, for every ecosystem or for one, and leaves the unknown age unset holds its tenants to
+  `block`. To let tenants choose, the organization sets `allow` itself. The bypass has no such rule: it is `auto` unless the
+  organization or the tenant sets `off`.
 - `min_age_first_seen` is not merged: only the organization can set it, a tenant write that includes it is rejected with a 422, and
   a value stored on a tenant is ignored. Changing it is recorded in the audit trail with its value.
 
@@ -95,6 +97,9 @@ The package detail screen shows a waived version as allowed, with the reason.
 | apk       | `t:` (build time) of the package in `APKINDEX`            | the package's builder, so also counted from first seen | not marked; refused at download   |
 | rpm       | `file` time of the package in `primary.xml` (its `build` time when there is no file time) | the repository | not marked; refused at download |
 
+"Also counted from first seen" applies when the organization sets `min_age_first_seen` to `enforce`; see
+[Publish times a publisher states](#publish-times-a-publisher-states).
+
 Not covered:
 
 - **Docker and other OCI images, and Helm charts kept in an OCI registry.** The distribution API states no push time. The `created`
@@ -111,8 +116,9 @@ For npm, PyPI, Cargo, RubyGems, NuGet and Terraform the registry assigns the tim
 choose it. For Go, apk, Helm and Composer the time is stated by the publisher or builder (a commit date, a build time, an index
 field), and a publisher can set it years in the past to make a brand new version look old.
 
-For those four ecosystems kurra also records when **this registry first saw each version**, and counts the minimum age from the
-later of the two times:
+For those four ecosystems kurra also records when **this registry first saw each version**. With the organization's
+`min_age_first_seen` set to `enforce`, it counts the minimum age from the later of the two times. It is `off` by default, so the
+upstream's time alone decides until an organization turns it on; the times are recorded either way. With `enforce`:
 
 - A version seen for the first time is refused for the full minimum age, however old the upstream says it is. The refusal is the
   same `451` as any other, with the reason "first seen here 2 hours ago (the upstream states 400 days ago, which this ecosystem lets a
@@ -142,11 +148,11 @@ minimum-age period, including ones already in use. Two things limit that:
 - A version the registry cached before the policy recorded it counts from when it was first cached (the cache catalog is
   consulted for a version that would otherwise be held). Versions whose cached copies were since deleted lose this, and are held
   once.
-- **Observe first.** Set the organization's `min_age_first_seen` to `off`: first-seen times are still recorded but the upstream's
-  time alone decides. Wait for the minimum age, then set it to `enforce` (or unset it). Versions pulled during the wait are then
+- **Observe first.** Leave the organization's `min_age_first_seen` at `off`, the default: first-seen times are still recorded but
+  the upstream's time alone decides. Wait for the minimum age, then set it to `enforce`. Versions pulled during the wait are then
   already old enough.
 
-Even so, on a fresh mirror every new-to-you version of a Go module, an Alpine package, a chart or a Composer package waits one
+With `enforce`, on a fresh mirror every new-to-you version of a Go module, an Alpine package, a chart or a Composer package waits one
 minimum age on its first use. There is no grace period: any grace shorter than the minimum age is a window for the attack.
 
 ### Not covered by this
@@ -183,23 +189,23 @@ are stored, so an outage affects only versions kurra has not seen.
 
 ## Limitations
 
-- **Go and Composer times can be backdated, so they are also counted from first seen.** For Go, the module proxy reports the tagged
-  commit's timestamp, and a Composer repository's `time` is the VCS time (Packagist adds a `published-time`, which old versions
-  lack). A publisher who backdates either can make a new version look old, which is why these versions are also held for the age
-  after the registry first saw them (see above). A Composer version that is old on Packagist but new to your registry pays one
-  minimum age on first use.
+- **Go and Composer times can be backdated.** For Go, the module proxy reports the tagged commit's timestamp, and a Composer
+  repository's `time` is the VCS time (Packagist adds a `published-time`, which old versions lack). A publisher who backdates
+  either can make a new version look old. With the default `min_age_first_seen=off` that works; set it to `enforce` to also hold
+  these versions for the age after the registry first saw them (see above), at the cost that a Composer version that is old on
+  Packagist but new to your registry pays one minimum age on first use.
 - **Composer versions without a dist reference are outside minimum age.** A version whose `dist.reference` is missing or malformed
   is served through a token download URL, which carries no version key; the age check does not run for it. Packagist always states a
   reference, so this concerns other Composer repositories, where a publisher can omit it.
 - **`min_age_unknown_action=allow` waves through a version with no stated time.** A publisher who omits the time, or an upstream
-  that fails the lookup, is allowed under `allow`, and first-seen has nothing to floor. The default `block` does not have this gap.
+  that fails the lookup, is allowed under `allow`, and first seen has nothing to floor. The default `block` does not have this gap.
 - **Every time is what the configured upstream says.** First-seen only backs the four ecosystems whose publisher states the time. A
   mirror of a private or self-run npm, PyPI, Cargo, RubyGems, NuGet, Terraform, Maven, apt or rpm upstream is trusted to state
   accurate times, so whoever runs that upstream controls them.
 - **Helm times come from the repository's index tool.** `created` is written when a chart version is added and kept when the index
   is merged, so it states when the repository recorded the version. A repository that rebuilds its index from scratch gives every
   version the time of the rebuild, which makes old versions look new (and refused until they age), not the reverse. Whoever runs the
-  repository controls the field, so a chart is also counted from first seen.
+  repository controls the field, so a chart is also counted from first seen under `enforce`.
 - **Terraform times need the public registry's version document.** Only the public Terraform Registry states `published_at`; a
   registry that does not (OpenTofu's, a private one) gives an unknown age, which `min_age_unknown_action` then decides.
 - **Maven times come from the repository.** On Maven Central `Last-Modified` is the deploy time. Another repository manager may

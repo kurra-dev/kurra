@@ -531,15 +531,15 @@ still works against a hosted module; nothing populates it automatically.
 
 ## Minimum release age
 
-An Enterprise organization or tenant can require that a version has been published for a number of days before kurra serves it.
+A version must have been published for a number of days before kurra serves it: 7 unless the organization or tenant sets another number, or 0 for none.
 For Go, the publish time is the `Time` of the module's `.info`. `@v/list` and `@latest` answer as the upstream does, so a request
 for a too-new version is refused with `451` and a message that names the policy and the age it requires; the `go` command prints
 that message after its "server response:" line.
-The time the module proxy reports is the tagged commit's timestamp, which a publisher can backdate. So a module version is also
-held for the minimum age after this registry first saw it: the first request for a version kurra has not served before is refused
+The time the module proxy reports is the tagged commit's timestamp, which a publisher can backdate. So a module version can also
+be held for the minimum age after this registry first saw it: the first request for a version kurra has not served before is refused
 with `451`, however old its commit says it is, until the age has passed since that first request. A version cached before the
-policy was enabled counts from when it was cached. The organization setting `min_age_first_seen` (`enforce` by default, `off` to
-only record the first-seen times) controls it, and is how to roll the policy out without holding versions already in use. The
+policy was enabled counts from when it was cached. The organization setting `min_age_first_seen` (`off` by default, which only
+records the first-seen times; `enforce` applies them) controls it, and is how to roll the policy out without holding versions already in use. The
 first-seen time is kept per tenant and registry, and is dropped if the mirror's upstream URL or credential changes. Every module
 version in `go.sum` that this mirror has not served waits once; the checksum database does not make a moved tag safe, only a
 changed file detectable.

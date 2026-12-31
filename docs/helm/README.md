@@ -389,8 +389,8 @@ pull --verify` does.
 - **Minimum release age.** The publish time is the `created` field of the
   chart's index entry, which whoever runs the index tool writes (a rebuilt index
   restamps it). With a minimum age set, a chart version is therefore also held
-  for the age after this registry first saw it (organization setting
-  `min_age_first_seen`, `enforce` by default; `off` only records the times).
+  for the age after this registry first saw it when the organization sets
+  `min_age_first_seen` to `enforce` (`off`, the default, only records the times).
   The first lookup reads the whole index, so every version it lists is first
   seen at that moment. A chart cached before the policy was enabled counts from
   when it was cached. OCI charts have no publish time. See

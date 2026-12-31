@@ -360,8 +360,8 @@ tenant never share a file, a credential or a rate-limit budget. The
   (502).
 - **Minimum release age.** The publish time is the `t:` build time in the
   index, which the builder writes, so with a minimum age set a package is also
-  held for the age after this registry first saw it (organization setting
-  `min_age_first_seen`, `enforce` by default; `off` only records the times).
+  held for the age after this registry first saw it when the organization sets
+  `min_age_first_seen` to `enforce` (`off`, the default, only records the times).
   Alpine's index lists only each package's current version, so on a new mirror
   every package waits once, whatever its build time. A package cached before the
   policy was enabled counts from when it was cached. See

@@ -260,10 +260,10 @@ A version's cached npm advisories changing (the periodic sweep, or a
 live fetch: `internal/advisory.Resolver.OnChange`) re-evaluates a
 `Verdict` for every tenant already caching that exact version
 (`Evaluator.Evaluate`); `Checker.Check` enforces the last-computed verdict
-at the tarball-fetch checkpoint, composed with `enterprise/artifactgovernance`'s
-manual overrides (`compositeBlocklistChecker`,
-`cmd/kurra/artifactgovernance_enterprise.go`): a manual override always
-wins over an automated one, in either direction.
+at the tarball-fetch checkpoint, composed with `internal/artifactgovernance`'s
+manual overrides (`governance.NewBlocklist`, `internal/governance`): a
+manual override always wins over an automated one, in either direction.
+Manual blocks and exceptions work in every edition.
 
 Opt-in per tenant, off by default, four `tenancy.EffectiveSettings` keys
 (org overrides tenant per key, same as every other settings key, except
@@ -623,7 +623,7 @@ The namespace rules add `guardrail.probe_unavailable`,
 
 ## Minimum release age
 
-An Enterprise organization or tenant can require that a version has been published for a number of days before kurra serves it.
+A version must have been published for a number of days before kurra serves it: 7 unless the organization or tenant sets another number, or 0 for none.
 For npm, the publish time is the version's entry in `time` in the package document. A version that is too new stays in `versions`,
 marked `deprecated` with a message that names the policy and the age it requires; tags that point at it are dropped and `latest`
 moves to the newest stable version that is not marked. npm and pnpm prefer a version that is not deprecated when a range allows

@@ -642,7 +642,7 @@ available here.
 
 ## Minimum release age
 
-An Enterprise organization or tenant can require that a version has been published for a number of days before kurra serves it.
+A version must have been published for a number of days before kurra serves it: 7 unless the organization or tenant sets another number, or 0 for none.
 For Maven, the publish time is the `Last-Modified` of the version's `.pom`, which is the deploy time on Maven Central (another
 repository manager may stamp something else). `maven-metadata.xml` lists every version as the upstream does, so a request for a
 too-new version is refused with `451` and an `application/problem+json` body whose `detail` names the policy and the age it

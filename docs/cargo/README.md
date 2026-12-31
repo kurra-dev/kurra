@@ -467,7 +467,7 @@ automatically yet.
 
 ## Minimum release age
 
-An Enterprise organization or tenant can require that a version has been published for a number of days before kurra serves it.
+A version must have been published for a number of days before kurra serves it: 7 unless the organization or tenant sets another number, or 0 for none.
 For Cargo, the publish time is the `pubtime` of the sparse-index line. The sparse-index files list every version as the upstream
 does, so a request for a too-new crate, including one a range selects or a lockfile pins (`cargo build --locked`), is refused with
 `451` and a message that names the policy and the age it requires. Cargo prints that message after its "failed to get successful
