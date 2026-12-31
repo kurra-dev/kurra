@@ -537,7 +537,7 @@ describe("Policies (section list)", () => {
       const links = within(rail()!).getAllByRole("link");
       expect(links.map((l) => l.textContent)).toEqual([
         "Security advisories",
-        "Minimum release age",
+        "New and lookalike packages",
         "Upstream verification",
         "Build attestation",
         "Ecosystem access",
@@ -605,8 +605,37 @@ describe("Policies (container images)", () => {
   it("leaves the rows out without SBOMs, which images are checked from", async () => {
     stubApi({ sbomEntitled: false });
     renderPolicies();
-    await screen.findByRole("heading", { name: "Minimum release age" });
+    await screen.findByRole("heading", { name: "New and lookalike packages" });
     expect(screen.queryByText("Container images", { exact: true })).toBeNull();
+  });
+});
+
+describe("Policies (name reputation)", () => {
+  const tenantPuts = (fn: ReturnType<typeof stubApi>) =>
+    puts(fn, "/api/v1/tenants/t1/settings");
+  const ready = () =>
+    screen.findByRole("heading", { name: "New and lookalike packages" });
+
+  it("defaults to Warn and saves Block without a confirmation", async () => {
+    const fn = stubApi({ tenantSettings: { keep: 1 } });
+    const { user } = renderPolicies();
+    await ready();
+    const r = row("Lookalike names");
+    expect(r.getAttribute("data-setting-kind")).toBe("inherited");
+    await user.click(within(r).getByRole("radio", { name: "Block" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(tenantPuts(fn)).toHaveLength(1));
+    expect(tenantPuts(fn)[0]).toEqual({ keep: 1, reputation_action: "block" });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("locks the organization's Block for the tenant", async () => {
+    stubApi({ orgSettings: { reputation_action: "block" } });
+    renderPolicies();
+    await ready();
+    expect(row("Lookalike names").getAttribute("data-setting-kind")).toBe(
+      "locked",
+    );
   });
 });
 
@@ -619,7 +648,7 @@ describe("Policies (minimum release age)", () => {
   const tenantPuts = (fn: ReturnType<typeof stubApi>) =>
     puts(fn, "/api/v1/tenants/t1/settings");
   const ready = () =>
-    screen.findByRole("heading", { name: "Minimum release age" });
+    screen.findByRole("heading", { name: "New and lookalike packages" });
 
   it("shows the group with the organization's values under each row, and its floor", async () => {
     stubApi({ orgSettings: orgPolicy });
@@ -659,8 +688,9 @@ describe("Policies (minimum release age)", () => {
     expect(
       within(row("Unknown age")).getByText(/Go and Composer report a time/),
     ).toBeTruthy();
+    // Requiring an age does not lock the bypass: it defaults to automatic.
     expect(row("Security fix bypass").getAttribute("data-setting-kind")).toBe(
-      "locked",
+      "inherited",
     );
   });
 
@@ -761,7 +791,9 @@ describe("Policies (minimum release age)", () => {
   });
 
   it("asks before unknown ages are allowed or the security fix bypass is turned on", async () => {
-    const fn = stubApi({ tenantSettings: { keep: 1 } });
+    const fn = stubApi({
+      tenantSettings: { keep: 1, min_age_security_fix_bypass: "off" },
+    });
     const { user } = renderPolicies();
     await ready();
     const u = row("Unknown age");
@@ -1054,7 +1086,7 @@ describe("Policies (upstream verification and build attestation)", () => {
       screen.queryByRole("heading", { name: "Build attestation" }),
     ).toBeNull();
     expect(
-      screen.getByRole("heading", { name: "Minimum release age" }),
+      screen.getByRole("heading", { name: "New and lookalike packages" }),
     ).toBeTruthy();
   });
 });

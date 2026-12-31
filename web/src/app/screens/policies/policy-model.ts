@@ -110,10 +110,21 @@ export const UNKNOWN_ACTIONS = ["block", "allow"] as const;
 export const BYPASS_MODES = ["off", "auto"] as const;
 /** The organization-level value that means "not set": the key is removed. */
 export const NOT_SET = "unset";
+/** The minimum age when neither the tenant nor the organization sets one (tenancy.DefaultMinAgeDays). */
+export const DEFAULT_MIN_AGE_DAYS = 7;
+
+/** What a name the reputation check judges a likely typosquat gets. The organization's block is a floor. */
+export const REPUTATION_KEY = "reputation_action";
+export const REPUTATION_ID = "reputation.action";
+export const REPUTATION_ACTIONS = ["warn", "block"] as const;
+export const DEFAULT_REPUTATION_ACTION = "warn";
+const isReputationAction = (v: unknown): v is "warn" | "block" =>
+  v === "warn" || v === "block";
 
 /** Every settings key the page writes: anything else in a map is carried through untouched. */
 export const OWNED_KEYS: readonly string[] = [
   DISABLED_KEY,
+  REPUTATION_KEY,
   ...Object.values(MIN_AGE_KEYS),
   ...Object.values(ADVISORY_KEYS),
   ...VERIFICATION_OWNED_KEYS,
@@ -138,9 +149,13 @@ export const disabledList = (m: SettingsMap): string[] | undefined =>
 
 type States = Record<string, SettingState>;
 
-/** A day count the server accepts (a number, 0 or more); anything else counts as no value. */
+/** A positive day count; anything else (0, unset, malformed) is 0. This is the floor an organization's value sets. */
 export const daysOf = (v: unknown): number =>
   typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0;
+
+/** A stored day count the server accepts (0 or more, where 0 turns the check off), or undefined when there is none. */
+export const storedDays = (v: unknown): number | undefined =>
+  typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : undefined;
 
 const isMinAgeEco = (e: string) =>
   (MIN_AGE_ECOSYSTEMS as readonly string[]).includes(e);
@@ -233,10 +248,14 @@ const orgHoldsStrict = (
         (n) => n > 0,
       )));
 
-/** The four release age rows of a tenant. The organization's block and off are locked in, and so are those defaults while it requires an age; its allow and auto are defaults. */
+/** The organization's security-fix bypass of off is locked in; anything else leaves the tenant on the default, automatic. */
+const orgLocksBypass = (org: SettingsMap) => org[MIN_AGE_KEYS.bypass] === "off";
+
+/** The four release age rows of a tenant. The organization's block and off are locked in, and so is block while it requires an age; the days default to the organization's, else 7. */
 function tenantMinAgeStates(own: SettingsMap, org: SettingsMap): States {
-  const orgDays = daysOf(org[MIN_AGE_KEYS.days]);
-  const ownDays = daysOf(own[MIN_AGE_KEYS.days]);
+  const orgDays = storedDays(org[MIN_AGE_KEYS.days]);
+  const ownDays = storedDays(own[MIN_AGE_KEYS.days]);
+  const inheritedDays = orgDays ?? DEFAULT_MIN_AGE_DAYS;
   const orgOv = overridesOf(org[MIN_AGE_KEYS.overrides]);
   const ownOv = overridesOf(own[MIN_AGE_KEYS.overrides]);
   const merged: Record<string, number> = { ...orgOv };
@@ -244,14 +263,14 @@ function tenantMinAgeStates(own: SettingsMap, org: SettingsMap): States {
     merged[e] = Math.max(n, merged[e] ?? 0);
   const out: States = {
     [MIN_AGE_IDS.days]:
-      ownDays > 0
+      ownDays !== undefined
         ? {
             kind: "overridden",
-            value: Math.max(ownDays, orgDays),
-            inherited: orgDays,
-            ...(ownDays < orgDays ? { ignored: ownDays } : {}),
+            value: Math.max(ownDays, orgDays ?? 0),
+            inherited: inheritedDays,
+            ...(ownDays < (orgDays ?? 0) ? { ignored: ownDays } : {}),
           }
-        : { kind: "inherited", inherited: orgDays },
+        : { kind: "inherited", inherited: inheritedDays },
     [MIN_AGE_IDS.overrides]: Object.keys(ownOv).length
       ? {
           kind: "overridden",
@@ -279,13 +298,32 @@ function tenantMinAgeStates(own: SettingsMap, org: SettingsMap): States {
     "allow",
     isAction,
   );
-  out[MIN_AGE_IDS.bypass] = enumState(
-    MIN_AGE_KEYS.bypass,
-    "off",
-    "auto",
-    isBypass,
-  );
+  out[MIN_AGE_IDS.bypass] = orgLocksBypass(org)
+    ? { kind: "locked", value: "off", lockedBy: "organization" }
+    : isBypass(own[MIN_AGE_KEYS.bypass])
+      ? {
+          kind: "overridden",
+          value: own[MIN_AGE_KEYS.bypass] as string,
+          inherited: "auto",
+        }
+      : { kind: "inherited", inherited: "auto" };
   return out;
+}
+
+/** The tenant's reputation row: the organization's block is locked in, otherwise the default is warn. */
+function tenantReputationState(
+  own: SettingsMap,
+  org: SettingsMap,
+): SettingState {
+  if (org[REPUTATION_KEY] === "block")
+    return { kind: "locked", value: "block", lockedBy: "organization" };
+  return isReputationAction(own[REPUTATION_KEY])
+    ? {
+        kind: "overridden",
+        value: own[REPUTATION_KEY] as string,
+        inherited: DEFAULT_REPUTATION_ACTION,
+      }
+    : { kind: "inherited", inherited: DEFAULT_REPUTATION_ACTION };
 }
 
 /** The organization's four release age rows, with how many tenants set their own. */
@@ -303,8 +341,8 @@ function orgMinAgeStates(
   return {
     [MIN_AGE_IDS.days]: {
       kind: "source",
-      value: daysOf(org[MIN_AGE_KEYS.days]),
-      tenants: count((s) => daysOf(s[MIN_AGE_KEYS.days]) > 0),
+      value: storedDays(org[MIN_AGE_KEYS.days]) ?? NOT_SET,
+      tenants: count((s) => storedDays(s[MIN_AGE_KEYS.days]) !== undefined),
     },
     [MIN_AGE_IDS.overrides]: {
       kind: "source",
@@ -385,6 +423,7 @@ export function tenantStates(own: SettingsMap, org: SettingsMap): States {
   }
   return {
     ...out,
+    [REPUTATION_ID]: tenantReputationState(own, org),
     ...tenantMinAgeStates(own, org),
     ...tenantVerificationStates(own, org),
   };
@@ -421,8 +460,19 @@ export function orgStates(
       },
     };
   }
+  const reputation = org[REPUTATION_KEY];
   return {
     ...out,
+    [REPUTATION_ID]: {
+      kind: "source",
+      value: isReputationAction(reputation) ? reputation : NOT_SET,
+      tenants: {
+        total,
+        overriding: tenants.filter((x) =>
+          isReputationAction(x.settings?.[REPUTATION_KEY]),
+        ).length,
+      },
+    },
     ...orgMinAgeStates(org, tenants),
     ...orgVerificationStates(org, tenants),
   };
@@ -499,11 +549,11 @@ export function applyTenantChanges(
 
   const days = byId.get(MIN_AGE_IDS.days);
   if (days !== undefined) {
-    const n = daysOf(days);
+    const n = storedDays(days);
     const floor = daysOf(org[MIN_AGE_KEYS.days]);
-    if (n > 0 && n < floor)
+    if (n !== undefined && n < floor)
       return { ok: false, message: m.minAgeBelowFloor(null, floor) };
-    setOrDelete(next, MIN_AGE_KEYS.days, n > 0 ? n : undefined);
+    setOrDelete(next, MIN_AGE_KEYS.days, n);
   }
   const overrides = byId.get(MIN_AGE_IDS.overrides);
   if (overrides !== undefined) {
@@ -525,16 +575,22 @@ export function applyTenantChanges(
       Object.keys(written).length ? written : undefined,
     );
   }
-  for (const [id, key, strict, loose] of [
-    [MIN_AGE_IDS.unknown, MIN_AGE_KEYS.unknown, "block", "allow"],
-    [MIN_AGE_IDS.bypass, MIN_AGE_KEYS.bypass, "off", "auto"],
-  ] as const) {
-    const v = byId.get(id);
-    if (v !== undefined) next[key] = v;
-    // A looser value stored before the organization's rule is refused on save.
-    if (next[key] === loose && orgHoldsStrict(org, key, strict, loose))
-      delete next[key];
-  }
+  // A looser value stored before the organization's rule is refused on save, so it is dropped.
+  const unknown = byId.get(MIN_AGE_IDS.unknown);
+  if (unknown !== undefined) next[MIN_AGE_KEYS.unknown] = unknown;
+  if (
+    next[MIN_AGE_KEYS.unknown] === "allow" &&
+    orgHoldsStrict(org, MIN_AGE_KEYS.unknown, "block", "allow")
+  )
+    delete next[MIN_AGE_KEYS.unknown];
+  const bypass = byId.get(MIN_AGE_IDS.bypass);
+  if (bypass !== undefined) next[MIN_AGE_KEYS.bypass] = bypass;
+  if (next[MIN_AGE_KEYS.bypass] === "auto" && orgLocksBypass(org))
+    delete next[MIN_AGE_KEYS.bypass];
+  const reputation = byId.get(REPUTATION_ID);
+  if (reputation !== undefined) next[REPUTATION_KEY] = reputation;
+  if (next[REPUTATION_KEY] === "warn" && org[REPUTATION_KEY] === "block")
+    delete next[REPUTATION_KEY];
   const verification = applyTenantVerification(next, own, org, byId, m);
   if (!verification.ok) return verification;
   return { ok: true, value: next };
@@ -559,6 +615,7 @@ export function resetTenantSetting(own: SettingsMap, id: string): SettingsMap {
   for (const k of ["days", "overrides", "unknown", "bypass"] as const) {
     if (MIN_AGE_IDS[k] === id) delete next[MIN_AGE_KEYS[k]];
   }
+  if (id === REPUTATION_ID) delete next[REPUTATION_KEY];
   resetVerification(next, id);
   return next;
 }
@@ -588,7 +645,7 @@ export function applyOrgChanges(
 
   const days = byId.get(MIN_AGE_IDS.days);
   if (days !== undefined)
-    setOrDelete(next, MIN_AGE_KEYS.days, daysOf(days) || undefined);
+    setOrDelete(next, MIN_AGE_KEYS.days, storedDays(days));
   const overrides = byId.get(MIN_AGE_IDS.overrides);
   if (overrides !== undefined) {
     const kept: Record<string, number> = {};
@@ -603,6 +660,7 @@ export function applyOrgChanges(
   for (const [id, key] of [
     [MIN_AGE_IDS.unknown, MIN_AGE_KEYS.unknown],
     [MIN_AGE_IDS.bypass, MIN_AGE_KEYS.bypass],
+    [REPUTATION_ID, REPUTATION_KEY],
   ] as const) {
     const v = byId.get(id);
     if (v !== undefined) setOrDelete(next, key, v === NOT_SET ? undefined : v);
@@ -623,7 +681,12 @@ export function weakens(
     if (before === c.value) return false;
     const verification = verificationWeakens(c.id, before, c.value);
     if (verification !== undefined) return verification;
-    if (c.id === MIN_AGE_IDS.days) return daysOf(c.value) < daysOf(before);
+    if (c.id === MIN_AGE_IDS.days) {
+      const daysAt = (v: SettingValue) => storedDays(v) ?? DEFAULT_MIN_AGE_DAYS;
+      return daysAt(c.value) < daysAt(before);
+    }
+    if (c.id === REPUTATION_ID)
+      return before === "block" && c.value !== "block";
     if (c.id === MIN_AGE_IDS.overrides) {
       const was = decodeOverrides(before);
       const now = decodeOverrides(c.value);
@@ -631,8 +694,9 @@ export function weakens(
     }
     if (c.id === MIN_AGE_IDS.unknown)
       return before === "block" && c.value === "allow";
+    // Not set means automatic.
     if (c.id === MIN_AGE_IDS.bypass)
-      return before === "off" && c.value === "auto";
+      return before === "off" && c.value !== "off";
     if (c.id.startsWith("eco.")) return c.value === true;
     const field = c.id.split(".")[1];
     if (field === "block") {

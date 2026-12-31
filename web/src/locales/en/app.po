@@ -15149,11 +15149,11 @@ msgstr "Build attestation"
 msgid "policies.group-ecosystems"
 msgstr "Ecosystem access"
 
-#. Heading of the group of settings that hold back versions published too recently.
+#. Heading of the group of settings for packages whose names imitate popular ones and for versions published too recently.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
-msgid "policies.group-min-age"
-msgstr "Minimum release age"
+msgid "policies.group-new-and-lookalike"
+msgstr "New and lookalike packages"
 
 #. Heading of the group of settings for what to do with a version whose signature or checksum from its upstream registry is missing, does not match, or could not be checked.
 #. js-lingui-explicit-id
@@ -15311,6 +15311,12 @@ msgstr "Hides versions published more recently than this from package listings, 
 msgid "policies.min-age-days-label"
 msgstr "Minimum age"
 
+#. Value of an organization's minimum age that isn't set, so each tenant gets the default of 7 days.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.min-age-days-not-set"
+msgstr "Not set (7 days)"
+
 #. Help text under the minimum age in days, at organization level.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
@@ -15335,7 +15341,7 @@ msgstr "{days, plural, one {# day} other {# days}}"
 msgid "policies.min-age-eco-below-floor"
 msgstr "{floor, plural, one {The {eco} minimum age can't be less than the organization's # day.} other {The {eco} minimum age can't be less than the organization's # days.}}"
 
-#. Value of a minimum age that isn't set, so new versions are not held back.
+#. Value of a minimum age of 0 days, so new versions are not held back.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.min-age-none"
@@ -15622,6 +15628,42 @@ msgstr "Changing tenant settings needs the settings:write permission."
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.read-only-org-no-write"
 msgstr "Changing organization settings needs the org_settings:write permission."
+
+#. Option that refuses a lookalike package.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.reputation-block"
+msgstr "Block"
+
+#. Help text under the lookalike names setting, at tenant level. reqests and requests are package names and stay as written.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.reputation-help"
+msgstr "A package whose name imitates a popular package's, such as reqests for requests. Warn serves it with a warning header; Block refuses it. The default is Warn."
+
+#. Label of the setting that decides what happens to a package whose name imitates a popular package's.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.reputation-label"
+msgstr "Lookalike names"
+
+#. Option for an organization that sets no value, so each tenant chooses and the default, Warn, applies.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.reputation-not-set"
+msgstr "Not set"
+
+#. Help text under the lookalike names setting, at organization level. reqests and requests are package names and stay as written.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.reputation-org-help"
+msgstr "A package whose name imitates a popular package's, such as reqests for requests. Warn serves it with a warning header; Block refuses it, and no tenant can change that. Not set leaves each tenant on Warn, the default, to choose."
+
+#. Option that serves a lookalike package with a warning header.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.reputation-warn"
+msgstr "Warn"
 
 #. Error when a setting can't be reset to its inherited value. The placeholder is a sentence that explains why and what to do.
 #. js-lingui-explicit-id
