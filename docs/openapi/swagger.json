@@ -30432,6 +30432,10 @@
                 "kev_synced_at": {
                     "type": "string"
                 },
+                "known_advisories": {
+                    "description": "KnownAdvisories is how many live OSV advisories kurra holds across every\necosystem; omitted when it cannot be read.",
+                    "type": "integer"
+                },
                 "multi_filter": {
                     "description": "MultiFilter is always true: this server honours repeated or\ncomma-separated ecosystem and decision params (IN semantics). A\nclient that sends several but doesn't see it is talking to an\nolder server, which reads only one value of each.",
                     "type": "boolean"

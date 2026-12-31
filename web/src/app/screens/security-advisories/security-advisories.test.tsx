@@ -39,6 +39,8 @@ const t = {
   drawerMissing:
     "No advisories are on file for this version in this tenant. It may no longer be cached, or its advisories may have been withdrawn.",
   matchingCount: (n: number) => `${n} matching versions`,
+  knownAdvisoriesCount: (n: number) =>
+    `across ${n.toLocaleString("en")} known advisories`,
   filterDecision: "Decision",
   filterSeverity: "Severity from",
   detailDigest: "Digest",
@@ -851,6 +853,16 @@ describe("advisories, total and decision filter", () => {
     renderPage();
     await screen.findAllByText("Critical");
     expect(screen.queryByText(/matching version/)).toBeNull();
+  });
+
+  it("compares the total with the known advisories when the server counts them", async () => {
+    stubApi({ total: true, meta: { known_advisories: 521058 } });
+    renderPage();
+    expect(
+      await screen.findByText(
+        `${t.matchingCount(3)} ${t.knownAdvisoriesCount(521058)}`,
+      ),
+    ).toBeInTheDocument();
   });
 
   // The shared multi-select applies when its popup closes (MSL-06).

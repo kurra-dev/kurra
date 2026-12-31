@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -15,6 +16,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/advisory"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/entitlement"
+	"github.com/kurra-dev/kurra/internal/osv"
 	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -82,6 +84,37 @@ func TestListSecurityAdvisoriesHandler(t *testing.T) {
 		}
 		if len(body.Data) != 0 {
 			t.Fatalf("expected an empty data array, got %+v", body.Data)
+		}
+	})
+
+	t.Run("meta.known_advisories comes from a store that can count and is omitted otherwise", func(t *testing.T) {
+		store := &fakeTenantAdvisoryStore{page: advisory.TenantAdvisoryPage{Rows: []advisory.TenantAdvisoryRow{row}}}
+		read := func(osvStore osv.Store) *int {
+			deps := Deps{
+				Advisory:    advisory.NewResolver(store, time.Hour, nil),
+				Entitlement: &fakeEntitlementChecker{features: map[entitlement.Feature]bool{}},
+				OSV:         osvStore,
+			}
+			w := newRequest(deps, "")
+			if w.Code != http.StatusOK {
+				t.Fatalf("status = %d (body: %s)", w.Code, w.Body.String())
+			}
+			var body struct {
+				Meta securityAdvisoryMeta `json:"meta"`
+			}
+			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+				t.Fatalf("unmarshal: %v", err)
+			}
+			return body.Meta.KnownAdvisories
+		}
+		if got := read(&countingLiveOSV{fakeOSVStore: &fakeOSVStore{}, n: 521058}); got == nil || *got != 521058 {
+			t.Errorf("known_advisories = %v, want 521058", got)
+		}
+		if got := read(&countingLiveOSV{fakeOSVStore: &fakeOSVStore{}, err: errors.New("boom")}); got != nil {
+			t.Errorf("known_advisories = %d after a failed count, want it omitted", *got)
+		}
+		if got := read(&fakeOSVStore{}); got != nil {
+			t.Errorf("known_advisories = %d from a store that cannot count, want it omitted", *got)
 		}
 	})
 
@@ -485,3 +518,12 @@ func TestListSecurityAdvisoriesHandler_AdvisoryDetails(t *testing.T) {
 		t.Fatalf("absent fields must be omitted: %s", w.Body.String())
 	}
 }
+
+// countingLiveOSV is a fakeOSVStore that can count its live records.
+type countingLiveOSV struct {
+	*fakeOSVStore
+	n   int
+	err error
+}
+
+func (c *countingLiveOSV) CountLive(context.Context) (int, error) { return c.n, c.err }
