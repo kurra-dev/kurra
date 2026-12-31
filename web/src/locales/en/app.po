@@ -12383,12 +12383,6 @@ msgstr "{n} of {packages, plural, one {# affected package has a fix} other {# af
 msgid "package-detail.advisories.image-package-fixed"
 msgstr "{name} {version}, fixed in {fixedIn}"
 
-#. Says when advisories were last checked for this version. The placeholder is a relative time, for example 5 minutes ago.
-#. js-lingui-explicit-id
-#: src/app/screens/package-detail/vulnerabilities.tsx
-msgid "package-detail.advisories.last-checked"
-msgstr "Last checked <0/>."
-
 #. Removable filter in a container image's advisories panel: only the advisories that affect a package in the layer one step of the Layers table made are shown. The number is the step's position.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts

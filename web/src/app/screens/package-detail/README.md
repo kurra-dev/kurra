@@ -122,9 +122,10 @@ The right-hand side of the Packages page once a package is selected. The seam wi
 
 ## Advisories and exploit likelihood
 
-- **Vulnerability `checked_at`** is the cache entry's check time for npm but `time.Now()` for OSV ecosystems, so the
-  label says "Advisories last checked". It says nothing about how fresh the OSV data is; `osv_checked_at` does (the newest
-  sync activity of the ecosystem); this page does not show it.
+- **Vulnerability `checked_at`** is the cache entry's check time for npm but `time.Now()` for OSV ecosystems. Only the
+  empty state shows it ("No known advisories as of <time>"); the Advisories heading does not. It says nothing about how
+  fresh the OSV data is; `osv_checked_at` does (the newest sync activity of the ecosystem), and this page does not show
+  it either.
 - **Exploit likelihood** (EPSS) is an optional `epss` on each advisory: the highest-probability reading among the
   advisory's CVEs, with a server-decided `tier` on a five-level scale (Very high 90% or more, High 50-89%, Moderate 20-49%,
   Low 5-19%, Very low under 5%); the range is always shown with the name. The table has a sortable "Exploit likelihood" column; an advisory with no
@@ -139,7 +140,8 @@ The right-hand side of the Packages page once a package is selected. The seam wi
   with "N known advisories affect this version" and a link to the panel, when the version has advisories.
 - **No source line** under the advisories table: when the EPSS, KEV and advisory data were last updated is not for the
   people reading this page. The security advisories list keeps that line (`EpssFooter`).
-- **Advisories table columns**, in order: ID, Severity, Advisory, Exploit signals.
+- **Advisories table columns**, in order: ID (176px, a GHSA id on one line), Severity, Advisory, Exploit signals. The
+  severity filter (All and a count per level) sits in the panel heading, where nothing else competes for the space.
 - **Known exploited (CISA KEV)** is an optional `kev` on each advisory: the catalogue entries for its CVEs, ransomware-linked
   first and then the earliest listed, at most five. An advisory with one shows a "Known exploited (CISA)" badge (a filled badge
   with a flame glyph, apart from every tinted pill; "+N" counts further entries) in the same column as the likelihood pill, which

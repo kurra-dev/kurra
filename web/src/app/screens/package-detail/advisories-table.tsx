@@ -161,7 +161,7 @@ export function AdvisoriesTable({
       id: "id",
       header: t.advisoriesColId,
       priority: 2,
-      width: 208,
+      width: 176,
       sortable: true,
       mono: true,
       // The ID is the link to the full advisory on its source site.

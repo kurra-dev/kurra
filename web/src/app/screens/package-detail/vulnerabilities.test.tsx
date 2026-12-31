@@ -215,6 +215,16 @@ describe("VulnerabilitiesSection severity breakdown", () => {
     return v; // 3 critical (1, 5, 9), 6 high, 3 low
   }
 
+  it("puts the severity control in the panel heading, with no last-checked time", async () => {
+    renderWithProviders(<VulnerabilitiesSection vulnerabilities={mixed()} />);
+    await screen.findByText("Advisory 1");
+    const control = screen.getByRole("radiogroup", {
+      name: "Show advisories by severity",
+    });
+    expect(control.closest("[data-slot=panel-header]")).not.toBeNull();
+    expect(screen.queryByText(/Last checked/)).toBeNull();
+  });
+
   it("counts each severity in the heading, most severe first, and filters the table by one", async () => {
     const { user } = renderWithProviders(
       <VulnerabilitiesSection vulnerabilities={mixed()} />,
