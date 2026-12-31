@@ -474,18 +474,6 @@ test.describe("governance", () => {
     await expect(page.getByRole("dialog")).toHaveCount(0);
     expect(rec.posts).toHaveLength(0);
   });
-
-  test("without the entitlement the entries are unavailable", async ({
-    page,
-  }) => {
-    await open(page, "ecosystem=cargo&name=serde", {
-      entitlements: { artifact_governance: false },
-    });
-    await menu(page);
-    await expect(
-      page.getByRole("menuitem", { name: "Block version" }),
-    ).toHaveAttribute("aria-disabled", "true");
-  });
 });
 
 test.describe("header", () => {

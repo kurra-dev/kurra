@@ -84,14 +84,14 @@ func TestReleaseAgeForDetail_PublishedDateNeedsNoLicence(t *testing.T) {
 	}
 }
 
-func TestReleaseAgeForDetail_OSSBuildReportsTheRowAsLocked(t *testing.T) {
+func TestReleaseAgeForDetail_WithoutAnExplainerReportsNoPolicy(t *testing.T) {
 	env := newDetailAgeEnv(t)
 	status, at := env.run(true)
-	if status == nil || status.State != "locked" {
-		t.Fatalf("status = %+v, want locked", status)
+	if status == nil || status.State != "no_policy" {
+		t.Fatalf("status = %+v, want no_policy", status)
 	}
 	if !at.Equal(detailAgeReleased) {
-		t.Fatalf("a locked org still sees the date: %v", at)
+		t.Fatalf("the date is still shown: %v", at)
 	}
 }
 

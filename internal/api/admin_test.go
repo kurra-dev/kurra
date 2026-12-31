@@ -1312,40 +1312,6 @@ func TestGetEntitlementsHandler(t *testing.T) {
 		}
 	})
 
-	// Regression test: entitlementsResponse never carried an
-	// artifact_governance field at all, so the console's Governance
-	// panels (screens/package-detail.tsx, screens/governance.tsx) showed
-	// locked/upsell state no matter what a license actually granted —
-	// entitlements.data?.artifact_governance was always undefined.
-	t.Run("reports artifact_governance when the license grants it", func(t *testing.T) {
-		deps := Deps{Entitlement: &fakeEntitlementChecker{
-			features: map[entitlement.Feature]bool{entitlement.FeatureArtifactGovernance: true},
-		}}
-
-		rec := httptest.NewRecorder()
-		c, _ := gin.CreateTestContext(rec)
-		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/org1/entitlements", nil)
-		c.Params = gin.Params{{Key: "org_id", Value: "org1"}}
-		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", UserID: testOrgOwner, Role: tenancy.RoleReader})
-		signInWithOrgRole(c, tenancy.OrgRoleViewer)
-
-		getEntitlementsHandler(deps)(c)
-
-		if rec.Code != http.StatusOK {
-			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
-		}
-		var got entitlementsResponse
-		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
-			t.Fatalf("unmarshal response: %v", err)
-		}
-		if !got.ArtifactGovernance {
-			t.Fatalf("got %+v, want ArtifactGovernance true", got)
-		}
-		if got.SSO || got.AdvancedRBAC || got.SBOM {
-			t.Fatalf("got %+v, want every other feature still false", got)
-		}
-	})
-
 	t.Run("403s for a principal outside the organization", func(t *testing.T) {
 		deps := Deps{Entitlement: &fakeEntitlementChecker{}}
 
@@ -1363,42 +1329,8 @@ func TestGetEntitlementsHandler(t *testing.T) {
 		}
 	})
 
-	// entitlementsResponse must carry typosquat_detection or
-	// the web console's Reputation panel has nothing to gate its
-	// locked/upsell state on, the same regression artifact_governance
-	// hit above.
-	t.Run("reports typosquat_detection when the license grants it", func(t *testing.T) {
-		deps := Deps{Entitlement: &fakeEntitlementChecker{
-			features: map[entitlement.Feature]bool{entitlement.FeatureTyposquatDetection: true},
-		}}
-
-		rec := httptest.NewRecorder()
-		c, _ := gin.CreateTestContext(rec)
-		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/org1/entitlements", nil)
-		c.Params = gin.Params{{Key: "org_id", Value: "org1"}}
-		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", UserID: testOrgOwner, Role: tenancy.RoleReader})
-		signInWithOrgRole(c, tenancy.OrgRoleViewer)
-
-		getEntitlementsHandler(deps)(c)
-
-		if rec.Code != http.StatusOK {
-			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
-		}
-		var got entitlementsResponse
-		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
-			t.Fatalf("unmarshal response: %v", err)
-		}
-		if !got.TyposquatDetection {
-			t.Fatalf("got %+v, want TyposquatDetection true", got)
-		}
-		if got.SSO || got.AdvancedRBAC || got.SBOM || got.ArtifactGovernance || got.CustomRoles {
-			t.Fatalf("got %+v, want every other feature still false", got)
-		}
-	})
-
-	// Same regression class as artifact_governance/typosquat_detection
-	// above — without this, package-detail's SLSA provenance TrustLedger
-	// row has nothing to gate its locked/upsell state on.
+	// Without this, package-detail's SLSA provenance TrustLedger row has
+	// nothing to gate its locked/upsell state on.
 	t.Run("reports slsa_provenance when the license grants it", func(t *testing.T) {
 		deps := Deps{Entitlement: &fakeEntitlementChecker{
 			features: map[entitlement.Feature]bool{entitlement.FeatureSLSAProvenance: true},
@@ -1423,7 +1355,7 @@ func TestGetEntitlementsHandler(t *testing.T) {
 		if !got.SLSAProvenance {
 			t.Fatalf("got %+v, want SLSAProvenance true", got)
 		}
-		if got.SSO || got.AdvancedRBAC || got.SBOM || got.ArtifactGovernance || got.CustomRoles || got.TyposquatDetection {
+		if got.SSO || got.AdvancedRBAC || got.SBOM || got.CustomRoles {
 			t.Fatalf("got %+v, want every other feature still false", got)
 		}
 	})

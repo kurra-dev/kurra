@@ -44,7 +44,7 @@ func FloorsOf(orgSettings map[string]any) Floors {
 // the package, so waiving that refusal waives the check.
 func (f Floors) Engaged(ecosystem string) []string {
 	var gates []string
-	if MinAge(f.org, ecosystem).Age > 0 {
+	if orgRequiresMinAgeFor(f.org, ecosystem) {
 		gates = append(gates, policy.GateMinAge)
 	}
 	if SignaturePolicy(f.org, ecosystem) == SignatureRequire {

@@ -8,17 +8,15 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
-	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 )
 
-// Three independent "nothing was really evaluated" paths (no checker
-// wired, org not licensed, a transient check error) must each report a
-// distinct not_available/error status — never a silent "allow", which
-// governanceStatus's own nil-Blocklist default already does and which
-// this field deliberately does not copy.
+// The "nothing was really evaluated" paths (no checker wired, a transient
+// check error) must each report a distinct not_available/error status —
+// never a silent "allow", which governanceStatus's own nil-Blocklist default
+// already does and which this field deliberately does not copy.
 
 func TestReputationForDetail_NoGatewayConfigured(t *testing.T) {
 	got := reputationForDetail(context.Background(), Deps{}, auth.Principal{}, "pypi", "left-pad", "1.0.0", "left-pad-1.0.0.tar.gz")
@@ -33,9 +31,7 @@ func TestReputationForDetail_NoGatewayConfigured(t *testing.T) {
 
 func TestReputationForDetail_NoReputationCheckerWired(t *testing.T) {
 	gw := cache.New(storagetest.Shared{Store: memstore.New()})
-	// gw.Reputation left nil — enterprise build with no checker wired, or
-	// OSS build.
-	deps := Deps{Gateway: gw}
+	deps := Deps{Gateway: gw} // gw.Reputation left nil
 
 	got := reputationForDetail(context.Background(), deps, auth.Principal{}, "pypi", "left-pad", "1.0.0", "left-pad-1.0.0.tar.gz")
 
@@ -44,33 +40,6 @@ func TestReputationForDetail_NoReputationCheckerWired(t *testing.T) {
 	}
 	if got.Reason == "" {
 		t.Fatal("Reason is empty, want a non-empty explanation")
-	}
-}
-
-func TestReputationForDetail_NotLicensed(t *testing.T) {
-	gw := cache.New(storagetest.Shared{Store: memstore.New()})
-	gw.Reputation = fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{"should never be reached"}}}
-	deps := Deps{Gateway: gw, Entitlement: &fakeEntitlementChecker{}} // no features granted
-
-	got := reputationForDetail(context.Background(), deps, auth.Principal{OrganizationID: "org1"}, "pypi", "left-pad", "1.0.0", "left-pad-1.0.0.tar.gz")
-
-	if got.Status != "not_available" {
-		t.Fatalf("Status = %q, want %q (body: %+v)", got.Status, "not_available", got)
-	}
-	if !strings.Contains(got.Reason, "licensed") {
-		t.Fatalf("Reason = %q, want it to mention licensing", got.Reason)
-	}
-}
-
-func TestReputationForDetail_EntitlementCheckErrors_DegradesField_NotWholeResponse(t *testing.T) {
-	gw := cache.New(storagetest.Shared{Store: memstore.New()})
-	gw.Reputation = fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Allow}}
-	deps := Deps{Gateway: gw, Entitlement: &fakeEntitlementChecker{err: errors.New("entitlement store unavailable")}}
-
-	got := reputationForDetail(context.Background(), deps, auth.Principal{OrganizationID: "org1"}, "pypi", "left-pad", "1.0.0", "left-pad-1.0.0.tar.gz")
-
-	if got.Status != "error" {
-		t.Fatalf("Status = %q, want %q — an entitlement-lookup fault must degrade this field, not panic/500 the caller", got.Status, "error")
 	}
 }
 
@@ -92,7 +61,7 @@ func TestReputationForDetail_NoPopularNamesForTheEcosystem(t *testing.T) {
 		fakeReputationChecker: fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{"should never be reached"}}},
 		ecosystems:            map[string]bool{"pypi": true},
 	}
-	deps := Deps{Gateway: gw, Entitlement: &fakeEntitlementChecker{features: map[entitlement.Feature]bool{entitlement.FeatureTyposquatDetection: true}}}
+	deps := Deps{Gateway: gw}
 	principal := auth.Principal{OrganizationID: "org1"}
 
 	got := reputationForDetail(context.Background(), deps, principal, "cargo", "serde", "1.0.0", "serde-1.0.0.crate")
@@ -109,7 +78,7 @@ func TestReputationForDetail_NoPopularNamesForTheEcosystem(t *testing.T) {
 func TestReputationForDetail_CheckReputationErrors_DegradesGracefully(t *testing.T) {
 	gw := cache.New(storagetest.Shared{Store: memstore.New()})
 	gw.Reputation = fakeReputationChecker{err: errors.New("popularity index unavailable")}
-	deps := Deps{Gateway: gw, Entitlement: &fakeEntitlementChecker{features: map[entitlement.Feature]bool{entitlement.FeatureTyposquatDetection: true}}}
+	deps := Deps{Gateway: gw}
 
 	got := reputationForDetail(context.Background(), deps, auth.Principal{OrganizationID: "org1"}, "pypi", "left-pad", "1.0.0", "left-pad-1.0.0.tar.gz")
 
@@ -126,30 +95,10 @@ func TestReputationForDetail_CheckReputationErrors_DegradesGracefully(t *testing
 	}
 }
 
-func TestReputationForDetail_Evaluated_NoEntitlementCheckerWired(t *testing.T) {
-	// deps.Entitlement == nil (e.g. entitlement.Static{} not wired into
-	// Deps at all) must not block evaluation — mirrors how Governance
-	// treats a nil Deps.Blocklist as "field defaults," except here the
-	// default must be not_available, never allow, so this only exercises
-	// the "entitlement check skipped, still evaluates" branch.
-	gw := cache.New(storagetest.Shared{Store: memstore.New()})
-	gw.Reputation = fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Allow}}
-	deps := Deps{Gateway: gw} // Entitlement left nil
-
-	got := reputationForDetail(context.Background(), deps, auth.Principal{}, "pypi", "left-pad", "1.0.0", "left-pad-1.0.0.tar.gz")
-
-	if got.Status != "evaluated" {
-		t.Fatalf("Status = %q, want %q (body: %+v)", got.Status, "evaluated", got)
-	}
-	if got.Decision != "allow" {
-		t.Fatalf("Decision = %q, want %q", got.Decision, "allow")
-	}
-}
-
 func TestReputationForDetail_Evaluated_Allow_NoReasons(t *testing.T) {
 	gw := cache.New(storagetest.Shared{Store: memstore.New()})
 	gw.Reputation = fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Allow}}
-	deps := Deps{Gateway: gw, Entitlement: &fakeEntitlementChecker{features: map[entitlement.Feature]bool{entitlement.FeatureTyposquatDetection: true}}}
+	deps := Deps{Gateway: gw}
 
 	got := reputationForDetail(context.Background(), deps, auth.Principal{OrganizationID: "org1"}, "pypi", "left-pad", "1.0.0", "left-pad-1.0.0.tar.gz")
 
@@ -174,7 +123,7 @@ func TestReputationForDetail_RedactsRawDetectorReasons(t *testing.T) {
 
 	gw := cache.New(storagetest.Shared{Store: memstore.New()})
 	gw.Reputation = fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{rawReason}}}
-	deps := Deps{Gateway: gw, Entitlement: &fakeEntitlementChecker{features: map[entitlement.Feature]bool{entitlement.FeatureTyposquatDetection: true}}}
+	deps := Deps{Gateway: gw}
 
 	got := reputationForDetail(context.Background(), deps, auth.Principal{OrganizationID: "org1"}, "pypi", "left-pad0", "1.0.0", "left-pad0-1.0.0.tar.gz")
 

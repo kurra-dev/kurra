@@ -226,9 +226,6 @@ function ReputationRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
           <SkippedPill />
         )
       }
-      locked={
-        m.entitled("typosquat_detection") ? undefined : t.lockedReputation
-      }
       loading={m.entitlements.isLoading}
     />
   );
@@ -269,14 +266,7 @@ function MinimumAgeRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
       description = t.maError;
       verdict = <SkippedPill />;
       break;
-    case "locked":
-      description = undefined;
-      break;
   }
-  const locked =
-    ra.state === "locked" || !m.entitlements.data?.minimum_age
-      ? t.lockedMinimumAge
-      : undefined;
   return (
     <LedgerRow
       id="minimum-age-panel"
@@ -284,7 +274,6 @@ function MinimumAgeRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
       kind={t.kindAutomatic}
       description={description}
       verdict={verdict}
-      locked={locked}
       loading={m.entitlements.isLoading}
     >
       {ra.state === "allowed" && ra.waived ? (

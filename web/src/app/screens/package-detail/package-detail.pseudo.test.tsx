@@ -28,10 +28,7 @@ const NOW = new Date().toISOString();
 const SHA = "a".repeat(64);
 
 const entitlements = (on: boolean) => ({
-  artifact_governance: on,
   sbom: on,
-  typosquat_detection: on,
-  minimum_age: on,
   registry_signatures: on,
   advisory_block: on,
   slsa_provenance: on,

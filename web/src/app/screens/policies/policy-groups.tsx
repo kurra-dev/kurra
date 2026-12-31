@@ -279,7 +279,6 @@ export function tenantGroups(
   org: SettingsMap,
   own: SettingsMap,
   withSources: boolean,
-  withMinAge: boolean,
   withVerification: boolean,
   m: PoliciesMessages,
   /** Container images are checked from their SBOMs: the organization has SBOMs as well as advisory blocking. */
@@ -361,72 +360,70 @@ export function tenantGroups(
       ],
     });
   }
-  if (withMinAge) {
-    const orgDays = daysOf(org[MIN_AGE_KEYS.days]);
-    const orgOv = overridesOf(org[MIN_AGE_KEYS.overrides]);
-    const reason = (id: string) => reasonFor(states[id]!);
-    groups.push({
-      id: "minage",
-      title: m.groupMinAge,
-      settings: [
-        defineSetting({
-          id: MIN_AGE_IDS.days,
-          label: m.minAgeDaysLabel,
-          help: `${m.minAgeDaysHelp} ${m.minAgeCoverage}`,
-          state: states[MIN_AGE_IDS.days]!,
-          format: (v) => m.minAgeDaysValue(Number(v)),
-          control: daysControl({
-            min: orgDays,
-            reason: reason(MIN_AGE_IDS.days),
-            unit: m.minAgeDaysUnit,
-          }),
+  const orgDays = daysOf(org[MIN_AGE_KEYS.days]);
+  const orgOv = overridesOf(org[MIN_AGE_KEYS.overrides]);
+  const reason = (id: string) => reasonFor(states[id]!);
+  groups.push({
+    id: "minage",
+    title: m.groupMinAge,
+    settings: [
+      defineSetting({
+        id: MIN_AGE_IDS.days,
+        label: m.minAgeDaysLabel,
+        help: `${m.minAgeDaysHelp} ${m.minAgeCoverage}`,
+        state: states[MIN_AGE_IDS.days]!,
+        format: (v) => m.minAgeDaysValue(Number(v)),
+        control: daysControl({
+          min: orgDays,
+          reason: reason(MIN_AGE_IDS.days),
+          unit: m.minAgeDaysUnit,
         }),
-        defineSetting({
-          id: MIN_AGE_IDS.overrides,
-          label: m.minAgeOverridesLabel,
-          help: withUncoveredNote(
-            m.minAgeOverridesHelp,
-            own[MIN_AGE_KEYS.overrides],
-            MIN_AGE_ECOSYSTEMS,
-            m,
+      }),
+      defineSetting({
+        id: MIN_AGE_IDS.overrides,
+        label: m.minAgeOverridesLabel,
+        help: withUncoveredNote(
+          m.minAgeOverridesHelp,
+          own[MIN_AGE_KEYS.overrides],
+          MIN_AGE_ECOSYSTEMS,
+          m,
+        ),
+        state: states[MIN_AGE_IDS.overrides]!,
+        format: (v) => overridesText(v, m),
+        control: overridesControl({
+          floors: Object.fromEntries(
+            MIN_AGE_ECOSYSTEMS.map((e) => [e, ecoFloor(org, e)]),
           ),
-          state: states[MIN_AGE_IDS.overrides]!,
-          format: (v) => overridesText(v, m),
-          control: overridesControl({
-            floors: Object.fromEntries(
-              MIN_AGE_ECOSYSTEMS.map((e) => [e, ecoFloor(org, e)]),
-            ),
-            fixed: Object.keys(orgOv),
-            ...overridesLabels(m, reason(MIN_AGE_IDS.overrides)),
-          }),
+          fixed: Object.keys(orgOv),
+          ...overridesLabels(m, reason(MIN_AGE_IDS.overrides)),
         }),
-        defineSetting({
-          id: MIN_AGE_IDS.unknown,
-          label: m.minAgeUnknownLabel,
-          help: m.minAgeUnknownHelp,
-          state: states[MIN_AGE_IDS.unknown]!,
-          format: (v) => m.minAgeActionLabel(String(v)),
-          control: choiceControl(
-            UNKNOWN_ACTIONS,
-            m.minAgeActionLabel,
-            reason(MIN_AGE_IDS.unknown),
-          ),
-        }),
-        defineSetting({
-          id: MIN_AGE_IDS.bypass,
-          label: m.minAgeBypassLabel,
-          help: m.minAgeBypassHelp,
-          state: states[MIN_AGE_IDS.bypass]!,
-          format: (v) => m.minAgeBypassValue(String(v)),
-          control: choiceControl(
-            BYPASS_MODES,
-            m.minAgeBypassValue,
-            reason(MIN_AGE_IDS.bypass),
-          ),
-        }),
-      ],
-    });
-  }
+      }),
+      defineSetting({
+        id: MIN_AGE_IDS.unknown,
+        label: m.minAgeUnknownLabel,
+        help: m.minAgeUnknownHelp,
+        state: states[MIN_AGE_IDS.unknown]!,
+        format: (v) => m.minAgeActionLabel(String(v)),
+        control: choiceControl(
+          UNKNOWN_ACTIONS,
+          m.minAgeActionLabel,
+          reason(MIN_AGE_IDS.unknown),
+        ),
+      }),
+      defineSetting({
+        id: MIN_AGE_IDS.bypass,
+        label: m.minAgeBypassLabel,
+        help: m.minAgeBypassHelp,
+        state: states[MIN_AGE_IDS.bypass]!,
+        format: (v) => m.minAgeBypassValue(String(v)),
+        control: choiceControl(
+          BYPASS_MODES,
+          m.minAgeBypassValue,
+          reason(MIN_AGE_IDS.bypass),
+        ),
+      }),
+    ],
+  });
   if (withVerification)
     groups.push(...verificationGroups(states, org, own, m, readOnlyReason));
   groups.push({
@@ -449,7 +446,6 @@ export function organizationGroups(
   states: States,
   org: SettingsMap,
   withSources: boolean,
-  withMinAge: boolean,
   withVerification: boolean,
   m: PoliciesMessages,
   /** Why the form can't be edited, for a role without the write permission. */
@@ -472,69 +468,67 @@ export function organizationGroups(
       settings: [floor(settingId("block"), m.floorBlockLabel)],
     });
   }
-  if (withMinAge) {
-    groups.push({
-      id: "minage",
-      title: m.groupMinAge,
-      settings: [
-        defineSetting({
-          id: MIN_AGE_IDS.days,
-          label: m.minAgeDaysLabel,
-          help: `${m.minAgeDaysOrgHelp} ${m.minAgeCoverage}`,
-          state: states[MIN_AGE_IDS.days]!,
-          format: (v) => m.minAgeDaysValue(Number(v)),
-          control: daysControl({
-            min: 0,
-            reason: readOnlyReason,
-            unit: m.minAgeDaysUnit,
-          }),
+  groups.push({
+    id: "minage",
+    title: m.groupMinAge,
+    settings: [
+      defineSetting({
+        id: MIN_AGE_IDS.days,
+        label: m.minAgeDaysLabel,
+        help: `${m.minAgeDaysOrgHelp} ${m.minAgeCoverage}`,
+        state: states[MIN_AGE_IDS.days]!,
+        format: (v) => m.minAgeDaysValue(Number(v)),
+        control: daysControl({
+          min: 0,
+          reason: readOnlyReason,
+          unit: m.minAgeDaysUnit,
         }),
-        defineSetting({
-          id: MIN_AGE_IDS.overrides,
-          label: m.minAgeOverridesLabel,
-          help: withUncoveredNote(
-            m.minAgeOverridesHelp,
-            org[MIN_AGE_KEYS.overrides],
-            MIN_AGE_ECOSYSTEMS,
-            m,
-          ),
-          state: states[MIN_AGE_IDS.overrides]!,
-          format: (v) => overridesText(v, m),
-          control: overridesControl({
-            floors: {},
-            fixed: [],
-            ...overridesLabels(m, readOnlyReason),
-          }),
+      }),
+      defineSetting({
+        id: MIN_AGE_IDS.overrides,
+        label: m.minAgeOverridesLabel,
+        help: withUncoveredNote(
+          m.minAgeOverridesHelp,
+          org[MIN_AGE_KEYS.overrides],
+          MIN_AGE_ECOSYSTEMS,
+          m,
+        ),
+        state: states[MIN_AGE_IDS.overrides]!,
+        format: (v) => overridesText(v, m),
+        control: overridesControl({
+          floors: {},
+          fixed: [],
+          ...overridesLabels(m, readOnlyReason),
         }),
-        defineSetting({
-          id: MIN_AGE_IDS.unknown,
-          label: m.minAgeUnknownLabel,
-          help: m.minAgeUnknownHelp,
-          state: states[MIN_AGE_IDS.unknown]!,
-          format: (v) => m.minAgeActionLabel(String(v)),
-          control: optionalChoiceControl(
-            NOT_SET,
-            UNKNOWN_ACTIONS,
-            m.minAgeActionLabel,
-            readOnlyReason,
-          ),
-        }),
-        defineSetting({
-          id: MIN_AGE_IDS.bypass,
-          label: m.minAgeBypassLabel,
-          help: m.minAgeBypassHelp,
-          state: states[MIN_AGE_IDS.bypass]!,
-          format: (v) => m.minAgeBypassValue(String(v)),
-          control: optionalChoiceControl(
-            NOT_SET,
-            BYPASS_MODES,
-            m.minAgeBypassValue,
-            readOnlyReason,
-          ),
-        }),
-      ],
-    });
-  }
+      }),
+      defineSetting({
+        id: MIN_AGE_IDS.unknown,
+        label: m.minAgeUnknownLabel,
+        help: m.minAgeUnknownHelp,
+        state: states[MIN_AGE_IDS.unknown]!,
+        format: (v) => m.minAgeActionLabel(String(v)),
+        control: optionalChoiceControl(
+          NOT_SET,
+          UNKNOWN_ACTIONS,
+          m.minAgeActionLabel,
+          readOnlyReason,
+        ),
+      }),
+      defineSetting({
+        id: MIN_AGE_IDS.bypass,
+        label: m.minAgeBypassLabel,
+        help: m.minAgeBypassHelp,
+        state: states[MIN_AGE_IDS.bypass]!,
+        format: (v) => m.minAgeBypassValue(String(v)),
+        control: optionalChoiceControl(
+          NOT_SET,
+          BYPASS_MODES,
+          m.minAgeBypassValue,
+          readOnlyReason,
+        ),
+      }),
+    ],
+  });
   if (withVerification)
     groups.push(...verificationGroups(states, null, org, m, readOnlyReason));
   groups.push({

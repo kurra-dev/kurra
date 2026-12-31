@@ -5221,8 +5221,7 @@
                     "application/json"
                 ],
                 "tags": [
-                    "governance",
-                    "enterprise"
+                    "governance"
                 ],
                 "summary": "List a tenant's artifact governance overrides",
                 "parameters": [
@@ -5337,8 +5336,7 @@
                     "application/json"
                 ],
                 "tags": [
-                    "governance",
-                    "enterprise"
+                    "governance"
                 ],
                 "summary": "Denylist, isolate, or allow an artifact",
                 "parameters": [
@@ -5397,8 +5395,7 @@
                     "application/json"
                 ],
                 "tags": [
-                    "governance",
-                    "enterprise"
+                    "governance"
                 ],
                 "summary": "Clear an artifact's governance override",
                 "parameters": [
@@ -5482,8 +5479,7 @@
                     "application/json"
                 ],
                 "tags": [
-                    "governance",
-                    "enterprise"
+                    "governance"
                 ],
                 "summary": "Set or clear many artifact governance overrides atomically",
                 "parameters": [
@@ -25362,7 +25358,7 @@
             ],
             "properties": {
                 "advisory_check": {
-                    "description": "AdvisoryCheck is the tenant's advisory blocking policy. Omitted for a\ncaller without governance:read, like Reputation, and when the settings\ncannot be read.",
+                    "description": "AdvisoryCheck is the tenant's advisory blocking policy. Omitted for a\ncaller without governance:read, like Reputation, for an organization\nnot licensed for advisory blocking, and when the settings cannot be\nread.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/AdvisoryCheckStatus"
@@ -27147,7 +27143,6 @@
             "required": [
                 "advanced_rbac",
                 "advisory_block",
-                "artifact_governance",
                 "audit_export",
                 "custom_roles",
                 "distributed_runtime",
@@ -27156,12 +27151,10 @@
                 "max_mirrors",
                 "max_registry_hostnames",
                 "max_tenants",
-                "minimum_age",
                 "registry_signatures",
                 "sbom",
                 "slsa_provenance",
                 "sso",
-                "typosquat_detection",
                 "workload_identity"
             ],
             "properties": {
@@ -27169,9 +27162,6 @@
                     "type": "boolean"
                 },
                 "advisory_block": {
-                    "type": "boolean"
-                },
-                "artifact_governance": {
                     "type": "boolean"
                 },
                 "audit_export": {
@@ -27215,9 +27205,6 @@
                 "member_count": {
                     "type": "integer"
                 },
-                "minimum_age": {
-                    "type": "boolean"
-                },
                 "registry_signatures": {
                     "type": "boolean"
                 },
@@ -27228,9 +27215,6 @@
                     "type": "boolean"
                 },
                 "sso": {
-                    "type": "boolean"
-                },
-                "typosquat_detection": {
                     "type": "boolean"
                 },
                 "workload_identity": {
@@ -29945,7 +29929,7 @@
                     "type": "string"
                 },
                 "state": {
-                    "description": "State is \"allowed\", \"blocked\", \"unknown\", \"no_policy\", \"locked\",\n\"not_applicable\" or \"error\".",
+                    "description": "State is \"allowed\", \"blocked\", \"unknown\", \"no_policy\",\n\"not_applicable\" or \"error\".",
                     "type": "string"
                 },
                 "waived": {
@@ -29980,7 +29964,7 @@
                     "type": "string"
                 },
                 "status": {
-                    "description": "Status is \"evaluated\", \"no_data\" (the ecosystem has no popular package\nnames to compare the name with, so it was not judged), \"not_available\"\n(no checker, or not licensed) or \"error\".",
+                    "description": "Status is \"evaluated\", \"no_data\" (the ecosystem has no popular package\nnames to compare the name with, so it was not judged), \"not_available\"\n(no checker) or \"error\".",
                     "type": "string",
                     "enum": [
                         "evaluated",
@@ -31170,19 +31154,16 @@
             "required": [
                 "advanced_rbac",
                 "advisory_block",
-                "artifact_governance",
                 "audit_export",
                 "custom_roles",
                 "distributed_runtime",
                 "max_hosted_registries",
                 "max_mirrors",
                 "max_registry_hostnames",
-                "minimum_age",
                 "registry_signatures",
                 "sbom",
                 "slsa_provenance",
                 "sso",
-                "typosquat_detection",
                 "workload_identity"
             ],
             "properties": {
@@ -31190,9 +31171,6 @@
                     "type": "boolean"
                 },
                 "advisory_block": {
-                    "type": "boolean"
-                },
-                "artifact_governance": {
                     "type": "boolean"
                 },
                 "audit_export": {
@@ -31216,9 +31194,6 @@
                     "description": "MaxRegistryHostnames is the custom hostnames each hostname-addressed\nregistry may hold: the license's limit when it sets one, else the\ndeployment's ceiling. 0 means unlimited.",
                     "type": "integer"
                 },
-                "minimum_age": {
-                    "type": "boolean"
-                },
                 "registry_signatures": {
                     "type": "boolean"
                 },
@@ -31229,9 +31204,6 @@
                     "type": "boolean"
                 },
                 "sso": {
-                    "type": "boolean"
-                },
-                "typosquat_detection": {
                     "type": "boolean"
                 },
                 "workload_identity": {

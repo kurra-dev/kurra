@@ -866,15 +866,12 @@ type planFeatures struct {
 	SSO                bool `json:"sso"`
 	AdvancedRBAC       bool `json:"advanced_rbac"`
 	SBOM               bool `json:"sbom"`
-	ArtifactGovernance bool `json:"artifact_governance"`
 	CustomRoles        bool `json:"custom_roles"`
-	TyposquatDetection bool `json:"typosquat_detection"`
 	AdvisoryBlock      bool `json:"advisory_block"`
 	DistributedRuntime bool `json:"distributed_runtime"`
 	SLSAProvenance     bool `json:"slsa_provenance"`
 	AuditExport        bool `json:"audit_export"`
 	WorkloadIdentity   bool `json:"workload_identity"`
-	MinimumAge         bool `json:"minimum_age"`
 	RegistrySignatures bool `json:"registry_signatures"`
 }
 
@@ -892,15 +889,12 @@ func loadPlanFeatures(ctx context.Context, checker entitlement.Checker, organiza
 		{entitlement.FeatureSSO, &f.SSO},
 		{entitlement.FeatureAdvancedRBAC, &f.AdvancedRBAC},
 		{entitlement.FeatureSBOM, &f.SBOM},
-		{entitlement.FeatureArtifactGovernance, &f.ArtifactGovernance},
 		{entitlement.FeatureCustomRoles, &f.CustomRoles},
-		{entitlement.FeatureTyposquatDetection, &f.TyposquatDetection},
 		{entitlement.FeatureAdvisoryBlock, &f.AdvisoryBlock},
 		{entitlement.FeatureDistributedRuntime, &f.DistributedRuntime},
 		{entitlement.FeatureSLSAProvenance, &f.SLSAProvenance},
 		{entitlement.FeatureAuditExport, &f.AuditExport},
 		{entitlement.FeatureWorkloadIdentity, &f.WorkloadIdentity},
-		{entitlement.FeatureMinimumAge, &f.MinimumAge},
 		{entitlement.FeatureRegistrySignatures, &f.RegistrySignatures},
 	} {
 		on, err := checker.HasFeature(ctx, organizationID, flag.feature)
@@ -1157,6 +1151,7 @@ func putTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		if !validateMinAgeSettings(c, deps, tenantID, req.Settings) || !validateSignatureSettings(c, deps, tenantID, req.Settings) ||
+			!validateReputationFloor(c, deps, tenantID, req.Settings) ||
 			!validateSessionLifetimeSettings(c, deps, req.Settings) ||
 			!validateTenantOrgOnlySettings(c, req.Settings) ||
 			!validateSettingsSchema(c, req.Settings) {

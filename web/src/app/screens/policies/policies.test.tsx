@@ -54,7 +54,6 @@ interface World {
   orgSettings?: SettingsMap;
   advisoryEntitled?: boolean;
   sbomEntitled?: boolean;
-  minAgeEntitled?: boolean;
   verificationEntitled?: boolean;
   /** The server's per-field messages for a rejected write. */
   putDetails?: { field: string; message: string }[];
@@ -121,7 +120,6 @@ function stubApi(world: World = {}) {
       return json({
         advisory_block: world.advisoryEntitled ?? true,
         sbom: world.sbomEntitled ?? true,
-        minimum_age: world.minAgeEntitled ?? true,
         registry_signatures: world.verificationEntitled ?? true,
       });
     if (p === "/api/v1/tenants/t1/settings") {
@@ -559,7 +557,6 @@ describe("Policies (section list)", () => {
   it("leaves the list out when the plan leaves fewer than four sections", async () => {
     stubApi({
       advisoryEntitled: false,
-      minAgeEntitled: false,
       verificationEntitled: false,
     });
     renderPolicies();
@@ -808,20 +805,6 @@ describe("Policies (minimum release age)", () => {
     expect(await screen.findByText(/must be at least 7 days/)).toBeTruthy();
     expect(screen.getByText(/must be at least 30 days/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Save changes" })).toBeTruthy();
-  });
-
-  it("is locked, not hidden, without the entitlement", async () => {
-    stubApi({ minAgeEntitled: false });
-    renderPolicies();
-    expect(
-      await screen.findByText("Minimum release age isn't in your plan"),
-    ).toBeTruthy();
-    expect(
-      screen.queryByRole("heading", { name: "Minimum release age" }),
-    ).toBeNull();
-    expect(
-      screen.getByRole("heading", { name: /Security advisories/ }),
-    ).toBeTruthy();
   });
 
   it("is read-only for a role without settings:write", async () => {

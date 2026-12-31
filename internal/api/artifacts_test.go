@@ -24,7 +24,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
-	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
@@ -817,11 +816,7 @@ func TestLookupArtifactHandler(t *testing.T) {
 		reader := &fakeCatalogReader{records: map[string]catalog.Record{"npm/left-pad/1.3.0/left-pad-1.3.0.tgz": rec}}
 		gw := cache.New(storagetest.Shared{Store: memstore.New()})
 		gw.Reputation = fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Allow}}
-		deps := Deps{
-			Catalog:     reader,
-			Gateway:     gw,
-			Entitlement: &fakeEntitlementChecker{features: map[entitlement.Feature]bool{entitlement.FeatureTyposquatDetection: true}},
-		}
+		deps := Deps{Catalog: reader, Gateway: gw}
 		// A resolved set without governance:read (reader's shape) must
 		// still omit the field, not just a nil Permissions map.
 		w := newRequestWithPermissions(deps, "ecosystem=npm&name=left-pad&version=1.3.0&path=left-pad-1.3.0.tgz",
@@ -839,11 +834,7 @@ func TestLookupArtifactHandler(t *testing.T) {
 		reader := &fakeCatalogReader{records: map[string]catalog.Record{"npm/left-pad/1.3.0/left-pad-1.3.0.tgz": rec}}
 		gw := cache.New(storagetest.Shared{Store: memstore.New()})
 		gw.Reputation = fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Allow}}
-		deps := Deps{
-			Catalog:     reader,
-			Gateway:     gw,
-			Entitlement: &fakeEntitlementChecker{features: map[entitlement.Feature]bool{entitlement.FeatureTyposquatDetection: true}},
-		}
+		deps := Deps{Catalog: reader, Gateway: gw}
 		w := newRequestWithPermissions(deps, "ecosystem=npm&name=left-pad&version=1.3.0&path=left-pad-1.3.0.tgz",
 			map[string]struct{}{string(rbac.PermissionArtifactsRead): {}, string(rbac.PermissionGovernanceRead): {}})
 

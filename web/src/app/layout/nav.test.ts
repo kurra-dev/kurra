@@ -63,11 +63,8 @@ const licensed = (over: Partial<Entitlements> = {}): Entitlements => ({
   max_registry_hostnames: 0,
   sso: true,
   advanced_rbac: true,
-  artifact_governance: true,
   sbom: true,
   custom_roles: true,
-  typosquat_detection: true,
-  minimum_age: true,
   registry_signatures: true,
   advisory_block: true,
   distributed_runtime: true,
@@ -348,10 +345,10 @@ describe("entitlement locked state", () => {
     expect(members && isLocked(members, access)).toBe(false);
   });
 
-  it("never locks Blocked packages: its Blocked and History views work on every plan", () => {
+  it("never locks Blocked packages, whatever the plan", () => {
     const access = {
       permissions: ALL,
-      entitlements: licensed({ artifact_governance: false }),
+      entitlements: licensed({ advisory_block: false }),
     };
     expect(blocked && isLocked(blocked, access)).toBe(false);
   });

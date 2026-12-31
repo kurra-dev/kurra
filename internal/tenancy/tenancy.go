@@ -660,7 +660,8 @@ func resolveSettings(ctx context.Context, tenants Store, orgs org.Store, tenantI
 				continue
 			}
 		}
-		if mergeMinAgeSetting(effective, k, v) || mergeSignatureSetting(effective, k, v) || mergeAttestationSetting(effective, k, v) {
+		if mergeMinAgeSetting(effective, k, v) || mergeSignatureSetting(effective, k, v) || mergeAttestationSetting(effective, k, v) ||
+			mergeReputationSetting(effective, k, v) {
 			continue
 		}
 		effective[k] = v // organization always overrides

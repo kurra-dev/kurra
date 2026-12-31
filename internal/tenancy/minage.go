@@ -14,7 +14,8 @@ import (
 // can only match or tighten it (see EffectiveSettings).
 const (
 	// MinAgeDaysKey is the number of days a version must have been
-	// published before it can be consumed. 0 or unset means no policy.
+	// published before it can be consumed: DefaultMinAgeDays when unset, and
+	// 0 means no policy.
 	MinAgeDaysKey = settings.KeyMinAgeDays
 	// MinAgeOverridesKey maps an ecosystem to its own day count. The
 	// effective age for an ecosystem is the larger of this and
@@ -25,14 +26,17 @@ const (
 	// "allow".
 	MinAgeUnknownActionKey = settings.KeyMinAgeUnknownAction
 	// MinAgeSecurityFixBypassKey lets a version that fixes a known
-	// advisory skip the age check: "off" (default) or "auto".
+	// advisory skip the age check: "auto" (default) or "off".
 	MinAgeSecurityFixBypassKey = settings.KeyMinAgeSecurityFixBypass
-	// MinAgeFirstSeenKey is an organization-only setting: "enforce"
-	// (default) or "off". Enforced, a version whose publish time the
-	// publisher states is also held for the minimum age after the registry
-	// first saw it; off still records when versions are first seen.
+	// MinAgeFirstSeenKey is an organization-only setting: "off" (default)
+	// or "enforce". Enforced, a version whose publish time the publisher
+	// states is also held for the minimum age after the registry first saw
+	// it; off still records when versions are first seen.
 	MinAgeFirstSeenKey = settings.KeyMinAgeFirstSeen
 )
+
+// DefaultMinAgeDays is the minimum age when none is set.
+const DefaultMinAgeDays = 7.0
 
 const (
 	MinAgeActionBlock = "block"
@@ -54,15 +58,18 @@ type MinAgePolicy struct {
 	// SecurityFixBypass is true when a version that fixes an advisory
 	// skips the age check.
 	SecurityFixBypass bool
-	// FirstSeenFloor is true unless the organization turned it off: a
-	// version whose publish time a publisher states is held until the age
-	// has passed since the registry first saw it.
+	// FirstSeenFloor is true when the organization enforces it: a version
+	// whose publish time a publisher states is held until the age has passed
+	// since the registry first saw it.
 	FirstSeenFloor bool
 }
 
 // MinAge resolves the policy for ecosystem from effective settings.
 func MinAge(settings map[string]any, ecosystem string) MinAgePolicy {
-	days, _ := nonNegativeDays(settings[MinAgeDaysKey])
+	days, ok := nonNegativeDays(settings[MinAgeDaysKey])
+	if !ok {
+		days = DefaultMinAgeDays
+	}
 	if overrides, ok := settings[MinAgeOverridesKey].(map[string]any); ok {
 		if o, ok := nonNegativeDays(overrides[ecosystem]); ok {
 			days = max(days, o)
@@ -71,8 +78,8 @@ func MinAge(settings map[string]any, ecosystem string) MinAgePolicy {
 	return MinAgePolicy{
 		Age:               time.Duration(days * float64(24*time.Hour)),
 		BlockUnknown:      settings[MinAgeUnknownActionKey] != MinAgeActionAllow,
-		SecurityFixBypass: settings[MinAgeSecurityFixBypassKey] == MinAgeBypassAuto,
-		FirstSeenFloor:    settings[MinAgeFirstSeenKey] != MinAgeFirstSeenOff,
+		SecurityFixBypass: settings[MinAgeSecurityFixBypassKey] != MinAgeBypassOff,
+		FirstSeenFloor:    settings[MinAgeFirstSeenKey] == MinAgeFirstSeenEnforce,
 	}
 }
 
@@ -134,6 +141,18 @@ func orgRequiresMinAge(org map[string]any) bool {
 	return false
 }
 
+// orgRequiresMinAgeFor reports whether an organization sets a minimum age that
+// applies to ecosystem. The default age is the tenant's to turn off, so it is
+// no requirement.
+func orgRequiresMinAgeFor(org map[string]any, ecosystem string) bool {
+	if d, _ := nonNegativeDays(org[MinAgeDaysKey]); d > 0 {
+		return true
+	}
+	overrides, _ := org[MinAgeOverridesKey].(map[string]any)
+	d, _ := nonNegativeDays(overrides[ecosystem])
+	return d > 0
+}
+
 // orgHoldsStrict reports whether the organization holds its tenants to the
 // strict value of an enum key: it set it, or it requires a minimum age and has
 // not set the loose one, so its own policy runs on the strict default.
@@ -142,13 +161,12 @@ func orgHoldsStrict(org map[string]any, key, strict, loose string) bool {
 }
 
 // applyMinAgeDefaults overrides a tenant's loose enum value where the
-// organization relies on the strict default.
+// organization relies on the strict default. The security-fix bypass
+// defaults to the loose value, so only an organization that sets it off
+// holds its tenants to off, which the merge already does.
 func applyMinAgeDefaults(effective, org map[string]any) {
 	if effective[MinAgeUnknownActionKey] == MinAgeActionAllow && orgHoldsStrict(org, MinAgeUnknownActionKey, MinAgeActionBlock, MinAgeActionAllow) {
 		effective[MinAgeUnknownActionKey] = MinAgeActionBlock
-	}
-	if effective[MinAgeSecurityFixBypassKey] == MinAgeBypassAuto && orgHoldsStrict(org, MinAgeSecurityFixBypassKey, MinAgeBypassOff, MinAgeBypassAuto) {
-		effective[MinAgeSecurityFixBypassKey] = MinAgeBypassOff
 	}
 }
 
@@ -242,7 +260,7 @@ func ValidateMinAgeFloors(proposedTenantSettings, orgSettings map[string]any) []
 	if proposedTenantSettings[MinAgeUnknownActionKey] == MinAgeActionAllow && orgHoldsStrict(orgSettings, MinAgeUnknownActionKey, MinAgeActionBlock, MinAgeActionAllow) {
 		issues = append(issues, MinAgeIssue{MinAgeUnknownActionKey, "must be block — your organization requires it"})
 	}
-	if proposedTenantSettings[MinAgeSecurityFixBypassKey] == MinAgeBypassAuto && orgHoldsStrict(orgSettings, MinAgeSecurityFixBypassKey, MinAgeBypassOff, MinAgeBypassAuto) {
+	if proposedTenantSettings[MinAgeSecurityFixBypassKey] == MinAgeBypassAuto && orgSettings[MinAgeSecurityFixBypassKey] == MinAgeBypassOff {
 		issues = append(issues, MinAgeIssue{MinAgeSecurityFixBypassKey, "must be off — your organization requires it"})
 	}
 	return issues

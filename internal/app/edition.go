@@ -13,6 +13,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/advisory"
 	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/artifactgovernance"
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/catalog"
@@ -122,13 +123,16 @@ type Core struct {
 	// http.DefaultClient, or they fetch outside the SSRF guard.
 	UpstreamHTTPClient *http.Client
 
-	Catalog      catalog.Reader
-	Tenancy      tenancy.Store
-	Orgs         org.Store
-	RBAC         rbac.Store
-	Sessions     session.Store
-	Settings     tenancy.EffectiveSettingsResolver
-	Floors       tenancy.FloorResolver // what a tenant's organization requires of it
+	Catalog  catalog.Reader
+	Tenancy  tenancy.Store
+	Orgs     org.Store
+	RBAC     rbac.Store
+	Sessions session.Store
+	Settings tenancy.EffectiveSettingsResolver
+	Floors   tenancy.FloorResolver // what a tenant's organization requires of it
+	// Governance holds the manual blocks and exceptions, guarded by Floors;
+	// a gate an edition adds reads its exceptions through it.
+	Governance   artifactgovernance.GuardedStore
 	Advisory     *advisory.Resolver
 	OSV          osv.Store
 	Invalidation *invalidation.Hub
@@ -155,17 +159,12 @@ type Core struct {
 // is off, which Run's startup check then compares against the controls the
 // edition declared it requires.
 type Extensions struct {
-	Reputation  cache.ReputationChecker
-	Age         cache.AgeChecker
 	Signature   cache.SignatureChecker
 	Attestation cache.AttestationChecker
 
-	// Blocklist is the composite governance checker. Run wraps it in the
-	// block-decision cache, registers the cache with the invalidation hub and
-	// then calls BlocklistRoutes with the hub, so a manual override takes
-	// effect on every instance at once.
-	Blocklist       cache.BlocklistChecker
-	BlocklistRoutes func(invalidate cache.BlocklistInvalidator) RouteFunc
+	// BlocklistCheckers are automated checkers Run composes under the manual
+	// blocks and exceptions every edition has; nil entries are skipped.
+	BlocklistCheckers []cache.BlocklistChecker
 
 	AdvisoryOnChange AdvisoryOnChange
 	SBOMTrigger      cache.SBOMTrigger
@@ -207,11 +206,6 @@ type Extensions struct {
 	// schema after a tenant is restored (trust policies, SSO mappings).
 	TenantRestoreHooks []tenancy.TenantRestoreHook
 
-	// MirrorUpstreamChanged is told, before the registry is updated, that a
-	// mirror is being pointed at another upstream or given another
-	// credential; see api.Deps.MirrorUpstreamChanged.
-	MirrorUpstreamChanged func(ctx context.Context, r registries.Registry) error
-
 	// ProfileResolvers are chained after the GitHub one.
 	ProfileResolvers []api.ProfileResolver
 
@@ -237,6 +231,9 @@ type Extensions struct {
 
 // baseRequiredControls are the gateway controls every edition wires.
 var baseRequiredControls = []cache.Control{
+	cache.ControlBlocklist,
+	cache.ControlMinAge,
+	cache.ControlReputation,
 	cache.ControlSettings,
 	cache.ControlCatalog,
 	cache.ControlRefusalIndex,

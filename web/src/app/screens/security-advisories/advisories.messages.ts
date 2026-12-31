@@ -254,12 +254,6 @@ export function useAdvisoriesMessages() {
         comment:
           "Why the row's block action isn't available. governance:write is a permission key and stays as written.",
       }),
-      blockNeedsPlan: t({
-        id: "security-advisories.block-needs-plan",
-        message: "Manual decisions require the Enterprise plan.",
-        comment:
-          "Why the row's block action isn't available. Enterprise is a plan name.",
-      }),
       colChecked: t({
         id: "security-advisories.col-checked",
         message: "Last checked",
