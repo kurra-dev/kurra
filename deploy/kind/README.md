@@ -113,10 +113,10 @@ puts the OSS build back on the same database. saas runs as a local process
 - `registryListener.port` is `8443`, not the chart default of 443. Traefik
   treats a Service port of 443 as HTTPS and would speak TLS to the plain-HTTP
   listener, which answers 500.
-- The OSV, EPSS and KEV syncs are off so the stack comes up in minutes.
-  `KIND_OSV_SYNC=1` turns the OSV sync on; its first import downloads
-  several GB (more again with the enterprise build's image families) and
-  takes a while to fill the database.
+- The OSV sync is off so the stack comes up in minutes; the EPSS and KEV
+  syncs, a few MB each, stay on. `KIND_OSV_SYNC=1` turns the OSV sync on;
+  its first import downloads several GB (more again with the enterprise
+  build's image families) and takes a while to fill the database.
 - `ingress/traefik-values.yaml` sets the `web` and `websecure` entrypoints'
   `respondingTimeouts.readTimeout` to `0s`: Traefik's default of 60s caps how
   long reading a whole request may take and cuts any longer upload, while kurra
